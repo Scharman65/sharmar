@@ -1,3 +1,5 @@
+> **Частично устарело (2026-12-17).** Правила о подтверждении владельцем, статусах `deposit_paid`, ставках депозита 15/20/25% и раскрытии контактов заменены [ADR-0003](ADR/ADR-0003-booking-modes-dodo-fee-cancellations.md). Разделы о часовых поясах, правилах доступности, блокировках дат и защите от двойной брони остаются в силе.
+
 # BOOKING & CALENDAR — MODEL (Plan B / Instant Booking)
 
 ## Product Rules (Authoritative)

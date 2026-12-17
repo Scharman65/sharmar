@@ -54,3 +54,7 @@ Adopt a strict state machine with the following invariant:
 
 ## Alternatives Considered
 - Allow `confirmed` before payment (rejected due to complexity and risk).
+
+## Amendment — 2026-12-17
+
+The status lists in this ADR are superseded by [ADR-0003](ADR-0003-booking-modes-dodo-fee-cancellations.md). Invariant 1 (`booking.confirmed` ⇔ `payment.succeeded`) remains in force. The `requires_capture` payment state is no longer used: Dodo Payments has no authorize/capture, and owner approval now happens before payment.

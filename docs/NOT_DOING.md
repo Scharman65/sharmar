@@ -1,3 +1,5 @@
+> **Пересмотрено (2026-12-17), см. [ADR-0003](ADR/ADR-0003-booking-modes-dodo-fee-cancellations.md).** Больше не действуют: «No online card payments» (§1) — сервисный сбор оплачивается онлайн через Dodo; «No auto-approval of booking requests» (§3) — мгновенная бронь для владельцев с завершённой арендой; «No owner portal/dashboard beyond admin» (§4) — кабинет владельца существует. «No automatic deposits/refunds» остаётся в силе (ADR-0002). Остальные пункты не пересматривались.
+
 # Sharmar — NOT DOING (Non-Scale Phase) v1.0
 Date: 2026-02-05
 Scope: Explicit exclusions until revenue achieved
