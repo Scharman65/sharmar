@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { formatPaymentAmount, paymentSplitCopy, type PaymentSplitLang } from "@/lib/paymentSplit";
 import { assertResendSent } from "@/lib/auth/resendSendResult";
+import { DEFAULT_BOOKING_TIME_ZONE, formatBookingDateTime } from "@/lib/bookingTime";
 
 export type OwnerContact = {
   owner_email: string | null;
@@ -18,14 +19,13 @@ export type OwnerNotificationRequest = {
   boatTitle: string;
   boatSlug: string;
   ownerUrl: string;
-  clientName: string;
-  clientPhone: string;
-  clientEmail?: string | null;
+  // Guest name, phone, email and free-text notes are intentionally absent:
+  // ADR-0003 §4.2/§5.4 — the owner receives guest contacts only after the booking fee is paid.
   start: string;
   end: string;
+  timeZone?: string;
   people: number;
   skipper: boolean;
-  notes?: string | null;
   ownerContact: OwnerContact | null;
   ownerAmount?: number | string | null;
   marketplaceFeeAmount?: number | string | null;
@@ -193,8 +193,8 @@ export function renderShortOwnerMessage(input: OwnerNotificationRequest): string
   const labels = ownerShortLabels(input.locale);
   return [
     `${localePrefix(input.locale)}: ${input.boatTitle}`,
-    `${labels.from}: ${input.start}`,
-    `${labels.to}: ${input.end}`,
+    `${labels.from}: ${formatBookingDateTime(input.start, input.locale, input.timeZone ?? DEFAULT_BOOKING_TIME_ZONE)}`,
+    `${labels.to}: ${formatBookingDateTime(input.end, input.locale, input.timeZone ?? DEFAULT_BOOKING_TIME_ZONE)}`,
     `${labels.people}: ${input.people}`,
     `${labels.skipper}: ${input.skipper ? labels.yes : labels.no}`,
     ...ownerPaymentLines(input),
@@ -269,9 +269,13 @@ function ownerDecisionEmail(input: OwnerNotificationRequest): { subject: string;
         ? "Zahtjev za rezervaciju čeka vašu odluku."
         : "A booking request is waiting for your decision.";
   const boatLabel = input.locale === "ru" ? "Лодка" : input.locale === "me" ? "Brod" : "Boat";
-  const clientLabel = input.locale === "ru" ? "Клиент" : input.locale === "me" ? "Gost" : "Client";
-  const phoneLabel = input.locale === "ru" ? "Телефон" : input.locale === "me" ? "Telefon" : "Phone";
-  const notesLabel = input.locale === "ru" ? "Комментарий" : input.locale === "me" ? "Napomena" : "Notes";
+  const contactsAfterPayment =
+    input.locale === "ru"
+      ? "Контакты гостя откроются после оплаты бронирования."
+      : input.locale === "me"
+        ? "Kontakt podaci gosta biće dostupni nakon plaćanja rezervacije."
+        : "Guest contact details will be shared after the booking fee is paid.";
+  const timeZone = input.timeZone ?? DEFAULT_BOOKING_TIME_ZONE;
   const openLabel =
     input.locale === "ru"
       ? "Открыть страницу владельца:"
@@ -284,18 +288,14 @@ function ownerDecisionEmail(input: OwnerNotificationRequest): { subject: string;
     `${boatLabel}: ${input.boatTitle}`,
     `Slug: ${input.boatSlug}`,
     "",
-    `${clientLabel}: ${input.clientName}`,
-    `${phoneLabel}: ${input.clientPhone}`,
-    input.clientEmail ? `Email: ${input.clientEmail}` : null,
-    "",
-    `${labels.from}: ${input.start}`,
-    `${labels.to}: ${input.end}`,
+    `${labels.from}: ${formatBookingDateTime(input.start, input.locale, timeZone)}`,
+    `${labels.to}: ${formatBookingDateTime(input.end, input.locale, timeZone)}`,
     `${labels.people}: ${input.people}`,
     `${labels.skipper}: ${input.skipper ? labels.yes : labels.no}`,
     "",
     ...ownerPaymentLines(input),
     "",
-    input.notes ? `${notesLabel}:\n${input.notes}` : null,
+    contactsAfterPayment,
     "",
     openLabel,
     input.ownerUrl,

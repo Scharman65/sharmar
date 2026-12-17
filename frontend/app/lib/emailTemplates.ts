@@ -22,21 +22,6 @@ type BookingEmail = {
   notes?: string;
 } & PaymentBreakdownEmailFields;
 
-type OwnerDecisionEmail = {
-  locale?: string | null;
-  boatTitle: string;
-  boatSlug: string;
-  ownerUrl: string;
-  clientName: string;
-  clientPhone: string;
-  clientEmail?: string;
-  start: string;
-  end: string;
-  people: number;
-  skipper: boolean;
-  notes?: string;
-} & PaymentBreakdownEmailFields;
-
 type BookingCustomerRequestEmail = {
   locale?: string | null;
   boatTitle: string;
@@ -340,36 +325,6 @@ export function bookingDeclinedCustomerEmail(p: BookingCustomerDecisionEmail) {
   const html = `<div>${rows}</div>`;
 
   return { subject, text, html };
-}
-
-export function ownerDecisionEmail(p: OwnerDecisionEmail) {
-  const locale = normalizeLocale(p.locale);
-  const subject = `Owner decision required: ${p.boatTitle}`;
-
-  const text = [
-    `A booking request is waiting for your decision.`,
-    ``,
-    `Boat: ${p.boatTitle}`,
-    `Slug: ${p.boatSlug}`,
-    ``,
-    `Client: ${p.clientName}`,
-    `Phone: ${p.clientPhone}`,
-    p.clientEmail ? `Email: ${p.clientEmail}` : null,
-    ``,
-    `From: ${p.start}`,
-    `To: ${p.end}`,
-    `People: ${p.people}`,
-    `Skipper: ${p.skipper ? "yes" : "no"}`,
-    ``,
-    ...paymentBreakdownText(p, locale),
-    ``,
-    p.notes ? `Notes:\n${p.notes}` : null,
-    ``,
-    `Open owner page:`,
-    p.ownerUrl,
-  ].filter(Boolean).join("\n");
-
-  return { subject, text };
 }
 
 export function ownerPasswordResetEmail(p: OwnerPasswordResetEmail) {

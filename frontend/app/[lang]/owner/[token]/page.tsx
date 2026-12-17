@@ -3,6 +3,7 @@ import OwnerActions from "./OwnerActions";
 import { isLang, type Lang } from "@/i18n";
 import { formatPaymentAmount } from "@/lib/paymentSplit";
 import { resolvePublicTokenFromOwnerToken } from "@/lib/auth/ownerBookingAccess";
+import { canOwnerSeeGuestContacts } from "@/lib/bookingContactPolicy";
 
 type Props = {
   params: Promise<{ lang: string; token: string }>;
@@ -131,6 +132,8 @@ function copy(lang: Lang) {
       totalAmount: "Общая стоимость",
       notes: "Комментарий",
       notProvided: "Не указано",
+      guestContacts: "Контакты гостя",
+      guestContactsHidden: "Откроются после оплаты бронирования",
     };
   }
 
@@ -154,6 +157,8 @@ function copy(lang: Lang) {
       totalAmount: "Ukupno za gosta",
       notes: "Napomena",
       notProvided: "Nije navedeno",
+      guestContacts: "Kontakt gosta",
+      guestContactsHidden: "Biće dostupni nakon plaćanja rezervacije",
     };
   }
 
@@ -176,6 +181,8 @@ function copy(lang: Lang) {
     totalAmount: "Guest total",
     notes: "Notes",
     notProvided: "Not provided",
+    guestContacts: "Guest contacts",
+    guestContactsHidden: "Shared after the booking fee is paid",
   };
 }
 
@@ -264,12 +271,15 @@ export default async function OwnerPage({ params }: Props) {
   const boatTitle = textValue(br?.boat?.title) || textValue(br?.boat?.slug);
   const routeTitle = textValue(br?.experience?.title) || textValue(br?.experience?.slug);
   const feeNote = statusData?.payment && isPaidPayment(paymentStatus) ? c.paidNote : c.unpaidNote;
+  // ADR-0003 §5.4 (3): guest name, contacts and notes are rendered only after payment.
+  const showGuestContacts = canOwnerSeeGuestContacts(bookingRequestStatus);
   const detailRows = [
     { label: c.boat, value: boatTitle, visible: Boolean(boatTitle) },
     { label: c.route, value: routeTitle, visible: Boolean(routeTitle) },
-    { label: c.customerName, value: textValue(br?.full_name), visible: true },
-    { label: c.customerPhone, value: textValue(br?.phone), visible: true },
-    { label: c.customerEmail, value: textValue(br?.email), visible: Boolean(textValue(br?.email)) },
+    { label: c.customerName, value: textValue(br?.full_name), visible: showGuestContacts },
+    { label: c.customerPhone, value: textValue(br?.phone), visible: showGuestContacts },
+    { label: c.customerEmail, value: textValue(br?.email), visible: showGuestContacts && Boolean(textValue(br?.email)) },
+    { label: c.guestContacts, value: c.guestContactsHidden, visible: !showGuestContacts },
     { label: c.dateTime, value: formatRange(lang, br?.start_datetime, br?.end_datetime), visible: true },
     { label: c.people, value: textValue(br?.people_count), visible: br?.people_count !== null && br?.people_count !== undefined },
     {
@@ -280,7 +290,7 @@ export default async function OwnerPage({ params }: Props) {
     { label: c.ownerAmount, value: formatMoney(br?.owner_amount, currency, lang), visible: br?.owner_amount !== null && br?.owner_amount !== undefined },
     { label: c.bookingFee, value: formatMoney(br?.marketplace_fee_amount, currency, lang), visible: br?.marketplace_fee_amount !== null && br?.marketplace_fee_amount !== undefined },
     { label: c.totalAmount, value: formatMoney(br?.customer_total_amount, currency, lang), visible: br?.customer_total_amount !== null && br?.customer_total_amount !== undefined },
-    { label: c.notes, value: textValue(br?.notes), visible: Boolean(textValue(br?.notes)) },
+    { label: c.notes, value: textValue(br?.notes), visible: showGuestContacts && Boolean(textValue(br?.notes)) },
   ];
 
   const title =

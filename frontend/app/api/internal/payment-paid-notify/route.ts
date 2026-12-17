@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { resend, BOOKING_FROM, BOOKING_TO } from "@/app/lib/email";
 import { assertResendSent } from "@/lib/auth/resendSendResult";
+import { bookingTimeZone, formatBookingDateTime } from "@/lib/bookingTime";
 import { bookingCustomerRequestEmail } from "@/app/lib/emailTemplates";
 
 export const runtime = "nodejs";
@@ -214,8 +215,8 @@ export async function POST(req: Request) {
         locale,
         boatTitle,
         customerName,
-        start,
-	        end,
+        start: formatBookingDateTime(start, locale, bookingTimeZone()),
+	        end: formatBookingDateTime(end, locale, bookingTimeZone()),
 	        publicToken,
 	        supportEmail: BOOKING_TO,
 	        supportNote: supportNoteForLocale(locale),

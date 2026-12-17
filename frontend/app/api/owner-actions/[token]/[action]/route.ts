@@ -3,6 +3,7 @@ import { sameOriginRequest } from "@/lib/adminSession";
 import { authorizeOwnerBookingAction } from "@/lib/auth/ownerBookingAccess";
 import { resend, BOOKING_FROM, BOOKING_TO } from "@/app/lib/email";
 import { assertResendSent } from "@/lib/auth/resendSendResult";
+import { bookingTimeZone, formatBookingDateTime } from "@/lib/bookingTime";
 import { bookingConfirmedCustomerEmail, bookingDeclinedCustomerEmail } from "@/app/lib/emailTemplates";
 
 type RouteCtx = {
@@ -192,8 +193,8 @@ async function sendCustomerDecisionEmail(
     boatTitle: payload.boatTitle,
     customerName: payload.customerName,
     publicToken: payload.publicToken,
-    start: payload.slotStartUtc,
-    end: payload.slotEndUtc,
+    start: formatBookingDateTime(payload.slotStartUtc, locale, bookingTimeZone()),
+    end: formatBookingDateTime(payload.slotEndUtc, locale, bookingTimeZone()),
     supportEmail: BOOKING_TO,
     supportNote: locale === "ru"
       ? "Если у вас есть вопросы, ответьте на это письмо или свяжитесь с поддержкой Sharmar."

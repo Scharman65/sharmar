@@ -19,14 +19,10 @@ const baseRequest = {
   boatTitle: "Bali 4.2",
   boatSlug: "bali-4-2",
   ownerUrl: "https://sharmar.me/en/owner/token-123",
-  clientName: "Client",
-  clientPhone: "+38220000000",
-  clientEmail: "client@example.test",
   start: "2026-08-01T10:00:00.000Z",
   end: "2026-08-01T14:00:00.000Z",
   people: 2,
   skipper: false,
-  notes: "SHARMAR-NOTIFY-QA-test",
   ownerContact: {
     owner_email: "owner@example.test",
     owner_phone: "+38267111222",
@@ -176,6 +172,42 @@ test("duplicate event does not resend notifications", async () => {
 test("short owner messages include required request details", () => {
   const text = renderShortOwnerMessage({ ...baseRequest, locale: "me" });
   assert.match(text, /Bali 4\.2/);
-  assert.match(text, /People: 2/);
-  assert.match(text, /Open: https:\/\/sharmar\.me/);
+  assert.match(text, /Gosti: 2/);
+  assert.match(text, /Otvori: https:\/\/sharmar\.me/);
+});
+
+test("owner messages show local Podgorica time, not raw UTC", () => {
+  const text = renderShortOwnerMessage(baseRequest);
+  assert.match(text, /From: 1 August 2026 at 12:00 \(Europe\/Podgorica\)/);
+  assert.match(text, /To: 1 August 2026 at 16:00 \(Europe\/Podgorica\)/);
+  assert.doesNotMatch(text, /2026-08-01T10:00:00/);
+});
+
+test("owner request email contains no guest contacts before payment", async () => {
+  const sent: Array<{ text?: string; subject?: string }> = [];
+  const d = deps({
+    resend: {
+      emails: {
+        async send(payload: { text?: string; subject?: string }) {
+          sent.push(payload);
+          return { data: { id: "email_message_123456789" }, error: null };
+        },
+      },
+    },
+  });
+  const leaky = {
+    ...baseRequest,
+    clientName: "Guest Leak Name",
+    clientPhone: "+38269999999",
+    clientEmail: "guest-leak@example.test",
+    notes: "call me +38269999999",
+  } as unknown as typeof baseRequest;
+  await notifyOwnerOfBookingRequest(leaky, d.deps);
+  assert.equal(sent.length, 1);
+  const text = String(sent[0].text);
+  for (const secret of ["Guest Leak Name", "+38269999999", "guest-leak@example.test", "call me"]) {
+    assert.equal(text.includes(secret), false, secret);
+  }
+  assert.match(text, /Guest contact details will be shared after the booking fee is paid\./);
+  assert.match(text, /1 August 2026 at 12:00 \(Europe\/Podgorica\)/);
 });

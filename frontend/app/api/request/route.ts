@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { resend, BOOKING_FROM, BOOKING_TO } from "@/app/lib/email";
 import { assertResendSent } from "@/lib/auth/resendSendResult";
+import { bookingTimeZone, formatBookingDateTime } from "@/lib/bookingTime";
 import { bookingAdminEmail, bookingCustomerRequestEmail } from "@/app/lib/emailTemplates";
 import crypto from "node:crypto";
 import { resolveBookingPricing } from "@/lib/serverBookingPricing";
@@ -706,8 +707,8 @@ export async function POST(req: Request) {
           name: p.name,
           phone: p.phone,
           email: p.email || undefined,
-          start,
-          end,
+          start: formatBookingDateTime(start, emailLocale, bookingTimeZone()),
+          end: formatBookingDateTime(end, emailLocale, bookingTimeZone()),
 	          people,
 	          skipper: Boolean(p.needSkipper),
 	          notes: p.message || undefined,
@@ -737,14 +738,11 @@ export async function POST(req: Request) {
           boatTitle: p.boatTitle || p.boatSlug,
           boatSlug: p.boatSlug,
           ownerUrl,
-          clientName: p.name,
-          clientPhone: p.phone,
-          clientEmail: p.email || null,
           start,
           end,
+          timeZone: bookingTimeZone(),
           people,
           skipper: Boolean(p.needSkipper),
-	          notes: p.message || null,
 	          ownerContact,
 	          ownerAmount,
 	          marketplaceFeeAmount,
@@ -772,8 +770,8 @@ export async function POST(req: Request) {
           locale: emailLocale,
           boatTitle: p.boatTitle || p.boatSlug,
           customerName: p.name,
-	          start,
-	          end,
+	          start: formatBookingDateTime(start, emailLocale, bookingTimeZone()),
+	          end: formatBookingDateTime(end, emailLocale, bookingTimeZone()),
 	          publicToken,
 	          supportEmail: BOOKING_TO,
 	          supportNote: supportNoteForLocale(emailLocale),
