@@ -7,7 +7,7 @@ import { isLang, t, type Lang } from "@/i18n";
 import { MARKETPLACE_FEE_RATE } from "@/lib/pricing";
 import { formatPaymentAmount, paymentSplitCopy } from "@/lib/paymentSplit";
 
-type ApiOk = { ok: true; id: number; token: string };
+type ApiOk = { ok: true; id: number; token: string; bookingMode?: "instant" | "request" };
 type ApiFail = { ok: false; error: string; fallbackMailto?: string };
 type HoldOk = { ok: true; booking_id?: number | string; public_id?: string; expires_at?: string };
 type HoldFail = { ok?: false; error?: string; code?: string };
@@ -46,6 +46,7 @@ type RequestPayload = {
   message?: string;
 
   publicToken?: string;
+  holdPublicId?: string;
   hp?: string;
   client_ts?: number;
 };
@@ -62,6 +63,9 @@ function requestCopy(lang: Lang) {
       requestNotCreated: "Заявка на бронирование не создана. Попробуйте ещё раз.",
       missingToken: "Токен бронирования отсутствует.",
       unknownError: "Неизвестная ошибка",
+      holdLost: "Время, которое мы удерживали для вас, истекло или уже занято. Выберите время ещё раз.",
+      requestModeUnavailable: "Для этой лодки нужно согласие владельца, а до выхода меньше 6 часов. Выберите более позднее время.",
+      tooCloseToStart: "Бронирование закрывается за 2 часа до выхода. Выберите более позднее время.",
       chooseBoatFirst: "Сначала выберите лодку",
       chooseBoatFirstText: "Откройте каталог лодок и выберите подходящий вариант перед отправкой заявки.",
       browseBoats: "Выбрать лодку",
@@ -123,6 +127,9 @@ function requestCopy(lang: Lang) {
       requestNotCreated: "Zahtjev za rezervaciju nije kreiran. Pokušajte ponovo.",
       missingToken: "Token rezervacije nedostaje.",
       unknownError: "Nepoznata greška",
+      holdLost: "Termin koji smo vam zadržali je istekao ili je već zauzet. Izaberite vrijeme ponovo.",
+      requestModeUnavailable: "Za ovaj brod je potrebna saglasnost vlasnika, a do polaska je manje od 6 sati. Izaberite kasnije vrijeme.",
+      tooCloseToStart: "Rezervacija se zatvara 2 sata prije polaska. Izaberite kasnije vrijeme.",
       chooseBoatFirst: "Prvo izaberite plovilo",
       chooseBoatFirstText: "Otvorite katalog plovila i izaberite plovilo prije slanja upita.",
       browseBoats: "Izaberi plovilo",
@@ -183,6 +190,9 @@ function requestCopy(lang: Lang) {
     requestNotCreated: "Booking request was not created. Please try again.",
     missingToken: "Missing booking token.",
     unknownError: "Unknown error",
+    holdLost: "The time we were holding for you has expired or is already taken. Please choose the time again.",
+    requestModeUnavailable: "This boat needs the owner's approval and departure is less than 6 hours away. Please choose a later time.",
+    tooCloseToStart: "Booking closes 2 hours before departure. Please choose a later time.",
     chooseBoatFirst: "Choose a boat first",
     chooseBoatFirstText: "Open the boat catalogue and choose a boat before sending a request.",
     browseBoats: "Choose a boat",
@@ -622,6 +632,8 @@ export default function RequestPage() {
           setError(`${copy.selectedSlotUnavailable} (${holdError}). ${copy.chooseAnotherSlot}`);
           return;
         }
+        // ADR-0003: the request is created from this exact slot hold.
+        payload.holdPublicId = typeof holdJson.public_id === "string" ? holdJson.public_id : undefined;
       }
 
       const res = await fetch("/api/request", {
@@ -650,11 +662,25 @@ export default function RequestPage() {
           return;
         }
 
-        router.push(`/${lang}/payments/${encodeURIComponent(token)}`);
+        // Instant booking goes straight to payment; a request waits for the owner's decision.
+        router.push(
+          json.bookingMode === "request"
+            ? `/${lang}/thanks?token=${encodeURIComponent(token)}`
+            : `/${lang}/payments/${encodeURIComponent(token)}`
+        );
         return;
       }
 
-      const msg = json && "error" in json ? json.error : copy.unknownError;
+      const code = json && "error" in json ? json.error : "";
+      const msg =
+        code === "hold_required" || code === "hold_not_found" || code === "hold_expired" ||
+        code === "hold_already_used" || code === "hold_mismatch"
+          ? copy.holdLost
+          : code === "request_mode_unavailable"
+            ? copy.requestModeUnavailable
+            : code === "too_close_to_start"
+              ? copy.tooCloseToStart
+              : code || copy.unknownError;
       setError(msg);
       const fm = json && "fallbackMailto" in json ? json.fallbackMailto : undefined;
       setFallbackMailto(fm ?? null);

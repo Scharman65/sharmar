@@ -1,6 +1,7 @@
 import { factories } from "@strapi/strapi";
 import * as crypto from "crypto";
 import { isInternalSecretAuthorized, rejectNotInternal } from "../../../utils/internalSecret";
+import { expireLifecycle, loadLifecycleSettings } from "../../booking-request/services/lifecycle-db";
 function isIsoUtcTimestamp(v: string): boolean {
   return /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{3})?Z$/.test(
     v
@@ -79,7 +80,17 @@ export default factories.createCoreController("api::boat.boat", ({ strapi }) => 
     }
 
     const depositRate = clampRate((data as any)?.deposit_rate, 0.2);
-    const holdMinutes = clampInt((data as any)?.hold_minutes, 5, 120, 15);
+    // ADR-0003 §6: the hold length is a server setting; the client cannot choose it.
+    let holdMinutes: number;
+    try {
+      await expireLifecycle(strapi.db.connection);
+      holdMinutes = clampInt((await loadLifecycleSettings(strapi.db.connection)).instantHoldMinutes, 5, 120, 15);
+    } catch (err: any) {
+      strapi.log.error(`[booking-lifecycle] hold settings unavailable: ${String(err?.message || err)}`);
+      ctx.status = 503;
+      ctx.body = { ok: false, code: "booking_lifecycle_unavailable" };
+      return;
+    }
 
     const requestShape = {
       boatId,

@@ -4,7 +4,7 @@ import { authorizeOwnerBookingAction } from "@/lib/auth/ownerBookingAccess";
 import { resend, BOOKING_FROM, BOOKING_TO } from "@/app/lib/email";
 import { assertResendSent } from "@/lib/auth/resendSendResult";
 import { bookingTimeZone, formatBookingDateTime } from "@/lib/bookingTime";
-import { bookingConfirmedCustomerEmail, bookingDeclinedCustomerEmail } from "@/app/lib/emailTemplates";
+import { bookingApprovedCustomerEmail, bookingDeclinedCustomerEmail } from "@/app/lib/emailTemplates";
 
 type RouteCtx = {
   params: Promise<{
@@ -24,6 +24,7 @@ type CustomerDecisionEmailPayload = {
   marketplaceFeeAmount?: number | string | null;
   customerTotalAmount?: number | string | null;
   currency?: string | null;
+  paymentDueAt?: string | null;
 };
 
 function json(status: number, body: Record<string, unknown>) {
@@ -106,6 +107,7 @@ function extractCustomerDecisionEmailPayload(
     marketplaceFeeAmount: findNumberLike(result, ["marketplace_fee_amount", "marketplaceFeeAmount"]),
     customerTotalAmount: findNumberLike(result, ["customer_total_amount", "customerTotalAmount"]),
     currency: findString(result, ["currency"]),
+    paymentDueAt: findString(result, ["payment_due_at"]),
   };
 }
 
@@ -174,27 +176,20 @@ async function loadCustomerDecisionPayload(
 async function sendCustomerDecisionEmail(
   action: string,
   payload: CustomerDecisionEmailPayload,
-  locale: "en" | "ru" | "me"
+  locale: "en" | "ru" | "me",
+  origin: string
 ): Promise<void> {
   if (!resend) return;
 
   const normalizedAction = String(action || "").trim().toLowerCase();
-  const template =
-    normalizedAction === "confirm"
-      ? bookingConfirmedCustomerEmail
-      : normalizedAction === "decline"
-        ? bookingDeclinedCustomerEmail
-        : null;
-
-  if (!template) return;
-
-  const mail = template({
+  const tz = bookingTimeZone();
+  const common = {
     locale,
     boatTitle: payload.boatTitle,
     customerName: payload.customerName,
     publicToken: payload.publicToken,
-    start: formatBookingDateTime(payload.slotStartUtc, locale, bookingTimeZone()),
-    end: formatBookingDateTime(payload.slotEndUtc, locale, bookingTimeZone()),
+    start: formatBookingDateTime(payload.slotStartUtc, locale, tz),
+    end: formatBookingDateTime(payload.slotEndUtc, locale, tz),
     supportEmail: BOOKING_TO,
     supportNote: locale === "ru"
       ? "Если у вас есть вопросы, ответьте на это письмо или свяжитесь с поддержкой Sharmar."
@@ -205,7 +200,22 @@ async function sendCustomerDecisionEmail(
     marketplaceFeeAmount: payload.marketplaceFeeAmount,
     customerTotalAmount: payload.customerTotalAmount,
     currency: payload.currency,
-  });
+  };
+
+  let mail: { subject: string; text: string; html: string } | null = null;
+  if (normalizedAction === "confirm") {
+    // ADR-0003 §4.2: approval is not a confirmation; the guest gets the payment link and deadline.
+    const paymentDeadline = formatBookingDateTime(payload.paymentDueAt ?? null, locale, tz);
+    if (!paymentDeadline) throw new Error("payment_due_at_missing");
+    mail = bookingApprovedCustomerEmail({
+      ...common,
+      paymentUrl: `${origin}/${locale}/payments/${encodeURIComponent(payload.publicToken)}`,
+      paymentDeadline,
+    });
+  } else if (normalizedAction === "decline") {
+    mail = bookingDeclinedCustomerEmail(common);
+  }
+  if (!mail) return;
 
   assertResendSent(await resend.emails.send({
     from: BOOKING_FROM,
@@ -220,8 +230,9 @@ function getActionPath(action: string, token: string): string | null {
   const a = String(action || "").trim().toLowerCase();
   const cleanToken = encodeURIComponent(token);
 
-  if (a === "confirm") return `/api/booking-requests/${cleanToken}/owner-confirm`;
-  if (a === "decline") return `/api/booking-requests/${cleanToken}/owner-decline`;
+  // ADR-0003 §4.2: in request mode the owner approves or declines before any payment.
+  if (a === "confirm") return `/api/request/${cleanToken}/approve`;
+  if (a === "decline") return `/api/request/${cleanToken}/decline`;
   if (a === "refund") return "owner-refund";
 
   return null;
@@ -337,9 +348,10 @@ export async function POST(req: NextRequest, ctx: RouteCtx) {
 
     const normalizedAction = String(action || "").trim().toLowerCase();
 
-    if ((normalizedAction === "confirm" || normalizedAction === "decline") && customerNotificationPayload) {
+    const idempotentReplay = isRecord(parsed) && parsed.idempotent === true;
+    if ((normalizedAction === "confirm" || normalizedAction === "decline") && customerNotificationPayload && !idempotentReplay) {
       try {
-        await sendCustomerDecisionEmail(normalizedAction, customerNotificationPayload, emailLocale);
+        await sendCustomerDecisionEmail(normalizedAction, customerNotificationPayload, emailLocale, new URL(req.url).origin);
       } catch (e) {
         console.warn("CUSTOMER_DECISION_EMAIL_SEND_FAILED", e);
       }

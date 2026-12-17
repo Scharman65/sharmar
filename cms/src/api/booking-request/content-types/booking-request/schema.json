@@ -49,10 +49,45 @@
         "paid_pending_owner",
         "approved",
         "confirmed",
-        "declined"
+        "declined",
+        "awaiting_payment",
+        "pending_owner",
+        "approved_awaiting_payment",
+        "completed",
+        "owner_expired",
+        "payment_expired",
+        "paid_conflict",
+        "cancelled"
       ],
       "required": true,
       "default": "new"
+    },
+    "booking_mode": {
+      "type": "enumeration",
+      "enum": [
+        "instant",
+        "request"
+      ]
+    },
+    "owner_response_due_at": {
+      "type": "datetime"
+    },
+    "payment_due_at": {
+      "type": "datetime"
+    },
+    "cancellation_policy_version": {
+      "type": "string"
+    },
+    "cancellation_reason": {
+      "type": "enumeration",
+      "enum": [
+        "client",
+        "owner",
+        "owner_no_show",
+        "weather",
+        "platform_error",
+        "admin"
+      ]
     },
     "boat": {
       "type": "relation",

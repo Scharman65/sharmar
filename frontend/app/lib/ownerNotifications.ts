@@ -24,6 +24,8 @@ export type OwnerNotificationRequest = {
   start: string;
   end: string;
   timeZone?: string;
+  // ADR-0003 §4.2: deadline for the owner's decision (request mode).
+  responseDueAt?: string | null;
   people: number;
   skipper: boolean;
   ownerContact: OwnerContact | null;
@@ -165,6 +167,7 @@ function ownerShortLabels(locale: string) {
       yes: "да",
       no: "нет",
       open: "Открыть",
+      respondBy: "Ответьте до",
     };
   }
   if (locale === "me") {
@@ -176,6 +179,7 @@ function ownerShortLabels(locale: string) {
       yes: "da",
       no: "ne",
       open: "Otvori",
+      respondBy: "Odgovorite do",
     };
   }
   return {
@@ -186,7 +190,13 @@ function ownerShortLabels(locale: string) {
     yes: "yes",
     no: "no",
     open: "Open",
+    respondBy: "Please respond by",
   };
+}
+
+function respondByLine(input: OwnerNotificationRequest, label: string): string | null {
+  if (!input.responseDueAt) return null;
+  return `${label}: ${formatBookingDateTime(input.responseDueAt, input.locale, input.timeZone ?? DEFAULT_BOOKING_TIME_ZONE)}`;
 }
 
 export function renderShortOwnerMessage(input: OwnerNotificationRequest): string {
@@ -198,8 +208,11 @@ export function renderShortOwnerMessage(input: OwnerNotificationRequest): string
     `${labels.people}: ${input.people}`,
     `${labels.skipper}: ${input.skipper ? labels.yes : labels.no}`,
     ...ownerPaymentLines(input),
+    respondByLine(input, labels.respondBy),
     `${labels.open}: ${input.ownerUrl}`,
-  ].join("\n");
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n");
 }
 
 export function getWhatsAppProvider(env: NodeJS.ProcessEnv = process.env): {
@@ -296,6 +309,7 @@ function ownerDecisionEmail(input: OwnerNotificationRequest): { subject: string;
     ...ownerPaymentLines(input),
     "",
     contactsAfterPayment,
+    respondByLine(input, labels.respondBy),
     "",
     openLabel,
     input.ownerUrl,

@@ -15,7 +15,7 @@ type ActionName = "confirm" | "decline" | "refund";
 function getText(lang: string) {
   if (lang === "ru") {
     return {
-      confirm: "Подтвердить",
+      confirm: "Одобрить",
       decline: "Отклонить",
       refund: "Сделать возврат",
       working: "Выполняется...",
@@ -28,7 +28,7 @@ function getText(lang: string) {
 
   if (lang === "me") {
     return {
-      confirm: "Potvrdi",
+      confirm: "Odobri",
       decline: "Odbij",
       refund: "Pokreni refundaciju",
       working: "U toku...",
@@ -40,7 +40,7 @@ function getText(lang: string) {
   }
 
   return {
-    confirm: "Confirm",
+    confirm: "Approve",
     decline: "Decline",
     refund: "Issue refund",
     working: "Processing...",
@@ -51,24 +51,16 @@ function getText(lang: string) {
   };
 }
 
-export default function OwnerActions({ lang, token, requestStatus, paymentStatus, bookingStatus }: Props) {
+export default function OwnerActions({ lang, token, requestStatus, bookingStatus }: Props) {
   const tr = getText(lang);
   const [busy, setBusy] = useState<ActionName | null>(null);
   const [message, setMessage] = useState<string>("");
 
-  const isFinal =
-    requestStatus === "declined" ||
-    requestStatus === "confirmed" ||
-    bookingStatus === "expired";
-
-  const canConfirm =
-    !isFinal && (requestStatus === "paid_pending_owner" || requestStatus === "pending");
-
-  const canDecline =
-    !isFinal && (requestStatus === "paid_pending_owner" || requestStatus === "pending");
-
-  const canRefund =
-    !isFinal && (requestStatus === "confirmed" || bookingStatus === "deposit_paid");
+  // ADR-0003 §4.2: the owner decides only on a request-mode booking that is waiting for them.
+  // Refunds are made externally by the company (ADR-0002, ADR-0003 §8.3), never by the owner.
+  const canConfirm = requestStatus === "pending_owner" && bookingStatus !== "expired";
+  const canDecline = requestStatus === "pending_owner" && bookingStatus !== "expired";
+  const canRefund = false;
 
   async function run(action: ActionName) {
     setMessage("");
@@ -97,9 +89,11 @@ export default function OwnerActions({ lang, token, requestStatus, paymentStatus
 
       if (!res.ok || !json || json.ok !== true) {
         const upstreamError =
-          json && typeof json === "object" && "error" in json && typeof json.error === "string"
-            ? json.error
-            : tr.failed;
+          json && typeof json === "object" && "reason" in json && typeof json.reason === "string"
+            ? json.reason
+            : json && typeof json === "object" && "error" in json && typeof json.error === "string"
+              ? json.error
+              : tr.failed;
         setMessage(`${tr.failed} ${upstreamError}`.trim());
         setBusy(null);
         return;

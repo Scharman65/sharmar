@@ -1,5 +1,6 @@
 import { factories } from "@strapi/strapi";
 import { ownerContactInternalAuthorized } from "./owner-contact-auth";
+import { applyEffectiveInstantBooking } from "../../booking-request/services/lifecycle-db";
 
 function internalSecretAuthorized(ctx: any): boolean {
   const expected = String(process.env.SHARMAR_INTERNAL_NOTIFY_SECRET || "").trim();
@@ -15,6 +16,20 @@ function internalSecretAuthorized(ctx: any): boolean {
 }
 
 export default factories.createCoreController("api::boat.boat", ({ strapi }) => ({
+  // ADR-0003 §4.1: publicly, instant booking is shown only when it is actually available,
+  // i.e. the boat allows it AND its owner has completed at least one rental.
+  async find(ctx) {
+    const response: any = await super.find(ctx);
+    if (Array.isArray(response?.data)) await applyEffectiveInstantBooking(strapi.db.connection, response.data);
+    return response;
+  },
+
+  async findOne(ctx) {
+    const response: any = await super.findOne(ctx);
+    if (response?.data) await applyEffectiveInstantBooking(strapi.db.connection, [response.data]);
+    return response;
+  },
+
   async ownerContactBySlug(ctx) {
     if (!internalSecretAuthorized(ctx)) {
       ctx.status = 403;

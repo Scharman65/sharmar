@@ -371,7 +371,7 @@
     },
     "instant_booking": {
       "type": "boolean",
-      "default": true,
+      "default": false,
       "pluginOptions": {
         "i18n": {
           "localized": false

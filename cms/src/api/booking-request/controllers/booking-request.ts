@@ -2,6 +2,66 @@ import { factories } from "@strapi/strapi";
 import crypto from "crypto";
 import { randomUUID } from "crypto";
 import { hashOwnerToken, isInternalSecretAuthorized, rejectNotInternal, safeEqual } from "../../../utils/internalSecret";
+import {
+  decideBookingMode,
+  planNewRequest,
+  planOwnerApproval,
+  type LifecycleSettings,
+  type TimingRule,
+} from "../services/lifecycle";
+import {
+  attachHoldToRequest,
+  expireLifecycle,
+  loadBoatBookingInfo,
+  loadLifecycleSettings,
+  loadTimingRules,
+  lockHoldByPublicId,
+  lockRequestByPublicToken,
+  lockSlotForRequest,
+  ownerHasCompletedRental,
+  recordRequestEvent,
+  releaseSlot,
+  setSlotExpiry,
+} from "../services/lifecycle-db";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// A business rule refused the operation; nothing was written (the transaction is rolled back).
+class LifecycleRejection extends Error {
+  constructor(public readonly code: string) {
+    super(code);
+  }
+}
+
+function lifecycleConflict(ctx: any, code: string) {
+  ctx.status = 409;
+  ctx.body = { error: code, code };
+}
+
+// Fields the frontend needs to notify the guest about an owner decision.
+async function loadDecisionPayload(id: number) {
+  const br: any = await strapi.db.query("api::booking-request.booking-request").findOne({
+    where: { id },
+    populate: { boat: { select: ["title", "slug"] } },
+  });
+  if (!br) return {};
+  return {
+    status: br.status,
+    booking_mode: br.booking_mode ?? null,
+    public_token: br.public_token,
+    full_name: br.full_name,
+    email: br.email,
+    start_datetime: br.start_datetime,
+    end_datetime: br.end_datetime,
+    owner_response_due_at: br.owner_response_due_at ?? null,
+    payment_due_at: br.payment_due_at ?? null,
+    owner_amount: br.owner_amount,
+    marketplace_fee_amount: br.marketplace_fee_amount,
+    customer_total_amount: br.customer_total_amount,
+    currency: br.currency,
+    boat_title: br.boat?.title ?? br.boat?.slug ?? null,
+  };
+}
 
 
 function requireOwnerActionToken(ctx: any): boolean {
@@ -242,10 +302,13 @@ export default factories.createCoreController(
     },
 
 
+    // ADR-0003 §4: a booking request is always created from a live slot hold of the same boat and time.
+    // The server decides the booking mode and deadlines; status, slot link and journal are written atomically.
     async requestCreate(ctx) {
       if (!isInternalSecretAuthorized(ctx)) return rejectNotInternal(ctx);
       const body = ctx.request.body;
-      const data = pickCreateFields(extractData(body));
+      const raw = extractData(body);
+      const data = pickCreateFields(raw);
 
       const fullName = data.full_name;
       const phone = data.phone;
@@ -265,13 +328,20 @@ export default factories.createCoreController(
       if (!end) return ctx.badRequest("end_datetime must be a valid datetime");
       if (end.getTime() <= start.getTime()) return ctx.badRequest("end_datetime must be after start_datetime");
 
+      const boatId = Number.parseInt(String(data.boat ?? ""), 10);
+      if (!Number.isFinite(boatId) || boatId <= 0) return ctx.badRequest("boat must be defined");
+
+      const holdPublicId = typeof raw?.hold_public_id === "string" ? raw.hold_public_id.trim() : "";
+      if (!UUID_RE.test(holdPublicId)) {
+        return lifecycleConflict(ctx, "hold_required");
+      }
+
       const publicToken = extractPublicToken(body);
       const ip = String(ctx.request?.ip || "");
       const ua = String(ctx.request?.header?.["user-agent"] || "");
 
       const merged: any = {
         ...data,
-        status: "pending",
         source_ip: data.source_ip ?? ip,
         user_agent: data.user_agent ?? ua,
       };
@@ -288,13 +358,82 @@ export default factories.createCoreController(
         );
       }
 
+      const knex = strapi.db.connection;
+      let rules: TimingRule[];
+      let settings: LifecycleSettings;
+      let boat: Awaited<ReturnType<typeof loadBoatBookingInfo>>;
+      let ownerCompleted: boolean;
       try {
-        const created = await strapi.entityService.create("api::booking-request.booking-request", {
-          data: merged,
+        await expireLifecycle(knex);
+        [rules, settings, boat, ownerCompleted] = await Promise.all([
+          loadTimingRules(knex),
+          loadLifecycleSettings(knex),
+          loadBoatBookingInfo(knex, boatId),
+          ownerHasCompletedRental(knex, boatId),
+        ]);
+      } catch (err: any) {
+        strapi.log.error(`[booking-lifecycle] config load failed: ${String(err?.message || err)}`);
+        ctx.status = 503;
+        ctx.body = { error: "booking_lifecycle_unavailable" };
+        return;
+      }
+      if (!boat) return lifecycleConflict(ctx, "boat_not_found");
+
+      const mode = decideBookingMode({ instantBookingEnabled: boat.instantBooking, ownerHasCompletedRental: ownerCompleted });
+
+      try {
+        const created = await strapi.db.transaction(async ({ trx }) => {
+          const hold = await lockHoldByPublicId(trx, holdPublicId);
+          const now = new Date();
+          if (!hold) throw new LifecycleRejection("hold_not_found");
+          if (hold.status !== "hold" || !hold.expiresAt || hold.expiresAt.getTime() <= now.getTime()) {
+            throw new LifecycleRejection("hold_expired");
+          }
+          if (hold.bookingRequestId !== null) throw new LifecycleRejection("hold_already_used");
+          if (!hold.boatDocumentId || hold.boatDocumentId !== boat.documentId) throw new LifecycleRejection("hold_mismatch");
+          if (hold.slotStartUtc.getTime() !== start.getTime() || hold.slotEndUtc.getTime() !== end.getTime()) {
+            throw new LifecycleRejection("hold_mismatch");
+          }
+
+          const plan = planNewRequest({ mode, now, start, holdExpiresAt: hold.expiresAt, rules, settings });
+          if ("code" in plan) throw new LifecycleRejection(plan.code);
+
+          const entity: any = await strapi.entityService.create("api::booking-request.booking-request", {
+            data: {
+              ...merged,
+              status: plan.status,
+              booking_mode: plan.mode,
+              owner_response_due_at: plan.ownerResponseDueAt,
+              payment_due_at: plan.paymentDueAt,
+              cancellation_policy_version: settings.cancellationPolicyVersion,
+            },
+          });
+
+          await attachHoldToRequest(trx, hold.id, Number(entity.id), plan.holdExpiresAt);
+          await recordRequestEvent(trx, {
+            bookingRequestId: Number(entity.id),
+            fromStatus: null,
+            toStatus: plan.status,
+            actor: "client",
+            reason: "request_created",
+            details: { booking_mode: plan.mode, hold_id: hold.id },
+          });
+          return entity;
         });
+
         ctx.status = 201;
         ctx.body = created;
       } catch (err: any) {
+        if (err instanceof LifecycleRejection) {
+          // The slot is not usable for this request; release it right away instead of waiting for expiry.
+          if (err.code === "request_mode_unavailable" || err.code === "too_close_to_start") {
+            await knex.raw(
+              `UPDATE public.bookings SET status = 'expired' WHERE public_id = ?::uuid AND status = 'hold' AND booking_request_id IS NULL`,
+              [holdPublicId]
+            );
+          }
+          return lifecycleConflict(ctx, err.code);
+        }
         if (publicToken && isUniqueViolationForPublicToken(err)) {
           ctx.status = 409;
           ctx.body = { error: "public_token already exists" };
@@ -304,321 +443,123 @@ export default factories.createCoreController(
       }
     },
 
+    // ADR-0003 §4.2: the owner approves a request-mode booking; the guest then gets a payment window.
     async requestApprove(ctx) {
       if (!requireOwnerActionToken(ctx)) return;
       const token = String(ctx.params?.token || "").trim();
       if (!token) return ctx.badRequest("Missing token");
 
-      const existing = await strapi.db
-        .query("api::booking-request.booking-request")
-        .findOne({ where: { public_token: token } });
-
-      if (!existing) return ctx.notFound("Booking request not found");
-
-      if (existing.status === "declined") {
-        return ctx.conflict("Final state; cannot approve");
-      }
-
-      if (existing.status === "approved" || existing.status === "confirmed") {
-        ctx.status = 200;
-        ctx.body = existing;
+      const knex = strapi.db.connection;
+      let rules: TimingRule[];
+      let settings: LifecycleSettings;
+      try {
+        await expireLifecycle(knex);
+        [rules, settings] = await Promise.all([loadTimingRules(knex), loadLifecycleSettings(knex)]);
+      } catch (err: any) {
+        strapi.log.error(`[booking-lifecycle] config load failed: ${String(err?.message || err)}`);
+        ctx.status = 503;
+        ctx.body = { error: "booking_lifecycle_unavailable" };
         return;
       }
 
-      const now = new Date().toISOString();
-      const updated = await strapi.entityService.update("api::booking-request.booking-request", existing.id, {
-        data: ({
-          status: "approved",
-          approved_at: now,
-          decided_at: now,
-        } as any),
-      });
-
-      const result: any = {
-        ok: true,
-        booking_request: updated,
-        auto_capture: {
-          attempted: false,
-        },
-      };
-
       try {
-        const payment = await strapi.db.connection
-          .select("provider_intent_id", "status")
-          .from("public.payments")
-          .where({ provider: "stripe", booking_request_id: existing.id })
-          .whereIn("status", ["authorized", "requires_capture", "processing", "created"])
-          .orderByRaw(`
-            case status
-              when 'authorized' then 1
-              when 'requires_capture' then 1
-              when 'processing' then 2
-              when 'created' then 3
-              else 9
-            end asc,
-            coalesce(updated_at, created_at) desc nulls last,
-            id desc
-          `)
-          .first();
+        const result = await strapi.db.transaction(async ({ trx }) => {
+          const br = await lockRequestByPublicToken(trx, token);
+          if (!br) throw new LifecycleRejection("booking_request_not_found");
+          if (br.status === "approved_awaiting_payment") return { id: br.id, idempotent: true };
+          if (!br.start) throw new LifecycleRejection("invalid_booking_request");
 
-        const intentId = String((payment && payment.provider_intent_id) || "").trim();
-        const paymentStatus = String((payment && payment.status) || "").trim();
+          const now = new Date();
+          const plan = planOwnerApproval({
+            status: br.status,
+            now,
+            start: br.start,
+            ownerResponseDueAt: br.ownerResponseDueAt,
+            rules,
+            settings,
+          });
+          if ("code" in plan) throw new LifecycleRejection(plan.code);
 
-        if (!intentId) {
-          result.auto_capture = {
-            attempted: false,
-            reason: "payment_not_found_for_booking_request",
-          };
-          ctx.status = 200;
-          ctx.body = result;
-          return;
-        }
-
-        result.auto_capture = {
-          attempted: true,
-          provider_intent_id: intentId,
-          payment_status_before: paymentStatus || null,
-        };
-
-        const adminToken = String(strapi.config.get("payments.adminToken") || "").trim();
-        if (!adminToken) {
-          result.auto_capture.ok = false;
-          result.auto_capture.error = "payments_admin_token_missing";
-          ctx.status = 200;
-          ctx.body = result;
-          return;
-        }
-
-        const idem = "owner_approve_capture:" + intentId + ":" + randomUUID();
-        const response = await fetch("http://127.0.0.1:1337/api/payments/capture", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Admin-Token": adminToken,
-            "Idempotency-Key": idem,
-          },
-          body: JSON.stringify({
-            provider_intent_id: intentId,
-          }),
+          const slot = await lockSlotForRequest(trx, br.id);
+          if (!slot || slot.status !== "hold" || !slot.expiresAt || slot.expiresAt.getTime() <= now.getTime()) {
+            throw new LifecycleRejection("slot_not_held");
+          }
+          await setSlotExpiry(trx, slot.id, plan.paymentDueAt);
+          await trx.raw(
+            `UPDATE public.booking_requests
+             SET status = 'approved_awaiting_payment', payment_due_at = ?, approved_at = ?, decided_at = ?, updated_at = ?
+             WHERE id = ?`,
+            [plan.paymentDueAt.toISOString(), now.toISOString(), now.toISOString(), now.toISOString(), br.id]
+          );
+          await recordRequestEvent(trx, {
+            bookingRequestId: br.id,
+            fromStatus: br.status,
+            toStatus: "approved_awaiting_payment",
+            actor: "owner",
+            reason: "owner_approved",
+            details: { payment_due_at: plan.paymentDueAt.toISOString() },
+          });
+          return { id: br.id, idempotent: false };
         });
 
-        let captureBody = null;
-        try {
-          captureBody = await response.json();
-        } catch {
-          captureBody = null;
+        const out = await loadDecisionPayload(result.id);
+        ctx.status = 200;
+        ctx.body = { ok: true, idempotent: result.idempotent, ...out };
+      } catch (err: any) {
+        if (err instanceof LifecycleRejection) {
+          if (err.code === "booking_request_not_found") return ctx.notFound("Booking request not found");
+          return lifecycleConflict(ctx, err.code);
         }
-
-        result.auto_capture.http_status = response.status;
-        result.auto_capture.response = captureBody;
-
-        if (response.ok) {
-          result.auto_capture.ok = true;
-        } else if (
-          response.status === 409 &&
-          captureBody &&
-          (
-            captureBody.error === "payment_not_capturable" ||
-            captureBody.error === "payment_not_capturable_provider_state"
-          )
-        ) {
-          result.auto_capture.ok = false;
-          result.auto_capture.non_fatal = true;
-        } else {
-          result.auto_capture.ok = false;
-          result.auto_capture.non_fatal = true;
-        }
-      } catch (err) {
-        result.auto_capture = {
-          attempted: true,
-          ok: false,
-          non_fatal: true,
-          error: "auto_capture_request_failed",
-          message: String((err && err.message) || "unknown"),
-        };
+        throw err;
       }
-
-      ctx.status = 200;
-      ctx.body = result;
     },
 
+    // ADR-0003 §4.2: the owner declines a request-mode booking; nothing was paid, the slot is released.
     async requestDecline(ctx) {
       if (!requireOwnerActionToken(ctx)) return;
       const token = String(ctx.params?.token || "").trim();
       if (!token) return ctx.badRequest("Missing token");
 
-      const existing = await strapi.db
-        .query("api::booking-request.booking-request")
-        .findOne({ where: { public_token: token } });
-
-      if (!existing) return ctx.notFound("Booking request not found");
-
-      if (existing.status === "confirmed") {
-        return ctx.conflict("Final state; cannot decline");
-      }
-
-      if (existing.status === "declined") {
-        ctx.status = 200;
-        ctx.body = existing;
-        return;
-      }
-
-      const body = ctx.request.body;
-      const reqData = extractData(body);
-      const note = typeof reqData?.decision_note === "string" ? reqData.decision_note : null;
-
-      const result: any = {
-        ok: true,
-        request_decline: {
-          attempted: false,
-        },
-      };
-
+      const reqData = extractData(ctx.request.body);
+      const note = typeof reqData?.decision_note === "string" ? reqData.decision_note.slice(0, 2000) : null;
       const knex = strapi.db.connection;
+      await expireLifecycle(knex);
 
       try {
-        const payment = await knex
-          .select("id", "provider_intent_id", "status", "booking_id")
-          .from("public.payments")
-          .where({ provider: "stripe", booking_request_id: existing.id })
-          .orderByRaw("coalesce(updated_at, created_at) desc nulls last, id desc")
-          .first();
+        const result = await strapi.db.transaction(async ({ trx }) => {
+          const br = await lockRequestByPublicToken(trx, token);
+          if (!br) throw new LifecycleRejection("booking_request_not_found");
+          if (br.status === "declined") return { id: br.id, idempotent: true };
+          if (br.status !== "pending_owner") throw new LifecycleRejection("not_pending_owner");
 
-        const intentId = String((payment && payment.provider_intent_id) || "").trim();
-        const paymentStatus = String((payment && payment.status) || "").trim().toLowerCase();
-
-        if (!intentId) {
-          const now = new Date().toISOString();
-          const updated = await strapi.entityService.update("api::booking-request.booking-request", existing.id, {
-            data: ({
-              status: "declined",
-              decided_at: now,
-              decision_note: note,
-            } as any),
-          });
-
-          ctx.status = 200;
-          ctx.body = {
-            ok: true,
-            booking_request: updated,
-            request_decline: {
-              attempted: false,
-              reason: "payment_not_found_for_booking_request",
-            },
-          };
-          return;
-        }
-
-        result.request_decline = {
-          attempted: true,
-          provider_intent_id: intentId,
-          payment_status_before: paymentStatus || null,
-        };
-
-        const stripe = strapi.service("api::payment.payment").getStripeClient();
-
-        await knex.transaction(async (trx) => {
-          await trx.raw("select pg_advisory_xact_lock(hashtext(?))", ["request_decline:" + intentId]);
-
-          const b0 = await trx.raw(
-            "select id, status, payment_intent_id, refund_id from public.bookings where payment_intent_id = ? limit 1",
-            [intentId]
-          );
-          const b = (b0 && (b0.rows?.[0] || (Array.isArray(b0[0]) ? b0[0][0] : null))) || null;
-
-          const hasSuccessfulCharge = isCleanSucceededPayment(paymentStatus);
-          const providerStatus = paymentStatus || null;
-
-          let action = "none";
-          let actionRef: string | null = null;
-
-          if (hasSuccessfulCharge) {
-            action = "external_refund_required";
-            actionRef = "external_refund_required";
-
-            if (b) {
-              await trx.raw(
-                `update public.bookings
-                    set status = 'expired'::text,
-                        owner_decision = 'declined'::text,
-                        owner_decision_at = coalesce(owner_decision_at, now()),
-                        declined_at = coalesce(declined_at, now()),
-                        confirmed_at = null,
-                        decline_reason = coalesce(decline_reason, ?)
-                  where id = ?`,
-                [note, b.id]
-              );
-            }
-          } else {
-            action = "cancel";
-
-            try {
-              await stripe.paymentIntents.cancel(intentId, { cancellation_reason: "requested_by_customer" });
-            } catch (e: any) {
-              const msg = String((e && (e.message || (e.raw && e.raw.message))) || "").toLowerCase();
-              const code = String((e && (e.code || (e.raw && e.raw.code))) || "").toLowerCase();
-              const already = msg.includes("already") || code.includes("payment_intent_unexpected_state");
-              if (!already) throw e;
-            }
-
-            await trx.raw(
-              "update public.payments set status = 'canceled', metadata = coalesce(metadata, '{}'::jsonb) || ?::jsonb, updated_at = now() where provider = 'stripe' and provider_intent_id = ? and status not in ('succeeded')",
-              [JSON.stringify({ provider_status: "canceled", last_action: "request_decline_cancel" }), intentId]
-            );
-
-            if (b) {
-              await trx.raw(
-                `update public.bookings
-                    set status = 'expired'::text,
-                        owner_decision = 'declined'::text,
-                        owner_decision_at = coalesce(owner_decision_at, now()),
-                        declined_at = coalesce(declined_at, now()),
-                        confirmed_at = null,
-                        decline_reason = coalesce(decline_reason, ?)
-                  where id = ?`,
-                [note, b.id]
-              );
-            }
-
-            actionRef = "canceled";
-          }
-
+          const now = new Date();
+          const slot = await lockSlotForRequest(trx, br.id);
+          if (slot) await releaseSlot(trx, slot.id, "cancelled");
           await trx.raw(
-            `update public.booking_requests
-                set status = 'declined'::text,
-                    external_refund_status = case when ? then 'required'::text else coalesce(external_refund_status, 'none') end,
-                    external_refund_marked_at = case when ? then coalesce(external_refund_marked_at, now()) else external_refund_marked_at end,
-                    external_refund_completed_at = case when ? then null else external_refund_completed_at end,
-                    updated_at = now(),
-                    decided_at = case when decided_at is null then now() else decided_at end,
-                    decision_note = coalesce(decision_note, ?)
-              where id = ?`,
-            [hasSuccessfulCharge, hasSuccessfulCharge, hasSuccessfulCharge, note, existing.id]
+            `UPDATE public.booking_requests
+             SET status = 'declined', decided_at = ?, decision_note = ?, updated_at = ?
+             WHERE id = ?`,
+            [now.toISOString(), note, now.toISOString(), br.id]
           );
-
-          result.request_decline.action = action;
-          result.request_decline.action_ref = actionRef;
-          result.request_decline.booking_found = !!b;
-          result.request_decline.provider_status = providerStatus;
+          await recordRequestEvent(trx, {
+            bookingRequestId: br.id,
+            fromStatus: br.status,
+            toStatus: "declined",
+            actor: "owner",
+            reason: "owner_declined",
+          });
+          return { id: br.id, idempotent: false };
         });
 
-        const out = await strapi.db
-          .query("api::booking-request.booking-request")
-          .findOne({ where: { id: existing.id } });
-
+        const out = await loadDecisionPayload(result.id);
         ctx.status = 200;
-        ctx.body = {
-          ok: true,
-          booking_request: out,
-          request_decline: result.request_decline,
-        };
+        ctx.body = { ok: true, idempotent: result.idempotent, ...out };
       } catch (err: any) {
-        ctx.status = 502;
-        ctx.body = {
-          error: "request_decline_failed",
-          message: String((err && err.message) || "unknown"),
-          request_decline: result.request_decline,
-        };
+        if (err instanceof LifecycleRejection) {
+          if (err.code === "booking_request_not_found") return ctx.notFound("Booking request not found");
+          return lifecycleConflict(ctx, err.code);
+        }
+        throw err;
       }
     },
 
@@ -933,6 +874,13 @@ export default factories.createCoreController(
         return;
       }
 
+      // Lazy expiry: a passed owner/payment deadline is reflected before the status is shown.
+      try {
+        await expireLifecycle(strapi.db.connection);
+      } catch (err: any) {
+        strapi.log.error(`[booking-lifecycle] expiry failed: ${String(err?.message || err)}`);
+      }
+
       const brRes = await strapi.db.connection.raw(
         `
         select
@@ -956,6 +904,9 @@ export default factories.createCoreController(
           br.decision_note,
           br.created_at,
           br.updated_at,
+          br.booking_mode,
+          to_char(br.owner_response_due_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as owner_response_due_at,
+          to_char(br.payment_due_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as payment_due_at,
           b.id as boat_id,
           b.document_id as boat_document_id,
           b.title as boat_title,
@@ -1044,6 +995,9 @@ export default factories.createCoreController(
           decision_note: br.decision_note || null,
           created_at: br.created_at || null,
           updated_at: br.updated_at || null,
+          booking_mode: br.booking_mode || null,
+          owner_response_due_at: br.owner_response_due_at || null,
+          payment_due_at: br.payment_due_at || null,
           boat: br.boat_id
             ? {
                 id: br.boat_id,

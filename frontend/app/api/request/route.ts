@@ -31,6 +31,7 @@ type Payload = {
   customerTotalAmount?: number | null;
   currency?: string | null;
   publicToken?: string;
+  holdPublicId?: string;
   hp?: string;
   client_ts?: number;
   experienceId?: number;
@@ -172,6 +173,12 @@ function parsePayload(body: unknown): { ok: true; data: Payload } | { ok: false;
     ? rawPublicToken.toLowerCase()
     : undefined;
 
+  // ADR-0003: the slot hold this request is created from (verified and locked by the CMS).
+  const rawHoldPublicId = typeof body.holdPublicId === "string" ? body.holdPublicId.trim() : "";
+  const holdPublicId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawHoldPublicId)
+    ? rawHoldPublicId.toLowerCase()
+    : undefined;
+
   const hp = typeof body.hp === "string" ? body.hp : undefined;
   const client_ts = getNum(body.client_ts) ?? undefined;
   const experienceId = getNum(body.experienceId) ?? undefined;
@@ -212,6 +219,7 @@ function parsePayload(body: unknown): { ok: true; data: Payload } | { ok: false;
       customerTotalAmount: customerTotalAmount.value,
       currency,
       publicToken,
+      holdPublicId,
       hp,
       client_ts,
       experienceId,
@@ -346,6 +354,30 @@ function softRateLimitCheck(
   return { allowed: true };
 }
 
+class StrapiHttpError extends Error {
+  constructor(message: string, readonly status: number, readonly body: unknown) {
+    super(message);
+  }
+}
+
+// Booking lifecycle refusals from the CMS (ADR-0003), passed to the client as 409 with a stable code.
+const LIFECYCLE_CONFLICT_CODES = new Set([
+  "hold_required",
+  "hold_not_found",
+  "hold_expired",
+  "hold_already_used",
+  "hold_mismatch",
+  "request_mode_unavailable",
+  "too_close_to_start",
+  "boat_not_found",
+]);
+
+function lifecycleConflictCode(e: unknown): string | null {
+  if (!(e instanceof StrapiHttpError) || e.status !== 409 || !isObjectRecord(e.body)) return null;
+  const code = typeof e.body.code === "string" ? e.body.code : "";
+  return LIFECYCLE_CONFLICT_CODES.has(code) ? code : null;
+}
+
 async function strapiFetch(path: string, init?: RequestInit): Promise<unknown> {
   const base = process.env.STRAPI_URL ?? process.env.NEXT_PUBLIC_STRAPI_URL ?? "http://localhost:1337";
   const apiToken = process.env.STRAPI_TOKEN ?? "";
@@ -370,7 +402,7 @@ async function strapiFetch(path: string, init?: RequestInit): Promise<unknown> {
 
   if (!res.ok) {
     const msg = typeof json === "string" ? json : JSON.stringify(json);
-    throw new Error(`Strapi ${init?.method ?? "GET"} failed: ${res.status} ${res.statusText} ${msg}`);
+    throw new StrapiHttpError(`Strapi ${init?.method ?? "GET"} failed: ${res.status} ${res.statusText} ${msg}`, res.status, json);
   }
 
   return json;
@@ -677,10 +709,14 @@ export async function POST(req: Request) {
     const json = await strapiFetch("/api/request", {
       method: "POST",
       headers: internalSecretHeaders(),
-      body: JSON.stringify(createBody),
+      body: JSON.stringify({ ...createBody, hold_public_id: p.holdPublicId ?? null }),
     });
 
     const id = extractIdFromStrapiResponse(json);
+    const created = isObjectRecord(json) ? json : {};
+    const bookingMode: "instant" | "request" = created.booking_mode === "instant" ? "instant" : "request";
+    const ownerResponseDueAt = typeof created.owner_response_due_at === "string" ? created.owner_response_due_at : null;
+    const paymentDueAt = typeof created.payment_due_at === "string" ? created.payment_due_at : null;
     const ownerUrl = buildOwnerUrl(req, ownerToken);
 
     let ownerContact: OwnerContact | null = null;
@@ -729,7 +765,8 @@ export async function POST(req: Request) {
       }
     }
 
-    if (id > 0 && !suppressNotifications) {
+    // ADR-0003 §11: the owner is told about a request-mode booking now; an instant booking only after payment.
+    if (id > 0 && !suppressNotifications && bookingMode === "request") {
       try {
         ownerNotificationResults = await notifyOwnerOfBookingRequest({
           requestId: id,
@@ -741,6 +778,7 @@ export async function POST(req: Request) {
           start,
           end,
           timeZone: bookingTimeZone(),
+          responseDueAt: ownerResponseDueAt,
           people,
           skipper: Boolean(p.needSkipper),
 	          ownerContact,
@@ -772,6 +810,12 @@ export async function POST(req: Request) {
           customerName: p.name,
 	          start: formatBookingDateTime(start, emailLocale, bookingTimeZone()),
 	          end: formatBookingDateTime(end, emailLocale, bookingTimeZone()),
+          bookingMode,
+          deadline: formatBookingDateTime(
+            bookingMode === "instant" ? paymentDueAt : ownerResponseDueAt,
+            emailLocale,
+            bookingTimeZone()
+          ) || null,
 	          publicToken,
 	          supportEmail: BOOKING_TO,
 	          supportNote: supportNoteForLocale(emailLocale),
@@ -818,6 +862,9 @@ export async function POST(req: Request) {
         ok: true,
         id,
         token: publicToken,
+        bookingMode,
+        ownerResponseDueAt,
+        paymentDueAt,
         notificationsSuppressed: suppressNotifications,
         ownerNotifications: ownerNotificationResults.map((r) => ({
           channel: r.channel,
@@ -832,6 +879,22 @@ export async function POST(req: Request) {
       { status: 200, headers: { "cache-control": "no-store" } }
     );
   } catch (e) {
+    const conflictCode = lifecycleConflictCode(e);
+    if (conflictCode) {
+      logBookingEvent({
+        request_id: requestId,
+        public_token: publicToken,
+        boat_slug: p.boatSlug,
+        result: "conflict",
+        http_status: 409,
+        latency_ms: Date.now() - t0,
+        reason: conflictCode,
+      });
+      return NextResponse.json(
+        { ok: false, error: conflictCode, code: conflictCode },
+        { status: 409, headers: { "cache-control": "no-store" } }
+      );
+    }
     if (isDuplicatePublicTokenError(e)) {
       logBookingEvent({
         request_id: requestId,

@@ -568,7 +568,7 @@ export interface ApiBoatBoat extends Struct.CollectionTypeSchema {
           localized: false;
         };
       }> &
-      Schema.Attribute.DefaultTo<true>;
+      Schema.Attribute.DefaultTo<false>;
     length_m: Schema.Attribute.Decimal &
       Schema.Attribute.SetPluginOptions<{
         i18n: {
@@ -752,6 +752,11 @@ export interface ApiBookingRequestBookingRequest
     admin_note: Schema.Attribute.Text & Schema.Attribute.Private;
     approved_at: Schema.Attribute.DateTime;
     boat: Schema.Attribute.Relation<'manyToOne', 'api::boat.boat'>;
+    booking_mode: Schema.Attribute.Enumeration<['instant', 'request']>;
+    cancellation_policy_version: Schema.Attribute.String;
+    cancellation_reason: Schema.Attribute.Enumeration<
+      ['client', 'owner', 'owner_no_show', 'weather', 'platform_error', 'admin']
+    >;
     contact_method: Schema.Attribute.Enumeration<
       ['phone', 'whatsapp', 'viber', 'email']
     > &
@@ -782,7 +787,9 @@ export interface ApiBookingRequestBookingRequest
     need_skipper: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     notes: Schema.Attribute.Text;
     owner_amount: Schema.Attribute.Decimal;
+    owner_response_due_at: Schema.Attribute.DateTime;
     owner_token_hash: Schema.Attribute.String & Schema.Attribute.Private;
+    payment_due_at: Schema.Attribute.DateTime;
     people_count: Schema.Attribute.Integer &
       Schema.Attribute.SetMinMax<
         {
@@ -805,6 +812,14 @@ export interface ApiBookingRequestBookingRequest
         'approved',
         'confirmed',
         'declined',
+        'awaiting_payment',
+        'pending_owner',
+        'approved_awaiting_payment',
+        'completed',
+        'owner_expired',
+        'payment_expired',
+        'paid_conflict',
+        'cancelled',
       ]
     > &
       Schema.Attribute.Required &

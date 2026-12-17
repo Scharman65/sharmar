@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { bookingStatusLabel } from "@/lib/bookingStatusLabels";
 import OwnerActions from "./OwnerActions";
 import { isLang, type Lang } from "@/i18n";
 import { formatPaymentAmount } from "@/lib/paymentSplit";
@@ -33,6 +34,9 @@ type StatusPayload = {
     decision_note?: string | null;
     created_at?: string | null;
     updated_at?: string | null;
+    booking_mode?: string | null;
+    owner_response_due_at?: string | null;
+    payment_due_at?: string | null;
     boat?: {
       id?: number | string;
       document_id?: string | null;
@@ -68,47 +72,7 @@ type StatusPayload = {
 };
 
 function statusLabel(lang: Lang, status: string | null | undefined): string {
-  const s = String(status || "").trim();
-
-  if (lang === "ru") {
-    if (s === "paid_pending_owner") return "Ожидает решения владельца";
-    if (s === "deposit_paid") return "Сбор за бронирование оплачен";
-    if (s === "confirmed") return "Подтверждено";
-    if (s === "declined") return "Отклонено";
-    if (s === "approved") return "Одобрено";
-    if (s === "pending") return "В обработке";
-    if (s === "new") return "Новая заявка";
-    if (s === "succeeded") return "Сбор за бронирование получен";
-    if (s === "canceled") return "Платёж отменён";
-    if (s === "requires_capture") return "Ожидает списания";
-    return s || "Неизвестно";
-  }
-
-  if (lang === "me") {
-    if (s === "paid_pending_owner") return "Čeka odluku vlasnika";
-    if (s === "deposit_paid") return "Naknada za rezervaciju plaćena";
-    if (s === "confirmed") return "Potvrđeno";
-    if (s === "declined") return "Odbijeno";
-    if (s === "approved") return "Odobreno";
-    if (s === "pending") return "U obradi";
-    if (s === "new") return "Novi zahtjev";
-    if (s === "succeeded") return "Naknada za rezervaciju primljena";
-    if (s === "canceled") return "Plaćanje otkazano";
-    if (s === "requires_capture") return "Čeka naplatu";
-    return s || "Nepoznato";
-  }
-
-  if (s === "paid_pending_owner") return "Waiting for owner decision";
-  if (s === "deposit_paid") return "Booking fee paid";
-  if (s === "confirmed") return "Confirmed";
-  if (s === "declined") return "Declined";
-  if (s === "approved") return "Approved";
-  if (s === "pending") return "Pending";
-  if (s === "new") return "New request";
-  if (s === "succeeded") return "Booking fee received";
-  if (s === "canceled") return "Payment canceled";
-  if (s === "requires_capture") return "Awaiting capture";
-  return s || "Unknown";
+  return bookingStatusLabel(lang, status);
 }
 
 function copy(lang: Lang) {
@@ -132,6 +96,8 @@ function copy(lang: Lang) {
       totalAmount: "Общая стоимость",
       notes: "Комментарий",
       notProvided: "Не указано",
+      respondBy: "Ответить до",
+      payBy: "Гость оплачивает до",
       guestContacts: "Контакты гостя",
       guestContactsHidden: "Откроются после оплаты бронирования",
     };
@@ -157,6 +123,8 @@ function copy(lang: Lang) {
       totalAmount: "Ukupno za gosta",
       notes: "Napomena",
       notProvided: "Nije navedeno",
+      respondBy: "Odgovorite do",
+      payBy: "Gost plaća do",
       guestContacts: "Kontakt gosta",
       guestContactsHidden: "Biće dostupni nakon plaćanja rezervacije",
     };
@@ -181,6 +149,8 @@ function copy(lang: Lang) {
     totalAmount: "Guest total",
     notes: "Notes",
     notProvided: "Not provided",
+    respondBy: "Respond by",
+    payBy: "Guest pays by",
     guestContacts: "Guest contacts",
     guestContactsHidden: "Shared after the booking fee is paid",
   };
@@ -281,6 +251,16 @@ export default async function OwnerPage({ params }: Props) {
     { label: c.customerEmail, value: textValue(br?.email), visible: showGuestContacts && Boolean(textValue(br?.email)) },
     { label: c.guestContacts, value: c.guestContactsHidden, visible: !showGuestContacts },
     { label: c.dateTime, value: formatRange(lang, br?.start_datetime, br?.end_datetime), visible: true },
+    {
+      label: c.respondBy,
+      value: formatDateTime(lang, br?.owner_response_due_at),
+      visible: bookingRequestStatus === "pending_owner" && Boolean(br?.owner_response_due_at),
+    },
+    {
+      label: c.payBy,
+      value: formatDateTime(lang, br?.payment_due_at),
+      visible: bookingRequestStatus === "approved_awaiting_payment" && Boolean(br?.payment_due_at),
+    },
     { label: c.people, value: textValue(br?.people_count), visible: br?.people_count !== null && br?.people_count !== undefined },
     {
       label: c.skipper,

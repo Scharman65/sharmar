@@ -31,7 +31,15 @@ type BookingCustomerRequestEmail = {
   publicToken?: string | null;
   supportNote?: string | null;
   supportEmail?: string | null;
+  // ADR-0003: what happens next depends on the booking mode; deadline is already formatted for the reader.
+  bookingMode?: "instant" | "request" | null;
+  deadline?: string | null;
 } & PaymentBreakdownEmailFields;
+
+type BookingCustomerApprovedEmail = BookingCustomerDecisionEmail & {
+  paymentUrl: string;
+  paymentDeadline: string;
+};
 
 type BookingCustomerDecisionEmail = {
   locale?: string | null;
@@ -120,6 +128,9 @@ function customerRequestCopy(locale: PaymentSplitLang, p: BookingCustomerRequest
       to: "До",
       reference: "Номер заявки",
       notFinal: "Бронирование ещё не финальное. Может потребоваться подтверждение владельца.",
+      nextInstant: (d: string) => `Чтобы подтвердить бронирование, оплатите сбор за бронирование до ${d}.`,
+      nextRequest: (d: string) =>
+        `Владелец ответит до ${d}. После одобрения вы получите ссылку на оплату сбора за бронирование.`,
       support: "Поддержка",
       sign: "Sharmar",
     };
@@ -134,6 +145,9 @@ function customerRequestCopy(locale: PaymentSplitLang, p: BookingCustomerRequest
       to: "Do",
       reference: "Referenca zahtjeva",
       notFinal: "Rezervacija još nije konačna. Može biti potrebna potvrda vlasnika.",
+      nextInstant: (d: string) => `Da potvrdite rezervaciju, platite naknadu za rezervaciju do ${d}.`,
+      nextRequest: (d: string) =>
+        `Vlasnik će odgovoriti do ${d}. Nakon odobrenja dobićete link za plaćanje naknade za rezervaciju.`,
       support: "Podrška",
       sign: "Sharmar",
     };
@@ -147,6 +161,9 @@ function customerRequestCopy(locale: PaymentSplitLang, p: BookingCustomerRequest
     to: "To",
     reference: "Booking reference",
     notFinal: "Your booking is not final until confirmed. Owner confirmation may be required before the booking is completed.",
+    nextInstant: (d: string) => `To confirm the booking, pay the booking fee by ${d}.`,
+    nextRequest: (d: string) =>
+      `The owner will reply by ${d}. Once approved, you will receive a link to pay the booking fee.`,
     support: "Support",
     sign: "Sharmar",
   };
@@ -213,6 +230,12 @@ export function bookingCustomerRequestEmail(p: BookingCustomerRequestEmail) {
   const locale = normalizeLocale(p.locale);
   const copy = customerRequestCopy(locale, p);
   const subject = copy.subject;
+  const nextStep =
+    p.deadline && p.bookingMode === "instant"
+      ? copy.nextInstant(p.deadline)
+      : p.deadline && p.bookingMode === "request"
+        ? copy.nextRequest(p.deadline)
+        : copy.notFinal;
 
   const text = [
     copy.hello,
@@ -222,7 +245,7 @@ export function bookingCustomerRequestEmail(p: BookingCustomerRequestEmail) {
     p.end ? `${copy.to}: ${p.end}` : null,
     p.publicToken ? `${copy.reference}: ${p.publicToken}` : null,
     ``,
-    copy.notFinal,
+    nextStep,
     ...paymentBreakdownText(p, locale),
     ``,
     p.supportNote ? p.supportNote : null,
@@ -237,7 +260,7 @@ export function bookingCustomerRequestEmail(p: BookingCustomerRequestEmail) {
     p.start ? `<p><strong>${escapeHtml(copy.from)}:</strong> ${escapeHtml(p.start)}</p>` : null,
     p.end ? `<p><strong>${escapeHtml(copy.to)}:</strong> ${escapeHtml(p.end)}</p>` : null,
     p.publicToken ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(p.publicToken)}</p>` : null,
-    `<p>${escapeHtml(copy.notFinal)}</p>`,
+    `<p>${escapeHtml(nextStep)}</p>`,
     ...paymentBreakdownHtml(p, locale),
     p.supportNote ? `<p>${escapeHtml(p.supportNote)}</p>` : null,
     p.supportEmail ? `<p>${escapeHtml(copy.support)}: ${escapeHtml(p.supportEmail)}</p>` : null,
@@ -287,6 +310,95 @@ export function bookingConfirmedCustomerEmail(p: BookingCustomerDecisionEmail) {
   const html = `<div>${rows}</div>`;
 
   return { subject, text, html };
+}
+
+function customerApprovedCopy(locale: PaymentSplitLang, p: BookingCustomerApprovedEmail) {
+  if (locale === "ru") {
+    return {
+      subject: `Владелец одобрил заявку — оплатите сбор: ${p.boatTitle}`,
+      hello: `Здравствуйте, ${p.customerName},`,
+      approved: `Владелец одобрил вашу заявку на бронирование ${p.boatTitle}.`,
+      payBy: `Оплатите сбор за бронирование до ${p.paymentDeadline}. Время за вами сохраняется до этого срока.`,
+      payLink: "Оплатить",
+      afterPayment: "Бронирование подтверждается после оплаты. Тогда же вы получите контакты владельца.",
+      from: "С",
+      to: "До",
+      reference: "Номер заявки",
+      support: "Поддержка",
+      sign: "Sharmar",
+    };
+  }
+  if (locale === "me") {
+    return {
+      subject: `Vlasnik je odobrio zahtjev — platite naknadu: ${p.boatTitle}`,
+      hello: `Poštovani/a ${p.customerName},`,
+      approved: `Vlasnik je odobrio vaš zahtjev za rezervaciju ${p.boatTitle}.`,
+      payBy: `Platite naknadu za rezervaciju do ${p.paymentDeadline}. Termin je rezervisan za vas do tada.`,
+      payLink: "Plati",
+      afterPayment: "Rezervacija je potvrđena nakon plaćanja. Tada dobijate i kontakt vlasnika.",
+      from: "Od",
+      to: "Do",
+      reference: "Referenca zahtjeva",
+      support: "Podrška",
+      sign: "Sharmar",
+    };
+  }
+  return {
+    subject: `Owner approved your request — pay the booking fee: ${p.boatTitle}`,
+    hello: `Hello ${p.customerName},`,
+    approved: `The owner approved your booking request for ${p.boatTitle}.`,
+    payBy: `Please pay the booking fee by ${p.paymentDeadline}. The time slot is held for you until then.`,
+    payLink: "Pay now",
+    afterPayment: "The booking is confirmed once the fee is paid. You will then receive the owner's contact details.",
+    from: "From",
+    to: "To",
+    reference: "Booking reference",
+    support: "Support",
+    sign: "Sharmar",
+  };
+}
+
+// ADR-0003 §4.2: request mode — the owner approved, the guest pays within the payment window.
+export function bookingApprovedCustomerEmail(p: BookingCustomerApprovedEmail) {
+  const locale = normalizeLocale(p.locale);
+  const copy = customerApprovedCopy(locale, p);
+
+  const text = [
+    copy.hello,
+    ``,
+    copy.approved,
+    copy.payBy,
+    `${copy.payLink}: ${p.paymentUrl}`,
+    ``,
+    p.start ? `${copy.from}: ${p.start}` : null,
+    p.end ? `${copy.to}: ${p.end}` : null,
+    p.publicToken ? `${copy.reference}: ${p.publicToken}` : null,
+    ``,
+    ...paymentBreakdownText(p, locale),
+    copy.afterPayment,
+    ``,
+    p.supportNote ? p.supportNote : null,
+    p.supportEmail ? `${copy.support}: ${p.supportEmail}` : null,
+    ``,
+    copy.sign,
+  ].filter(Boolean).join("\n");
+
+  const rows = [
+    `<p>${escapeHtml(copy.hello)}</p>`,
+    `<p>${escapeHtml(copy.approved)}</p>`,
+    `<p>${escapeHtml(copy.payBy)}</p>`,
+    `<p><a href="${escapeHtml(p.paymentUrl)}">${escapeHtml(copy.payLink)}</a></p>`,
+    p.start ? `<p><strong>${escapeHtml(copy.from)}:</strong> ${escapeHtml(p.start)}</p>` : null,
+    p.end ? `<p><strong>${escapeHtml(copy.to)}:</strong> ${escapeHtml(p.end)}</p>` : null,
+    p.publicToken ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(p.publicToken)}</p>` : null,
+    ...paymentBreakdownHtml(p, locale),
+    `<p>${escapeHtml(copy.afterPayment)}</p>`,
+    p.supportNote ? `<p>${escapeHtml(p.supportNote)}</p>` : null,
+    p.supportEmail ? `<p>${escapeHtml(copy.support)}: ${escapeHtml(p.supportEmail)}</p>` : null,
+    `<p>${escapeHtml(copy.sign)}</p>`,
+  ].filter(Boolean).join("\n");
+
+  return { subject: copy.subject, text, html: `<div>${rows}</div>` };
 }
 
 export function bookingDeclinedCustomerEmail(p: BookingCustomerDecisionEmail) {

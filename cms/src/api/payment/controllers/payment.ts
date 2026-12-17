@@ -9,6 +9,8 @@ import {
   verifyDodoWebhookSignature,
 } from "../services/dodo";
 import { safeEqual } from "../../../utils/internalSecret";
+import { PAYABLE_STATUSES } from "../../booking-request/services/lifecycle";
+import { expireLifecycle } from "../../booking-request/services/lifecycle-db";
 
 function numberOrNull(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
@@ -147,6 +149,9 @@ export default {
         return;
       }
 
+    // Lazy expiry first, so a passed payment deadline is never paid (ADR-0003 §7.1).
+    await expireLifecycle(strapi.db.connection);
+
     const br = await strapi.db.query("api::booking-request.booking-request").findOne({
       where: { public_token: publicToken },
       select: ["id", "status", "public_token"],
@@ -160,25 +165,20 @@ export default {
 
     const brStatus = String(br.status || "").toLowerCase();
 
-    // Policy toggle:
-    // - PAYMENTS_ALLOW_BEFORE_OWNER_APPROVAL=true  -> allow 'pending' (pay-first)
-    // - otherwise                                 -> require 'approved' or 'confirmed'
-    const allowBeforeOwner = String(process.env.PAYMENTS_ALLOW_BEFORE_OWNER_APPROVAL || "").toLowerCase() === "true";
-
-    const okStatus = allowBeforeOwner
-      ? (brStatus === "new" || brStatus === "pending" || brStatus === "approved" || brStatus === "confirmed")
-      : (brStatus === "approved" || brStatus === "confirmed");
-
-    if (!okStatus) {
+    // ADR-0003 §7.1: the fee is paid only from awaiting_payment (instant) or
+    // approved_awaiting_payment (request mode). A confirmed booking is already paid.
+    if (!PAYABLE_STATUSES.has(brStatus)) {
       ctx.status = 409;
       ctx.body = {
-        error: "owner_approval_required",
+        error: brStatus === "pending_owner" ? "owner_approval_required" : "booking_not_payable",
         status: br.status,
-        allow_before_owner: allowBeforeOwner,
-        required_statuses: allowBeforeOwner ? ["pending","approved","confirmed"] : ["approved","confirmed"],
+        required_statuses: Array.from(PAYABLE_STATUSES),
       };
       return;
     }
+
+    // Legacy Stripe replay path below still reads this flag; it is removed with the Stripe code (ADR-0003 stage 3).
+    const allowBeforeOwner = String(process.env.PAYMENTS_ALLOW_BEFORE_OWNER_APPROVAL || "").toLowerCase() === "true";
 
     const r = await strapi.db.connection.raw(
       `

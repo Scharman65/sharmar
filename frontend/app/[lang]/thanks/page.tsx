@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { bookingStatusLabel as labelForStatus } from "@/lib/bookingStatusLabels";
+import { formatBookingDateTime } from "@/lib/bookingTime";
 import type { Metadata } from "next";
 import { absoluteLocalizedUrl, isLang, languageAlternates, t, type Lang } from "@/i18n";
 
@@ -32,6 +34,8 @@ type StatusPayload = {
   booking_request?: {
     id?: number | string;
     status?: string | null;
+    owner_response_due_at?: string | null;
+    payment_due_at?: string | null;
     decided_at?: string | null;
     approved_at?: string | null;
     decision_note?: string | null;
@@ -56,47 +60,7 @@ type StatusPayload = {
 };
 
 function statusLabel(lang: Lang, status: string | null | undefined): string {
-  const s = String(status || "").trim();
-
-  if (lang === "ru") {
-    if (s === "paid_pending_owner") return "Ожидает подтверждения владельца";
-    if (s === "deposit_paid") return "Сбор за бронирование оплачен";
-    if (s === "confirmed") return "Подтверждено";
-    if (s === "declined") return "Отклонено";
-    if (s === "approved") return "Одобрено";
-    if (s === "pending") return "В обработке";
-    if (s === "new") return "Новая заявка";
-    if (s === "succeeded") return "Сбор за бронирование получен";
-    if (s === "canceled") return "Платёж отменён";
-    if (s === "requires_capture") return "Ожидает списания";
-    return s || "Неизвестно";
-  }
-
-  if (lang === "me") {
-    if (s === "paid_pending_owner") return "Čeka potvrdu vlasnika";
-    if (s === "deposit_paid") return "Naknada za rezervaciju plaćena";
-    if (s === "confirmed") return "Potvrđeno";
-    if (s === "declined") return "Odbijeno";
-    if (s === "approved") return "Odobreno";
-    if (s === "pending") return "U obradi";
-    if (s === "new") return "Novi zahtjev";
-    if (s === "succeeded") return "Naknada za rezervaciju primljena";
-    if (s === "canceled") return "Plaćanje otkazano";
-    if (s === "requires_capture") return "Čeka naplatu";
-    return s || "Nepoznato";
-  }
-
-  if (s === "paid_pending_owner") return "Waiting for owner confirmation";
-  if (s === "deposit_paid") return "Booking fee paid";
-  if (s === "confirmed") return "Confirmed";
-  if (s === "declined") return "Declined";
-  if (s === "approved") return "Approved";
-  if (s === "pending") return "Pending";
-  if (s === "new") return "New request";
-  if (s === "succeeded") return "Booking fee received";
-  if (s === "canceled") return "Payment canceled";
-  if (s === "requires_capture") return "Awaiting capture";
-  return s || "Unknown";
+  return labelForStatus(lang, status);
 }
 
 async function loadBookingStatus(token: string): Promise<StatusPayload | null> {
@@ -180,13 +144,24 @@ export default async function ThanksPage({ params, searchParams }: Props) {
         : "Booking fee paid"
     : tr.booking.sentTitle;
 
+  // ADR-0003: the booking is confirmed by the paid fee; in request mode the owner decides first.
+  const ownerDeadline =
+    bookingRequestStatus === "pending_owner"
+      ? formatBookingDateTime(statusData?.booking_request?.owner_response_due_at ?? null, lang)
+      : "";
   const text = isPaymentSuccess
     ? lang === "ru"
-      ? "Оплата сбора за бронирование прошла успешно. Сбор получен Sharmar. Остаток оплачивается напрямую владельцу. Мы отправили запрос владельцу лодки; после подтверждения бронирование будет окончательно подтверждено."
+      ? "Оплата сбора за бронирование прошла успешно. Остаток оплачивается напрямую владельцу во время поездки. Как только платёж будет подтверждён, бронирование станет окончательным, и мы пришлём на email контакты владельца."
       : lang === "me"
-        ? "Naknada za rezervaciju je uspješno plaćena Sharmaru. Preostali iznos plaća se direktno vlasniku. Poslali smo zahtjev vlasniku broda; nakon potvrde rezervacija će biti konačno potvrđena."
-        : "Booking fee payment was successful. The booking fee has been received by Sharmar. The remaining amount is paid directly to the owner. We have sent the request to the boat owner; after the owner confirms, the booking will be fully confirmed."
-    : tr.booking.sentText;
+        ? "Naknada za rezervaciju je uspješno plaćena. Preostali iznos plaća se direktno vlasniku tokom vožnje. Čim plaćanje bude potvrđeno, rezervacija postaje konačna i poslaćemo vam kontakt vlasnika na email."
+        : "Booking fee payment was successful. The remaining amount is paid directly to the owner during the trip. As soon as the payment is confirmed, the booking becomes final and we will email you the owner's contact details."
+    : ownerDeadline
+      ? lang === "ru"
+        ? `Заявка отправлена владельцу. Он ответит до ${ownerDeadline}. После одобрения на ваш email придёт ссылка на оплату сбора за бронирование.`
+        : lang === "me"
+          ? `Zahtjev je poslat vlasniku. Odgovoriće do ${ownerDeadline}. Nakon odobrenja na vaš email stiže link za plaćanje naknade za rezervaciju.`
+          : `Your request was sent to the owner, who will reply by ${ownerDeadline}. Once approved, you will receive a link to pay the booking fee by email.`
+      : tr.booking.sentText;
 
   const referenceLabel =
     lang === "ru"
