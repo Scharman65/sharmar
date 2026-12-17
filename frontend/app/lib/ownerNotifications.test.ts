@@ -43,7 +43,7 @@ function deps(overrides = {}) {
       resend: {
         emails: {
           async send() {
-            return { id: "email_message_123456789" };
+            return { data: { id: "email_message_123456789" }, error: null };
           },
         },
       },
@@ -130,6 +130,29 @@ test("one channel failure does not cancel the remaining channels", async () => {
   assert.equal(results.find((r) => r.channel === "sms")?.skippedReason, "PROVIDER_NOT_CONFIGURED");
 });
 
+test("Resend error result is not counted as accepted", async () => {
+  const d = deps({
+    resend: {
+      emails: {
+        async send() {
+          return { data: null, error: { name: "validation_error", message: "domain is not verified" } };
+        },
+      },
+    },
+  });
+  const results = await notifyOwnerOfBookingRequest(baseRequest, d.deps);
+  const email = results.find((r) => r.channel === "email");
+  assert.equal(email?.attempted, true);
+  assert.equal(email?.accepted, false);
+  assert.equal(email?.errorCode, "resend_send_failed:validation_error");
+});
+
+test("accepted email keeps the (masked) Resend message id", async () => {
+  const d = deps();
+  const results = await notifyOwnerOfBookingRequest(baseRequest, d.deps);
+  assert.equal(results.find((r) => r.channel === "email")?.providerMessageId, "email_***6789");
+});
+
 test("duplicate event does not resend notifications", async () => {
   let sendCount = 0;
   const d = deps({
@@ -137,7 +160,7 @@ test("duplicate event does not resend notifications", async () => {
       emails: {
         async send() {
           sendCount += 1;
-          return { id: "email_message_123456789" };
+          return { data: { id: "email_message_123456789" }, error: null };
         },
       },
     },

@@ -30,3 +30,13 @@ export function resendProviderErrorCode(value: unknown): string {
 
   return "unknown";
 }
+
+// The Resend SDK reports provider failures in the result ({ data, error }) instead of throwing.
+// Callers that rely on try/catch must use this to turn such a result into an exception.
+export function assertResendSent(result: unknown): string {
+  const record = (result && typeof result === "object" ? result : {}) as ResendSendResult;
+  if (!resendSendSucceeded(record)) {
+    throw new Error(`resend_send_failed:${resendProviderErrorCode(record.error)}`);
+  }
+  return String((record.data as { id: string }).id).trim();
+}

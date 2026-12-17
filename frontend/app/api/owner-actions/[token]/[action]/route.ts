@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sameOriginRequest } from "@/lib/adminSession";
 import { authorizeOwnerBookingAction } from "@/lib/auth/ownerBookingAccess";
 import { resend, BOOKING_FROM, BOOKING_TO } from "@/app/lib/email";
+import { assertResendSent } from "@/lib/auth/resendSendResult";
 import { bookingConfirmedCustomerEmail, bookingDeclinedCustomerEmail } from "@/app/lib/emailTemplates";
 
 type RouteCtx = {
@@ -205,13 +206,13 @@ async function sendCustomerDecisionEmail(
     currency: payload.currency,
   });
 
-  await resend.emails.send({
+  assertResendSent(await resend.emails.send({
     from: BOOKING_FROM,
     to: payload.customerEmail,
     subject: mail.subject,
     text: mail.text,
     html: mail.html,
-  });
+  }));
 }
 
 function getActionPath(action: string, token: string): string | null {

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { formatPaymentAmount, paymentSplitCopy, type PaymentSplitLang } from "@/lib/paymentSplit";
+import { assertResendSent } from "@/lib/auth/resendSendResult";
 
 export type OwnerContact = {
   owner_email: string | null;
@@ -327,12 +328,13 @@ async function sendOwnerEmail(input: OwnerNotificationRequest, deps: NotifyDeps)
       }),
       10_000
     );
+    const messageId = assertResendSent(response);
     return {
       channel: "email",
       provider,
       attempted: true,
       accepted: true,
-      providerMessageId: extractProviderId(response),
+      providerMessageId: messageId,
     };
   } catch (error) {
     return {

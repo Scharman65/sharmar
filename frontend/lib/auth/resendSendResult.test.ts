@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  assertResendSent,
   resendProviderErrorCode,
   resendSendSucceeded,
 } from "./resendSendResult.ts";
@@ -53,4 +54,20 @@ test("extracts only a sanitized provider error code", () => {
   );
 
   assert.equal(resendProviderErrorCode(null), "unknown");
+});
+
+test("assertResendSent returns the email id on success", () => {
+  assert.equal(assertResendSent({ data: { id: "email_123" }, error: null }), "email_123");
+});
+
+test("assertResendSent throws on a provider error result", () => {
+  assert.throws(
+    () => assertResendSent({ data: null, error: { name: "validation_error" } }),
+    /^Error: resend_send_failed:validation_error$/
+  );
+});
+
+test("assertResendSent throws on an empty or malformed result", () => {
+  assert.throws(() => assertResendSent(undefined), /resend_send_failed:unknown/);
+  assert.throws(() => assertResendSent({ id: "legacy_shape" }), /resend_send_failed:unknown/);
 });

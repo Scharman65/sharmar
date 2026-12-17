@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { resend, BOOKING_FROM, BOOKING_TO } from "@/app/lib/email";
+import { assertResendSent } from "@/lib/auth/resendSendResult";
 import { bookingAdminEmail, bookingCustomerRequestEmail } from "@/app/lib/emailTemplates";
 import crypto from "node:crypto";
 import { resolveBookingPricing } from "@/lib/serverBookingPricing";
@@ -716,12 +717,12 @@ export async function POST(req: Request) {
 	          currency: requestCurrency,
 	        });
 
-        await resend.emails.send({
+        assertResendSent(await resend.emails.send({
           from: BOOKING_FROM,
           to: BOOKING_TO,
           subject: mail.subject,
           text: mail.text,
-        });
+        }));
       } catch (e) {
         console.error("EMAIL_SEND_FAILED", e);
       }
@@ -782,13 +783,13 @@ export async function POST(req: Request) {
 	          currency: requestCurrency,
 	        });
 
-        await resend.emails.send({
+        assertResendSent(await resend.emails.send({
           from: BOOKING_FROM,
           to: p.email,
           subject: mail.subject,
           text: mail.text,
           html: mail.html,
-        });
+        }));
       } catch (e) {
         console.warn("CUSTOMER_EMAIL_SEND_FAILED", e);
       }

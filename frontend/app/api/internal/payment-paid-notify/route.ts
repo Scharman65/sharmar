@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { resend, BOOKING_FROM, BOOKING_TO } from "@/app/lib/email";
+import { assertResendSent } from "@/lib/auth/resendSendResult";
 import { bookingCustomerRequestEmail } from "@/app/lib/emailTemplates";
 
 export const runtime = "nodejs";
@@ -224,13 +225,13 @@ export async function POST(req: Request) {
 	        currency,
 	      });
 
-      await resend.emails.send({
+      assertResendSent(await resend.emails.send({
         from: BOOKING_FROM,
         to: customerEmail,
         subject: mail.subject,
         text: mail.text,
         html: mail.html,
-      });
+      }));
 
       result.customer_email_sent = true;
     } catch (e) {
