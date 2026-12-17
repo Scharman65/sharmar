@@ -2,6 +2,24 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 
+type RemotePattern = NonNullable<NonNullable<NextConfig["images"]>["remotePatterns"]>[number];
+
+// CMS media host for this build, taken from the build env (Preview -> staging CMS).
+// Only https hosts other than api.sharmar.me are added, and only for /uploads.
+function cmsMediaPattern(): RemotePattern | null {
+  const raw = (process.env.NEXT_PUBLIC_STRAPI_URL || process.env.STRAPI_URL || "").trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.hostname === "api.sharmar.me") return null;
+    return { protocol: "https", hostname: url.hostname, pathname: "/uploads/**" };
+  } catch {
+    return null;
+  }
+}
+
+const cmsPattern = cmsMediaPattern();
+
 const nextConfig: NextConfig = {
   ...(process.env.VERCEL ? {} : { turbopack: { root: __dirname } }),
 
@@ -59,6 +77,7 @@ const nextConfig: NextConfig = {
         port: "1337",
         pathname: "/**",
       },
+      ...(cmsPattern ? [cmsPattern] : []),
     ],
     ...(isDev ? { unoptimized: true } : {}),
   },
