@@ -1,3 +1,4 @@
+import { getOwnerInternalToken } from "@/lib/auth/ownerInternalAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedOwner as getFreshOwnerAuth } from "@/lib/auth/ownerApi";
 import { verifyOwnerMedia } from "@/lib/auth/ownerMedia";
@@ -191,7 +192,7 @@ async function getOwnerBoat(boatId: number, ownerId: number, serverToken: string
   const res = await strapiJson(
     `/api/owner/boats-by-user?user_id=${ownerId}`,
     { method: "GET" },
-    serverToken
+    getOwnerInternalToken()
   );
 
   if (!res.ok) {
@@ -287,7 +288,7 @@ export async function GET(req: NextRequest) {
   const boatsRes = await strapiJson(
     `/api/owner/boats-by-user?user_id=${ownerRes.owner.id}`,
     { method: "GET" },
-    serverToken
+    getOwnerInternalToken()
   );
 
   if (!boatsRes.ok) {

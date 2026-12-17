@@ -1,3 +1,4 @@
+import { getOwnerInternalToken } from "@/lib/auth/ownerInternalAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedOwner as getFreshOwnerAuth, isRecord, strapiFetchJson as ownerStrapiFetchJson } from "@/lib/auth/ownerApi";
 
@@ -50,7 +51,7 @@ async function ownerOwnsBoat(req: NextRequest, boatId: string): Promise<boolean>
   if (!auth.ok) return false;
   const token = getServerToken();
   if (!token) return false;
-  const res = await ownerStrapiFetchJson(`/api/owner/boats-by-user?user_id=${auth.auth.owner.id}`, { method: "GET" }, token);
+  const res = await ownerStrapiFetchJson(`/api/owner/boats-by-user?user_id=${auth.auth.owner.id}`, { method: "GET" }, getOwnerInternalToken());
   const boats = isRecord(res.json) && Array.isArray(res.json.boats) ? res.json.boats : [];
   return boats.some((boat) => isRecord(boat) && String(boat.id) === String(boatId));
 }

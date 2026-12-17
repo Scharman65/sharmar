@@ -134,9 +134,10 @@ test(
       /auth: true/
     );
 
+    // Token check is delegated to the shared constant-time helper (reads OWNER_API_TOKEN).
     assert.match(
       controller,
-      /process\.env\.OWNER_API_TOKEN/
+      /isOwnerInternalAuthorized\(ctx\)/
     );
 
     assert.equal(

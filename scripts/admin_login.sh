@@ -2,16 +2,21 @@
 set -euo pipefail
 
 EMAIL="${1:-}"
-PASS="${2:-}"
 
-if [ -z "$EMAIL" ] || [ -z "$PASS" ]; then
-  echo "Usage: ./scripts/admin_login.sh <email> <password>"
+if [ -z "$EMAIL" ]; then
+  echo "Usage: ./scripts/admin_login.sh <email>   (password is asked interactively)"
   exit 1
 fi
 
-curl -sS --globoff \
+# Password is read from the terminal, so it never lands in shell history or `ps` output.
+read -r -s -p "Password: " PASS
+echo
+
+# Build JSON safely (handles quotes in email/password) and pass it on stdin.
+EMAIL="$EMAIL" PASS="$PASS" python3 -c 'import json,os; print(json.dumps({"email": os.environ["EMAIL"], "password": os.environ["PASS"]}))' \
+| curl -sS --globoff \
   -H "Content-Type: application/json" \
-  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\"}" \
+  --data-binary @- \
   http://127.0.0.1:1337/admin/login \
 | python3 - <<'PY'
 import sys, json

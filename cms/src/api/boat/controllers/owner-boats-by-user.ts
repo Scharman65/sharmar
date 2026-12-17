@@ -1,5 +1,14 @@
+import { isOwnerInternalAuthorized } from "../../../utils/ownerInternalAuth";
+
 export default {
   async list(ctx) {
+    if (!isOwnerInternalAuthorized(ctx)) {
+      ctx.status = 401;
+      ctx.set("cache-control", "no-store");
+      ctx.body = { ok: false, error: "owner_api_token_required" };
+      return;
+    }
+
     try {
       const userIdRaw = String(ctx.query?.user_id || "").trim();
       const userId = Number(userIdRaw);

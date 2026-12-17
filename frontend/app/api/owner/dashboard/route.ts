@@ -1,3 +1,4 @@
+import { getOwnerInternalToken } from "@/lib/auth/ownerInternalAuth";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getAuthenticatedOwner as getFreshOwnerAuth,
@@ -467,7 +468,7 @@ export async function GET(req: NextRequest) {
 
   const boats = await strapiJson(
     `/api/owner/boats-by-user?user_id=${ownerId}`,
-    serverToken
+    getOwnerInternalToken()
   );
 
   if (!boats.ok) {

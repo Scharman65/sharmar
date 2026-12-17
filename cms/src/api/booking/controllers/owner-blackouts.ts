@@ -1,3 +1,6 @@
+import { isOwnerInternalAuthorized } from "../../../utils/ownerInternalAuth";
+import { hashOwnerToken } from "../../../utils/internalSecret";
+
 function cleanString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -12,24 +15,8 @@ function isValidIsoDate(value: string): boolean {
   return Number.isFinite(t);
 }
 
-function getBearerToken(ctx: any): string {
-  const authorization = cleanString(
-    ctx.request?.headers?.authorization ||
-    ctx.headers?.authorization
-  );
-
-  if (!authorization.toLowerCase().startsWith("bearer ")) {
-    return "";
-  }
-
-  return authorization.slice(7).trim();
-}
-
 function requireOwnerApiToken(ctx: any): boolean {
-  const expected = cleanString(process.env.OWNER_API_TOKEN);
-  const received = getBearerToken(ctx);
-
-  if (!expected || !received || received !== expected) {
+  if (!isOwnerInternalAuthorized(ctx)) {
     ctx.status = 401;
     ctx.body = {
       ok: false,
@@ -48,11 +35,11 @@ async function resolveBoatIdByOwnerToken(strapi: any, token: string): Promise<nu
     from public.booking_requests br
     join public.booking_requests_boat_lnk l
       on l.booking_request_id = br.id
-    where br.public_token = ?
+    where br.owner_token_hash = ?
     order by br.id desc
     limit 1
     `,
-    [token]
+    [hashOwnerToken(token)]
   );
 
   const item = row?.rows?.[0] || null;

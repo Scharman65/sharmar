@@ -163,8 +163,12 @@ function parsePayload(body: unknown): { ok: true; data: Payload } | { ok: false;
   const rawCurrency = getStr(body.currency);
   const currency = rawCurrency && rawCurrency.trim().length <= 16 ? rawCurrency.trim() : null;
 
-  const publicToken =
-    typeof body.publicToken === "string" && body.publicToken.trim().length ? body.publicToken.trim() : undefined;
+  // Client-supplied token is only used for retry de-duplication; it must look like a UUID.
+  // It grants NO owner rights (owners get a separate secret token, see ownerToken below).
+  const rawPublicToken = typeof body.publicToken === "string" ? body.publicToken.trim() : "";
+  const publicToken = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawPublicToken)
+    ? rawPublicToken.toLowerCase()
+    : undefined;
 
   const hp = typeof body.hp === "string" ? body.hp : undefined;
   const client_ts = getNum(body.client_ts) ?? undefined;
@@ -634,6 +638,11 @@ export async function POST(req: Request) {
 
     const people = p.peopleCount && p.peopleCount >= 1 ? Math.floor(p.peopleCount) : 1;
 
+    // Secret link for the boat owner (confirm / decline). Never returned to the customer;
+    // only its sha256 hash is stored in the CMS.
+    const ownerToken = crypto.randomBytes(32).toString("base64url");
+    const ownerTokenHash = crypto.createHash("sha256").update(ownerToken, "utf8").digest("hex");
+
     const createBody = {
       data: {
         full_name: p.name,
@@ -649,6 +658,7 @@ export async function POST(req: Request) {
 
         status: "new",
         public_token: publicToken,
+        owner_token_hash: ownerTokenHash,
         owner_amount: ownerAmount,
         marketplace_fee_amount: marketplaceFeeAmount,
         customer_total_amount: customerTotalAmount,
@@ -664,11 +674,12 @@ export async function POST(req: Request) {
 
     const json = await strapiFetch("/api/request", {
       method: "POST",
+      headers: internalSecretHeaders(),
       body: JSON.stringify(createBody),
     });
 
     const id = extractIdFromStrapiResponse(json);
-    const ownerUrl = buildOwnerUrl(req, publicToken);
+    const ownerUrl = buildOwnerUrl(req, ownerToken);
 
     let ownerContact: OwnerContact | null = null;
     let ownerNotificationResults: NotificationResult[] = [];
@@ -808,7 +819,6 @@ export async function POST(req: Request) {
         ok: true,
         id,
         token: publicToken,
-        ownerUrl,
         notificationsSuppressed: suppressNotifications,
         ownerNotifications: ownerNotificationResults.map((r) => ({
           channel: r.channel,
@@ -852,7 +862,7 @@ export async function POST(req: Request) {
       source_ip: ip,
     });
     return NextResponse.json(
-      { ok: false, error: String(e), fallbackMailto: buildFallbackMailto(p) },
+      { ok: false, error: "booking_request_failed", fallbackMailto: buildFallbackMailto(p) },
       { status: 500, headers: { "cache-control": "no-store" } }
     );
   }

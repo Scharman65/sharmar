@@ -346,9 +346,8 @@ function formatDuration(hours: number, lang: Lang): string {
 }
 
 function genPublicToken(): string {
-  const ts = Date.now();
-  const rnd = Math.random().toString(36).slice(2, 10);
-  return `pt_live_${ts}_${rnd}`;
+  // Unguessable token (the booking status/payment page is addressed by it).
+  return crypto.randomUUID();
 }
 
 function isIsoUtcTimestamp(v: string): boolean {

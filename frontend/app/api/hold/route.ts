@@ -1,5 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
+import { getClientIp } from "@/lib/auth/ownerApi";
+import { checkPersistentRateLimit } from "@/lib/security/ownerRateLimit";
+
+const MAX_HOLD_MINUTES = 30;
+const MAX_SLOT_MS = 31 * 24 * 60 * 60 * 1000;
 
 type HoldPayload = {
   boatId: number;
@@ -33,6 +38,8 @@ function parsePayload(body: unknown): { ok: true; data: HoldPayload } | { ok: fa
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
     return { ok: false, error: "Invalid slot range" };
   }
+  if (endMs - startMs > MAX_SLOT_MS) return { ok: false, error: "Slot range too long" };
+  if (endMs < Date.now()) return { ok: false, error: "Slot is in the past" };
 
   const depositRate = Number(body.deposit_rate ?? 0.15);
   const holdMinutes = Number(body.hold_minutes ?? 15);
@@ -44,7 +51,7 @@ function parsePayload(body: unknown): { ok: true; data: HoldPayload } | { ok: fa
       slot_start_utc: slotStartUtc,
       slot_end_utc: slotEndUtc,
       deposit_rate: Number.isFinite(depositRate) && depositRate > 0 && depositRate <= 1 ? depositRate : 0.15,
-      hold_minutes: Number.isFinite(holdMinutes) && holdMinutes >= 5 && holdMinutes <= 120 ? Math.round(holdMinutes) : 15,
+      hold_minutes: Number.isFinite(holdMinutes) && holdMinutes >= 5 && holdMinutes <= MAX_HOLD_MINUTES ? Math.round(holdMinutes) : 15,
     },
   };
 }
@@ -60,6 +67,8 @@ async function strapiFetch(path: string, init?: RequestInit): Promise<{ status: 
   };
 
   if (apiToken) headers.authorization = `Bearer ${apiToken}`;
+  const internalSecret = (process.env.SHARMAR_INTERNAL_NOTIFY_SECRET ?? "").trim();
+  if (internalSecret) headers["x-sharmar-internal-secret"] = internalSecret;
 
   const res = await fetch(url.toString(), { ...init, headers, cache: "no-store" });
 
@@ -68,14 +77,23 @@ async function strapiFetch(path: string, init?: RequestInit): Promise<{ status: 
   try {
     json = txt ? JSON.parse(txt) : null;
   } catch {
-    json = { ok: false, error: txt };
+    json = { ok: false, error: "upstream_invalid_response" };
   }
 
   return { status: res.status, json };
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const limit = await checkPersistentRateLimit("booking-hold-ip", ip, 20, 60 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { ok: false, error: limit.unavailable ? "rate_limit_unavailable" : "too_many_holds" },
+        { status: limit.unavailable ? 503 : 429, headers: limit.retryAfter ? { "Retry-After": String(limit.retryAfter) } : {} }
+      );
+    }
+
     const parsed = parsePayload(await req.json());
     if (!parsed.ok) {
       return NextResponse.json({ ok: false, error: parsed.error }, { status: 400 });
@@ -99,8 +117,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json(upstream.json, { status: upstream.status });
   } catch (err) {
+    console.error("HOLD_PROXY_FAILED", err);
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : String(err) },
+      { ok: false, error: "hold_failed" },
       { status: 500 }
     );
   }

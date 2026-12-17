@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { resend, BOOKING_FROM, BOOKING_TO } from "@/app/lib/email";
 import { bookingCustomerRequestEmail } from "@/app/lib/emailTemplates";
 
@@ -130,11 +131,17 @@ function supportNoteForLocale(locale: string): string {
   return "Your online booking fee payment has been received. The owner will review your reservation request.";
 }
 
+function secretsMatch(provided: string, expected: string): boolean {
+  const a = createHash("sha256").update(provided).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
 export async function POST(req: Request) {
   const expectedSecret = (process.env.SHARMAR_INTERNAL_NOTIFY_SECRET || "").trim();
   const gotSecret = (req.headers.get("x-sharmar-internal-secret") || "").trim();
 
-  if (!expectedSecret || !gotSecret || gotSecret !== expectedSecret) {
+  if (!expectedSecret || !gotSecret || !secretsMatch(gotSecret, expectedSecret)) {
     return json(401, { ok: false, error: "unauthorized" });
   }
 

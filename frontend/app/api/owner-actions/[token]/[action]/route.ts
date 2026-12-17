@@ -1,4 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { sameOriginRequest } from "@/lib/adminSession";
+import { authorizeOwnerBookingAction } from "@/lib/auth/ownerBookingAccess";
 import { resend, BOOKING_FROM, BOOKING_TO } from "@/app/lib/email";
 import { bookingConfirmedCustomerEmail, bookingDeclinedCustomerEmail } from "@/app/lib/emailTemplates";
 
@@ -234,17 +236,31 @@ function emailLocaleFromRequest(req: Request): "en" | "ru" | "me" {
   return "en";
 }
 
-export async function POST(req: Request, ctx: RouteCtx) {
+export async function POST(req: NextRequest, ctx: RouteCtx) {
+  // Block cross-site form submissions (CSRF).
+  if (!sameOriginRequest(req)) {
+    return json(403, { ok: false, error: "csrf_check_failed" });
+  }
+
   const { token, action } = await ctx.params;
   const emailLocale = emailLocaleFromRequest(req);
 
-  const cleanToken = String(token || "").trim();
-  const mapped = getActionPath(action, cleanToken);
-
-  if (!cleanToken) {
+  const rawToken = String(token || "").trim();
+  if (!rawToken) {
     return json(400, { ok: false, error: "missing_token" });
   }
 
+  if (!getActionPath(action, rawToken)) {
+    return json(400, { ok: false, error: "invalid_action" });
+  }
+
+  // Only the boat owner (secret owner link, or logged-in owner of this boat) may act.
+  const cleanToken = await authorizeOwnerBookingAction(req, rawToken);
+  if (!cleanToken) {
+    return json(403, { ok: false, error: "owner_access_denied" });
+  }
+
+  const mapped = getActionPath(action, cleanToken);
   if (!mapped) {
     return json(400, { ok: false, error: "invalid_action" });
   }
@@ -266,7 +282,7 @@ export async function POST(req: Request, ctx: RouteCtx) {
   const apiToken = String(process.env.STRAPI_TOKEN || "").trim();
 
   if (!ownerSecret) {
-    return json(500, { ok: false, error: "missing_owner_action_token" });
+    return json(500, { ok: false, error: "owner_action_unavailable" });
   }
 
   const url = `${String(base).replace(/\/+$/, "")}${mapped}`;
@@ -289,15 +305,21 @@ export async function POST(req: Request, ctx: RouteCtx) {
     try {
       parsed = text ? JSON.parse(text) : null;
     } catch {
-      parsed = text;
+      parsed = null;
     }
 
     if (!res.ok) {
+      const upstreamError =
+        isRecord(parsed) && isRecord(parsed.error) && typeof parsed.error.message === "string"
+          ? parsed.error.message
+          : isRecord(parsed) && typeof parsed.error === "string"
+            ? parsed.error
+            : null;
       return json(res.status, {
         ok: false,
         error: "owner_action_failed",
         upstream_status: res.status,
-        upstream: parsed,
+        reason: upstreamError,
       });
     }
 
@@ -321,18 +343,23 @@ export async function POST(req: Request, ctx: RouteCtx) {
       }
     }
 
+    const status =
+      isRecord(parsed) && typeof parsed.status === "string"
+        ? parsed.status
+        : isRecord(parsed) && isRecord(parsed.booking_request) && typeof parsed.booking_request.status === "string"
+          ? parsed.booking_request.status
+          : null;
+
     return json(200, {
       ok: true,
-      action: mapped,
-      token: cleanToken,
-      customerNotificationPayload,
-      result: parsed,
+      action: normalizedAction,
+      status,
     });
   } catch (err) {
+    console.error("OWNER_ACTION_PROXY_ERROR", err);
     return json(500, {
       ok: false,
       error: "owner_action_proxy_error",
-      details: String(err),
     });
   }
 }

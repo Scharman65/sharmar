@@ -8,6 +8,7 @@ import {
   stableDodoIdempotencyHash,
   verifyDodoWebhookSignature,
 } from "../services/dodo";
+import { safeEqual } from "../../../utils/internalSecret";
 
 function numberOrNull(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
@@ -1634,7 +1635,7 @@ ctx.body = { ok: true, type: t, provider_intent_id: intentId, provider_status: p
     const provided = String(
       (ctx.request && ctx.request.header && (ctx.request.header["x-admin-token"] || ctx.request.header["X-Admin-Token"])) || ""
     );
-    if (!provided || provided !== expected) {
+    if (!provided || !safeEqual(provided, expected)) {
       ctx.status = 401;
       ctx.body = { error: "payments_admin_unauthorized" };
       return;

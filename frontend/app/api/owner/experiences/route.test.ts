@@ -300,7 +300,8 @@ test("POST creates a route only for a boat owned by the authenticated owner", as
   assert.equal(json.boat.id, 123);
 
   const boatsCall = calls.find((call) => call.path === `/api/owner/boats-by-user?user_id=${ownerId}`);
-  assert.equal(boatsCall?.authorization, "Bearer write-token");
+  // boats-by-user is protected by the owner internal token since the security audit port.
+  assert.equal(boatsCall?.authorization, "Bearer owner-api-token");
 
   const createCall = calls.find((call) => call.path === "/api/experiences" && call.method === "POST");
   assert.ok(createCall, "Strapi experience creation was not reached");

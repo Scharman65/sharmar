@@ -1,3 +1,4 @@
+import { getOwnerInternalToken } from "@/lib/auth/ownerInternalAuth";
 import { NextRequest, NextResponse } from "next/server";
 
 import {
@@ -66,7 +67,7 @@ export async function POST(req: NextRequest) {
   const ownerBoatsRes = await strapiFetchJson(
     `/api/owner/boats-by-user?user_id=${auth.auth.owner.id}`,
     { method: "GET" },
-    serverToken
+    getOwnerInternalToken()
   );
   const boats = isRecord(ownerBoatsRes.json) && Array.isArray(ownerBoatsRes.json.boats) ? ownerBoatsRes.json.boats : [];
   const ownedBoat = boats.find((item) => isRecord(item) && item.documentId === documentId);

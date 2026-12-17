@@ -237,7 +237,8 @@ test("PATCH accepts minRentalHours=8, preserves ownership, and updates Strapi pa
   assert.equal(meCall?.authorization, `Bearer ${userJwt}`);
 
   const ownershipCall = calls.find((call) => call.path === `/api/owner/boats-by-user?user_id=${ownerId}`);
-  assert.equal(ownershipCall?.authorization, "Bearer write-token");
+  // boats-by-user is protected by the owner internal token since the security audit port.
+  assert.equal(ownershipCall?.authorization, "Bearer owner-api-token");
 
   const updateCall = calls.find((call) => call.path === `/api/boats/${documentId}?locale=en&status=draft`);
   assert.ok(updateCall, "Strapi update was not reached");

@@ -1,3 +1,4 @@
+import { getOwnerInternalToken } from "@/lib/auth/ownerInternalAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedOwner as getFreshOwnerAuth } from "@/lib/auth/ownerApi";
 import { verifyOwnerMedia } from "@/lib/auth/ownerMedia";
@@ -632,7 +633,7 @@ export async function PATCH(req: NextRequest) {
   const ownerBoatsRes = await strapiFetchJson(
     `/api/owner/boats-by-user?user_id=${me.id}`,
     { method: "GET" },
-    serverToken
+    getOwnerInternalToken()
   );
 
   if (!ownerBoatsRes.ok || !isRecord(ownerBoatsRes.json) || !Array.isArray(ownerBoatsRes.json.boats)) {

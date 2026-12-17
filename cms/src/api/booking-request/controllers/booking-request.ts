@@ -1,6 +1,7 @@
 import { factories } from "@strapi/strapi";
 import crypto from "crypto";
 import { randomUUID } from "crypto";
+import { hashOwnerToken, isInternalSecretAuthorized, rejectNotInternal, safeEqual } from "../../../utils/internalSecret";
 
 
 function requireOwnerActionToken(ctx: any): boolean {
@@ -14,7 +15,7 @@ function requireOwnerActionToken(ctx: any): boolean {
   const raw = ctx.request?.headers?.["x-owner-action-token"];
   const got = (Array.isArray(raw) ? String(raw[0] || "") : String(raw || "")).trim();
 
-  if (!got || got !== expected) {
+  if (!got || !safeEqual(got, expected)) {
     ctx.status = 401;
     ctx.body = { error: "Unauthorized" };
     return false;
@@ -34,6 +35,40 @@ function extractPublicToken(body: any): string | null {
     return data.public_token.trim();
   }
   return null;
+}
+
+// Fields a booking request may be created with. Everything else (status, admin
+// notes, payment links, decisions...) is controlled by the server only.
+const BOOKING_REQUEST_CREATE_FIELDS = [
+  "full_name",
+  "phone",
+  "email",
+  "start_datetime",
+  "end_datetime",
+  "people_count",
+  "need_skipper",
+  "notes",
+  "boat",
+  "experience",
+  "public_token",
+  "owner_token_hash",
+  "owner_amount",
+  "marketplace_fee_amount",
+  "customer_total_amount",
+  "currency",
+  "contact_method",
+  "fingerprint",
+  "source_ip",
+  "user_agent",
+];
+
+function pickCreateFields(data: any): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (!data || typeof data !== "object") return out;
+  for (const key of BOOKING_REQUEST_CREATE_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(data, key)) out[key] = data[key];
+  }
+  return out;
 }
 
 function stableStringify(v: any): string {
@@ -75,8 +110,9 @@ export default factories.createCoreController(
   "api::booking-request.booking-request",
   ({ strapi }) => ({
     async create(ctx) {
+      if (!isInternalSecretAuthorized(ctx)) return rejectNotInternal(ctx);
       const body = ctx.request.body;
-      const data = extractData(body);
+      const data: any = { ...pickCreateFields(extractData(body)), status: "pending" };
       const publicToken = extractPublicToken(body);
 
       try {
@@ -96,8 +132,9 @@ export default factories.createCoreController(
     },
 
     async idempotentCreate(ctx) {
+      if (!isInternalSecretAuthorized(ctx)) return rejectNotInternal(ctx);
       const body = ctx.request.body;
-      const data = extractData(body);
+      const data: any = { ...pickCreateFields(extractData(body)), status: "pending" };
 
       const raw = ctx?.request?.headers?.["idempotency-key"] ?? "";
       const idemKey = (Array.isArray(raw) ? String(raw[0] || "") : String(raw || "")).trim();
@@ -206,8 +243,9 @@ export default factories.createCoreController(
 
 
     async requestCreate(ctx) {
+      if (!isInternalSecretAuthorized(ctx)) return rejectNotInternal(ctx);
       const body = ctx.request.body;
-      const data = extractData(body);
+      const data = pickCreateFields(extractData(body));
 
       const fullName = data.full_name;
       const phone = data.phone;
@@ -859,6 +897,31 @@ export default factories.createCoreController(
 
       ctx.status = 200;
       ctx.body = { ok: true, status: "declined", booking_request: out, public_token: token, provider_intent_id: intentId };
+    },
+
+    // Internal: map a secret owner link token to the booking's public token.
+    async resolveOwnerToken(ctx) {
+      if (!isInternalSecretAuthorized(ctx)) return rejectNotInternal(ctx);
+      const body = ctx.request?.body || {};
+      const ownerToken = typeof body.owner_token === "string" ? body.owner_token.trim() : "";
+      ctx.set("cache-control", "no-store");
+      if (!ownerToken || ownerToken.length < 20 || ownerToken.length > 200) {
+        ctx.status = 404;
+        ctx.body = { ok: false, error: "not_found" };
+        return;
+      }
+      const row = await strapi.db.connection("booking_requests")
+        .select("id", "public_token")
+        .where({ owner_token_hash: hashOwnerToken(ownerToken) })
+        .orderBy("id", "desc")
+        .first();
+      if (!row || !row.public_token) {
+        ctx.status = 404;
+        ctx.body = { ok: false, error: "not_found" };
+        return;
+      }
+      ctx.status = 200;
+      ctx.body = { ok: true, public_token: row.public_token };
     },
 
     async statusByToken(ctx) {

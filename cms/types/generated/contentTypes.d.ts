@@ -782,6 +782,7 @@ export interface ApiBookingRequestBookingRequest
     need_skipper: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     notes: Schema.Attribute.Text;
     owner_amount: Schema.Attribute.Decimal;
+    owner_token_hash: Schema.Attribute.String & Schema.Attribute.Private;
     people_count: Schema.Attribute.Integer &
       Schema.Attribute.SetMinMax<
         {

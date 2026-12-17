@@ -2,6 +2,7 @@ import Link from "next/link";
 import OwnerActions from "./OwnerActions";
 import { isLang, type Lang } from "@/i18n";
 import { formatPaymentAmount } from "@/lib/paymentSplit";
+import { resolvePublicTokenFromOwnerToken } from "@/lib/auth/ownerBookingAccess";
 
 type Props = {
   params: Promise<{ lang: string; token: string }>;
@@ -249,7 +250,10 @@ export default async function OwnerPage({ params }: Props) {
   const { lang: rawLang, token } = await params;
   const lang: Lang = isLang(rawLang) ? rawLang : "en";
 
-  const statusData = await loadBookingStatus(token);
+  // The URL carries the owner's secret link token; map it to the booking server-side.
+  // A customer's public booking token does not resolve here.
+  const publicToken = await resolvePublicTokenFromOwnerToken(token);
+  const statusData = publicToken ? await loadBookingStatus(publicToken) : null;
 
   const bookingRequestStatus = statusData?.booking_request?.status ?? null;
   const paymentStatus = statusData?.payment?.status ?? null;

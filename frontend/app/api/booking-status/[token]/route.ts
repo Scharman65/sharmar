@@ -53,16 +53,15 @@ export async function GET(_req: Request, ctx: RouteCtx) {
         ok: false,
         error: "booking_status_failed",
         upstream_status: res.status,
-        upstream: parsed,
       });
     }
 
     return json(200, parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : { ok: false, upstream: parsed });
   } catch (err) {
+    console.error("BOOKING_STATUS_PROXY_ERROR", err);
     return json(500, {
       ok: false,
       error: "booking_status_proxy_error",
-      details: String(err),
     });
   }
 }

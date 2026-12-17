@@ -89,17 +89,15 @@ export async function POST(req: Request) {
     const ct = upstream.headers.get("content-type");
 
     return passthrough(upstream.status, text, ct, {
-      "X-Sharmar-Strapi-Base": STRAPI_BASE,
       "X-Sharmar-Idempotency-Key": idk,
     });
   } catch (e: unknown) {
-    const detail =
-      e instanceof Error && (e.stack || e.message) ? String(e.stack || e.message) : String(e);
+    console.error("PAYMENTS_INTENT_PROXY_FAILED", e);
 
     return json(
       502,
-      { error: "payments_intent_proxy_failed", STRAPI_BASE, detail },
-      { "X-Sharmar-Strapi-Base": STRAPI_BASE, "X-Sharmar-Idempotency-Key": idk }
+      { error: "payments_intent_proxy_failed" },
+      { "X-Sharmar-Idempotency-Key": idk }
     );
   }
 }

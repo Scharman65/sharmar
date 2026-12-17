@@ -1,5 +1,6 @@
 import { factories } from "@strapi/strapi";
 import * as crypto from "crypto";
+import { isInternalSecretAuthorized, rejectNotInternal } from "../../../utils/internalSecret";
 function isIsoUtcTimestamp(v: string): boolean {
   return /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{3})?Z$/.test(
     v
@@ -31,6 +32,10 @@ function sha256Hex(obj: any): string {
 
 export default factories.createCoreController("api::boat.boat", ({ strapi }) => ({
   async create(ctx) {
+    // Holds block real calendar slots, so only the Next.js server (which rate-limits
+    // per client IP) may create them.
+    if (!isInternalSecretAuthorized(ctx)) return rejectNotInternal(ctx);
+
     const body = (ctx.request as any)?.body ?? {};
     const data = (body as any)?.data ?? body;
 

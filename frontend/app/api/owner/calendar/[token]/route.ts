@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { getOwnerInternalToken } from "@/lib/auth/ownerInternalAuth";
+import { verifyOwnerCalendarFeedToken } from "@/lib/auth/ownerCalendarFeed";
 
 type JsonObject = Record<string, unknown>;
 
@@ -168,25 +170,12 @@ function emptyCalendar(): string {
   ].join("\r\n");
 }
 
-async function loadOwnerEmail(ownerToken: string): Promise<string | null> {
-  const me = await strapiJson("/api/users/me", ownerToken);
-  if (!me.ok || !isRecord(me.json)) return null;
-  return getString(me.json.email);
-}
-
-async function loadOwnerBoats(ownerEmail: string, serverToken: string): Promise<JsonObject[]> {
-  const boats = await strapiJson(
-    `/api/boats?sort=createdAt:desc&pagination[pageSize]=100`,
-    serverToken
-  );
-
-  if (!boats.ok || !isRecord(boats.json) || !Array.isArray(boats.json.data)) return [];
-
-  return boats.json.data.filter((boat): boat is JsonObject => {
-    if (!isRecord(boat)) return false;
-    const value = boat.owner_user_email;
-    return typeof value === "string" && value.trim().toLowerCase() === ownerEmail.toLowerCase();
-  });
+async function loadOwnerBoats(userId: number): Promise<JsonObject[]> {
+  const ownerToken = getOwnerInternalToken();
+  if (!ownerToken) return [];
+  const res = await strapiJson(`/api/owner/boats-by-user?user_id=${userId}`, ownerToken);
+  if (!res.ok || !isRecord(res.json) || !Array.isArray(res.json.boats)) return [];
+  return res.json.boats.filter((boat): boat is JsonObject => isRecord(boat));
 }
 
 function buildBoatTitleMap(ownerBoats: JsonObject[]): Map<number, string> {
@@ -283,7 +272,6 @@ function bookingToEvent(booking: CalendarBooking, index: number): string[] {
   const description = [
     `Boat: ${booking.boat_title}`,
     `Booking status: ${booking.status || "unknown"}`,
-    booking.public_token ? `Public token: ${booking.public_token}` : null,
     booking.owner_decision ? `Owner decision: ${booking.owner_decision}` : null,
     `Payment intent: ${booking.payment_intent_id ? "present" : "not recorded"}`,
   ].filter(Boolean).join("\\n");
@@ -318,18 +306,15 @@ function buildCalendar(bookings: CalendarBooking[]): string {
 
 export async function GET(_req: Request, ctx: RouteCtx) {
   const { token } = await ctx.params;
-  const ownerToken = decodeURIComponent(String(token || "")).trim();
+  const userId = verifyOwnerCalendarFeedToken(String(token || "").trim());
   const serverToken = getServerToken();
 
-  if (!ownerToken || !serverToken) {
+  if (!userId || !serverToken) {
     return calendarResponse(emptyCalendar(), 200);
   }
 
   try {
-    const ownerEmail = await loadOwnerEmail(ownerToken);
-    if (!ownerEmail) return calendarResponse(emptyCalendar(), 200);
-
-    const ownerBoats = await loadOwnerBoats(ownerEmail, serverToken);
+    const ownerBoats = await loadOwnerBoats(userId);
     const ownerBookings = await loadOwnerBookings(ownerBoats, serverToken);
 
     return calendarResponse(buildCalendar(ownerBookings));

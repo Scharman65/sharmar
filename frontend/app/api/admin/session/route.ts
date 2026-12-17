@@ -7,6 +7,8 @@ import {
   sameOriginRequest,
   setAdminSessionCookie,
 } from "@/lib/adminSession";
+import { getClientIp } from "@/lib/auth/ownerApi";
+import { checkPersistentRateLimit } from "@/lib/security/ownerRateLimit";
 
 function json(body: Record<string, unknown>, status = 200) {
   return NextResponse.json(body, {
@@ -32,6 +34,17 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   if (!sameOriginRequest(req)) {
     return json({ ok: false, code: "csrf_check_failed" }, 403);
+  }
+
+  // Brute-force protection: 10 attempts per IP per 15 minutes.
+  const ipLimit = await checkPersistentRateLimit("admin-login-ip", getClientIp(req), 10, 15 * 60 * 1000);
+  if (!ipLimit.allowed) {
+    const res = json(
+      { ok: false, code: ipLimit.unavailable ? "rate_limit_unavailable" : "too_many_attempts" },
+      ipLimit.unavailable ? 503 : 429
+    );
+    if (ipLimit.retryAfter) res.headers.set("Retry-After", String(ipLimit.retryAfter));
+    return res;
   }
 
   let body: unknown;

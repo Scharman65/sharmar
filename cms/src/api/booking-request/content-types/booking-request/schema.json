@@ -134,6 +134,10 @@
       "type": "relation",
       "relation": "manyToOne",
       "target": "api::experience.experience"
+    },
+    "owner_token_hash": {
+      "type": "string",
+      "private": true
     }
   }
 }

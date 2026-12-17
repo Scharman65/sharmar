@@ -298,7 +298,7 @@ async function attachMediaRelation(trx: any, fileId: number, relatedId: number, 
 
 async function safeCount(sql: string, bindings: unknown[] = []): Promise<number | null> {
   try {
-    const result = await strapi.db.connection.raw(sql, bindings);
+    const result = await strapi.db.connection.raw(sql, bindings as any[]);
     const value = rawRows(result)[0]?.count;
     return asNumber(value) ?? 0;
   } catch {

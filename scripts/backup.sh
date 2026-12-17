@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Backups contain the full database and .env secrets: readable by the owner only.
+umask 077
+
 cd "$(dirname "$0")/.."
 
 if ! docker compose ps >/dev/null 2>&1; then
@@ -11,6 +14,7 @@ fi
 TS="$(date +%Y-%m-%d_%H-%M-%S)"
 BK="backups/$TS"
 mkdir -p "$BK"
+chmod 700 "$BK"
 
 echo "Backup dir: $BK"
 
