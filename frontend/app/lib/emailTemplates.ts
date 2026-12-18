@@ -1,3 +1,4 @@
+import { bookingReference, displayBoatTitle } from "@/lib/bookingReference";
 import { formatPaymentAmount, paymentSplitCopy, type PaymentSplitLang } from "@/lib/paymentSplit";
 
 type PaymentBreakdownEmailFields = {
@@ -227,6 +228,7 @@ function escapeHtml(value: string): string {
 }
 
 export function bookingCustomerRequestEmail(p: BookingCustomerRequestEmail) {
+  p = { ...p, boatTitle: displayBoatTitle(p.boatTitle) };
   const locale = normalizeLocale(p.locale);
   const copy = customerRequestCopy(locale, p);
   const subject = copy.subject;
@@ -243,7 +245,7 @@ export function bookingCustomerRequestEmail(p: BookingCustomerRequestEmail) {
     copy.received,
     p.start ? `${copy.from}: ${p.start}` : null,
     p.end ? `${copy.to}: ${p.end}` : null,
-    p.publicToken ? `${copy.reference}: ${p.publicToken}` : null,
+    bookingReference(p.publicToken) ? `${copy.reference}: ${bookingReference(p.publicToken)}` : null,
     ``,
     nextStep,
     ...paymentBreakdownText(p, locale),
@@ -259,7 +261,7 @@ export function bookingCustomerRequestEmail(p: BookingCustomerRequestEmail) {
     `<p>${escapeHtml(copy.received)}</p>`,
     p.start ? `<p><strong>${escapeHtml(copy.from)}:</strong> ${escapeHtml(p.start)}</p>` : null,
     p.end ? `<p><strong>${escapeHtml(copy.to)}:</strong> ${escapeHtml(p.end)}</p>` : null,
-    p.publicToken ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(p.publicToken)}</p>` : null,
+    bookingReference(p.publicToken) ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(bookingReference(p.publicToken))}</p>` : null,
     `<p>${escapeHtml(nextStep)}</p>`,
     ...paymentBreakdownHtml(p, locale),
     p.supportNote ? `<p>${escapeHtml(p.supportNote)}</p>` : null,
@@ -273,6 +275,7 @@ export function bookingCustomerRequestEmail(p: BookingCustomerRequestEmail) {
 }
 
 export function bookingConfirmedCustomerEmail(p: BookingCustomerDecisionEmail) {
+  p = { ...p, boatTitle: displayBoatTitle(p.boatTitle) };
   const locale = normalizeLocale(p.locale);
   const copy = customerDecisionCopy(locale, p, "confirmed");
   const subject = copy.subject;
@@ -284,7 +287,7 @@ export function bookingConfirmedCustomerEmail(p: BookingCustomerDecisionEmail) {
     copy.ownerApproved,
     p.start ? `${copy.from}: ${p.start}` : null,
     p.end ? `${copy.to}: ${p.end}` : null,
-    p.publicToken ? `${copy.reference}: ${p.publicToken}` : null,
+    bookingReference(p.publicToken) ? `${copy.reference}: ${bookingReference(p.publicToken)}` : null,
     ``,
     ...paymentBreakdownText(p, locale),
     ``,
@@ -300,7 +303,7 @@ export function bookingConfirmedCustomerEmail(p: BookingCustomerDecisionEmail) {
     `<p>${escapeHtml(copy.ownerApproved)}</p>`,
     p.start ? `<p><strong>${escapeHtml(copy.from)}:</strong> ${escapeHtml(p.start)}</p>` : null,
     p.end ? `<p><strong>${escapeHtml(copy.to)}:</strong> ${escapeHtml(p.end)}</p>` : null,
-    p.publicToken ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(p.publicToken)}</p>` : null,
+    bookingReference(p.publicToken) ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(bookingReference(p.publicToken))}</p>` : null,
     ...paymentBreakdownHtml(p, locale),
     p.supportNote ? `<p>${escapeHtml(p.supportNote)}</p>` : null,
     p.supportEmail ? `<p>${escapeHtml(copy.support)}: ${escapeHtml(p.supportEmail)}</p>` : null,
@@ -360,6 +363,7 @@ function customerApprovedCopy(locale: PaymentSplitLang, p: BookingCustomerApprov
 
 // ADR-0003 §4.2: request mode — the owner approved, the guest pays within the payment window.
 export function bookingApprovedCustomerEmail(p: BookingCustomerApprovedEmail) {
+  p = { ...p, boatTitle: displayBoatTitle(p.boatTitle) };
   const locale = normalizeLocale(p.locale);
   const copy = customerApprovedCopy(locale, p);
 
@@ -372,7 +376,7 @@ export function bookingApprovedCustomerEmail(p: BookingCustomerApprovedEmail) {
     ``,
     p.start ? `${copy.from}: ${p.start}` : null,
     p.end ? `${copy.to}: ${p.end}` : null,
-    p.publicToken ? `${copy.reference}: ${p.publicToken}` : null,
+    bookingReference(p.publicToken) ? `${copy.reference}: ${bookingReference(p.publicToken)}` : null,
     ``,
     ...paymentBreakdownText(p, locale),
     copy.afterPayment,
@@ -390,7 +394,7 @@ export function bookingApprovedCustomerEmail(p: BookingCustomerApprovedEmail) {
     `<p><a href="${escapeHtml(p.paymentUrl)}">${escapeHtml(copy.payLink)}</a></p>`,
     p.start ? `<p><strong>${escapeHtml(copy.from)}:</strong> ${escapeHtml(p.start)}</p>` : null,
     p.end ? `<p><strong>${escapeHtml(copy.to)}:</strong> ${escapeHtml(p.end)}</p>` : null,
-    p.publicToken ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(p.publicToken)}</p>` : null,
+    bookingReference(p.publicToken) ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(bookingReference(p.publicToken))}</p>` : null,
     ...paymentBreakdownHtml(p, locale),
     `<p>${escapeHtml(copy.afterPayment)}</p>`,
     p.supportNote ? `<p>${escapeHtml(p.supportNote)}</p>` : null,
@@ -402,6 +406,7 @@ export function bookingApprovedCustomerEmail(p: BookingCustomerApprovedEmail) {
 }
 
 export function bookingDeclinedCustomerEmail(p: BookingCustomerDecisionEmail) {
+  p = { ...p, boatTitle: displayBoatTitle(p.boatTitle) };
   const locale = normalizeLocale(p.locale);
   const copy = customerDecisionCopy(locale, p, "declined");
   const subject = copy.subject;
@@ -412,7 +417,7 @@ export function bookingDeclinedCustomerEmail(p: BookingCustomerDecisionEmail) {
     copy.decision,
     p.start ? `${copy.from}: ${p.start}` : null,
     p.end ? `${copy.to}: ${p.end}` : null,
-    p.publicToken ? `${copy.reference}: ${p.publicToken}` : null,
+    bookingReference(p.publicToken) ? `${copy.reference}: ${bookingReference(p.publicToken)}` : null,
     ``,
     ...paymentBreakdownText(p, locale),
     ``,
@@ -427,7 +432,7 @@ export function bookingDeclinedCustomerEmail(p: BookingCustomerDecisionEmail) {
     `<p>${escapeHtml(copy.decision)}</p>`,
     p.start ? `<p><strong>${escapeHtml(copy.from)}:</strong> ${escapeHtml(p.start)}</p>` : null,
     p.end ? `<p><strong>${escapeHtml(copy.to)}:</strong> ${escapeHtml(p.end)}</p>` : null,
-    p.publicToken ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(p.publicToken)}</p>` : null,
+    bookingReference(p.publicToken) ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(bookingReference(p.publicToken))}</p>` : null,
     ...paymentBreakdownHtml(p, locale),
     p.supportNote ? `<p>${escapeHtml(p.supportNote)}</p>` : null,
     p.supportEmail ? `<p>${escapeHtml(copy.support)}: ${escapeHtml(p.supportEmail)}</p>` : null,

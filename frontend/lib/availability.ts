@@ -13,6 +13,14 @@ export type AvailabilityResponse = {
   from: string;
   to: string;
   stepMinutes: number;
+  // ADR-0003 calendar window (absent from older CMS builds).
+  booking_mode?: "instant" | "request";
+  lead_hours?: number;
+  window?: {
+    today: string;
+    max_date: string;
+    horizon_days: number;
+  };
   data: AvailabilitySlot[];
 };
 
@@ -23,10 +31,31 @@ function isoDateUTC(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-function addDaysUTC(d: Date, days: number): Date {
-  const x = new Date(d.getTime());
-  x.setUTCDate(x.getUTCDate() + days);
-  return x;
+function endOfMonthUTC(d: Date): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
+}
+
+// Same-origin URL the browser uses to load another month (proxied to the CMS by app/api/availability).
+export function availabilityMonthUrl(boatId: number, from: string, to: string): string {
+  const qs = new URLSearchParams({ from, to });
+  return `/api/availability/${encodeURIComponent(String(boatId))}?${qs.toString()}`;
+}
+
+export function parseAvailabilityResponse(json: unknown): AvailabilityResponse | null {
+  if (typeof json !== "object" || json === null || !("ok" in json) || (json as { ok?: unknown }).ok !== true) {
+    return null;
+  }
+  const response = json as AvailabilityResponse;
+  const nowMs = Date.now();
+  return {
+    ...response,
+    data: Array.isArray(response.data)
+      ? response.data.filter((slot) => {
+          const startMs = Date.parse(slot.slot_start_utc);
+          return Number.isFinite(startMs) && startMs > nowMs;
+        })
+      : [],
+  };
 }
 
 function getApiBaseUrl(): string {
@@ -50,9 +79,11 @@ export async function fetchAvailability(
 
   const stepMinutes = opts.stepMinutes ?? 60;
 
+  // Default: the rest of the current month. The calendar pages through later months itself;
+  // the CMS clamps every range to [today, today + booking horizon] in the boat's time zone.
   const today = new Date();
   const from = opts.from ?? isoDateUTC(today);
-  const to = opts.to ?? isoDateUTC(addDaysUTC(today, 13));
+  const to = opts.to ?? isoDateUTC(endOfMonthUTC(today));
 
   const base = getApiBaseUrl();
   const url =
@@ -73,26 +104,5 @@ export async function fetchAvailability(
   if (!res.ok) return null;
 
   const json: unknown = await res.json();
-
-  if (
-    typeof json !== "object" ||
-    json === null ||
-    !("ok" in json) ||
-    json.ok !== true
-  ) {
-    return null;
-  }
-
-  const response = json as AvailabilityResponse;
-  const nowMs = Date.now();
-
-  return {
-    ...response,
-    data: Array.isArray(response.data)
-      ? response.data.filter((slot) => {
-          const startMs = Date.parse(slot.slot_start_utc);
-          return Number.isFinite(startMs) && startMs > nowMs;
-        })
-      : [],
-  };
+  return parseAvailabilityResponse(json);
 }

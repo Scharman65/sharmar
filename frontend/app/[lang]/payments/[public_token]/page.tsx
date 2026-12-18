@@ -17,6 +17,9 @@ import {
   type PaymentSplitLang,
   type PaymentSplitValidation,
 } from '@/lib/paymentSplit';
+import { paymentErrorText } from '@/lib/paymentErrors';
+import { bookingReference, displayBoatTitle } from '@/lib/bookingReference';
+import { formatBookingDateTime, formatBookingRange } from '@/lib/bookingTime';
 
 const stripePromise = loadStripe(
   process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''
@@ -70,10 +73,51 @@ type PaymentIntentError = {
 
 type IntentResp = PaymentIntentSuccess | PaymentIntentError;
 
+// What the guest still needs to see when the payment cannot open: which trip, which fee, which deadline.
+type RequestSummary = {
+  status: string | null;
+  boatTitle: string;
+  start: string | null;
+  end: string | null;
+  fee: number | string | null;
+  currency: string | null;
+  paymentDueAt: string | null;
+};
+
+class PaymentIntentFailure extends Error {
+  constructor(public code: string, public requestStatus: string | null) {
+    super(code);
+  }
+}
+
+async function loadRequestSummary(publicToken: string): Promise<RequestSummary | null> {
+  try {
+    const r = await fetch(`/api/booking-status/${encodeURIComponent(publicToken)}`, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { booking_request?: Record<string, unknown> | null };
+    const br = j?.booking_request;
+    if (!br || typeof br !== 'object') return null;
+    const boat = (br.boat && typeof br.boat === 'object' ? br.boat : {}) as Record<string, unknown>;
+    const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    return {
+      status: str(br.status),
+      boatTitle: displayBoatTitle(str(boat.title) ?? str(boat.slug) ?? ''),
+      start: str(br.start_datetime),
+      end: str(br.end_datetime),
+      fee: (br.marketplace_fee_amount as number | string | null) ?? null,
+      currency: str(br.currency),
+      paymentDueAt: str(br.payment_due_at),
+    };
+  } catch {
+    return null;
+  }
+}
+
 const pageCopy = {
   en: {
     heading: 'Booking fee payment',
-    reference: 'Request reference',
+    reference: 'Request number',
+    payBy: 'Pay by',
     tripDetails: 'Trip details',
     boat: 'Boat',
     route: 'Route',
@@ -99,6 +143,7 @@ const pageCopy = {
   ru: {
     heading: 'Оплата комиссии за бронирование',
     reference: 'Номер заявки',
+    payBy: 'Оплатить до',
     tripDetails: 'Детали поездки',
     boat: 'Лодка',
     route: 'Маршрут',
@@ -123,7 +168,8 @@ const pageCopy = {
   },
   me: {
     heading: 'Plaćanje naknade za rezervaciju',
-    reference: 'Referenca zahtjeva',
+    reference: 'Broj zahtjeva',
+    payBy: 'Platiti do',
     tripDetails: 'Detalji vožnje',
     boat: 'Brod',
     route: 'Ruta',
@@ -281,6 +327,8 @@ export default function PaymentPage() {
 
   const [intent, setIntent] = useState<PaymentIntentSuccess | null>(null);
   const [err, setErr] = useState('');
+  const [errStatus, setErrStatus] = useState<string | null>(null);
+  const [summary, setSummary] = useState<RequestSummary | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -305,16 +353,24 @@ export default function PaymentPage() {
         const j = (await r.json()) as IntentResp;
 
         if (!r.ok) {
-          const rawMsg =
-            (j as PaymentIntentError)?.message ||
-            (j as PaymentIntentError)?.error ||
-            `HTTP ${r.status}`;
-          throw new Error(typeof rawMsg === 'string' ? rawMsg : errorToText(rawMsg));
+          const rawCode = (j as PaymentIntentError)?.error || (j as PaymentIntentError)?.message || `HTTP ${r.status}`;
+          const upstreamStatus = (j as { status?: unknown })?.status;
+          throw new PaymentIntentFailure(
+            typeof rawCode === 'string' ? rawCode : errorToText(rawCode),
+            typeof upstreamStatus === 'string' ? upstreamStatus : null
+          );
         }
 
         if (!cancelled) setIntent(j as PaymentIntentSuccess);
       } catch (e: unknown) {
-        if (!cancelled) setErr(errorToText(e));
+        if (!cancelled) {
+          setErr(e instanceof PaymentIntentFailure ? e.code : errorToText(e));
+          setErrStatus(e instanceof PaymentIntentFailure ? e.requestStatus : null);
+          if (publicToken) {
+            const loaded = await loadRequestSummary(publicToken);
+            if (!cancelled) setSummary(loaded);
+          }
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -379,7 +435,7 @@ export default function PaymentPage() {
           </div>
           <div className="payment-reference">
             <span>{copy.reference}</span>
-            <b>{publicToken || '—'}</b>
+            <b>{bookingReference(publicToken) || '—'}</b>
           </div>
         </div>
 
@@ -388,10 +444,33 @@ export default function PaymentPage() {
         ) : null}
 
         {!loading && err ? (
-          <div className="payment-alert">
-            <b>{copy.failedTitle}</b>
-            <div>{err}</div>
-          </div>
+          <>
+            <div className="payment-alert">
+              <b>{paymentErrorText(lang, err, errStatus ?? summary?.status).title}</b>
+              <div>{paymentErrorText(lang, err, errStatus ?? summary?.status).text}</div>
+              <small style={{ display: 'block', marginTop: 8, opacity: 0.6 }}>{err}</small>
+            </div>
+            {summary ? (
+              <section className="trip-section" aria-label={copy.tripDetails}>
+                <h2>{copy.tripDetails}</h2>
+                <div className="trip-grid">
+                  {[
+                    { label: copy.boat, value: summary.boatTitle },
+                    { label: copy.date, value: formatBookingRange(summary.start, summary.end, lang) },
+                    { label: splitCopy.onlineBookingFee, value: summary.fee !== null ? formatPaymentAmount(summary.fee, summary.currency || 'EUR', lang) : '' },
+                    { label: copy.payBy, value: formatBookingDateTime(summary.paymentDueAt, lang) },
+                  ]
+                    .filter((row) => row.value)
+                    .map((row) => (
+                      <div key={row.label}>
+                        <span>{row.label}</span>
+                        <b>{row.value}</b>
+                      </div>
+                    ))}
+                </div>
+              </section>
+            ) : null}
+          </>
         ) : null}
 
         {!loading && !err && intent ? (

@@ -1,3 +1,4 @@
+import { bookingReference, displayBoatTitle } from "@/lib/bookingReference";
 import crypto from "node:crypto";
 import { formatPaymentAmount, paymentSplitCopy, type PaymentSplitLang } from "@/lib/paymentSplit";
 import { assertResendSent } from "@/lib/auth/resendSendResult";
@@ -200,6 +201,7 @@ function respondByLine(input: OwnerNotificationRequest, label: string): string |
 }
 
 export function renderShortOwnerMessage(input: OwnerNotificationRequest): string {
+  input = { ...input, boatTitle: displayBoatTitle(input.boatTitle) };
   const labels = ownerShortLabels(input.locale);
   return [
     `${localePrefix(input.locale)}: ${input.boatTitle}`,
@@ -268,7 +270,9 @@ function extractProviderId(response: unknown): string | null {
 }
 
 function ownerDecisionEmail(input: OwnerNotificationRequest): { subject: string; text: string } {
+  input = { ...input, boatTitle: displayBoatTitle(input.boatTitle) };
   const labels = ownerShortLabels(input.locale);
+  const referenceLabel = input.locale === "ru" ? "Номер заявки" : input.locale === "me" ? "Broj zahtjeva" : "Request number";
   const subject =
     input.locale === "ru"
       ? `Нужно решение владельца: ${input.boatTitle}`
@@ -299,7 +303,7 @@ function ownerDecisionEmail(input: OwnerNotificationRequest): { subject: string;
     intro,
     "",
     `${boatLabel}: ${input.boatTitle}`,
-    `Slug: ${input.boatSlug}`,
+    `${referenceLabel}: ${bookingReference(input.publicToken)}`,
     "",
     `${labels.from}: ${formatBookingDateTime(input.start, input.locale, timeZone)}`,
     `${labels.to}: ${formatBookingDateTime(input.end, input.locale, timeZone)}`,

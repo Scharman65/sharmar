@@ -26,6 +26,13 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// The language the guest booked in: every later guest email uses it, whoever triggers the email.
+const GUEST_LOCALES = new Set(["en", "ru", "me"]);
+function normalizeGuestLocale(value: unknown): "en" | "ru" | "me" | null {
+  const v = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return GUEST_LOCALES.has(v) ? (v as "en" | "ru" | "me") : null;
+}
+
 // A business rule refused the operation; nothing was written (the transaction is rolled back).
 class LifecycleRejection extends Error {
   constructor(public readonly code: string) {
@@ -48,6 +55,7 @@ async function loadDecisionPayload(id: number) {
   return {
     status: br.status,
     booking_mode: br.booking_mode ?? null,
+    guest_locale: br.guest_locale ?? null,
     public_token: br.public_token,
     full_name: br.full_name,
     email: br.email,
@@ -344,6 +352,7 @@ export default factories.createCoreController(
         ...data,
         source_ip: data.source_ip ?? ip,
         user_agent: data.user_agent ?? ua,
+        guest_locale: normalizeGuestLocale(raw?.guest_locale),
       };
 
       if (!merged.fingerprint) {
@@ -905,6 +914,7 @@ export default factories.createCoreController(
           br.created_at,
           br.updated_at,
           br.booking_mode,
+          br.guest_locale,
           to_char(br.owner_response_due_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as owner_response_due_at,
           to_char(br.payment_due_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as payment_due_at,
           b.id as boat_id,
@@ -996,6 +1006,7 @@ export default factories.createCoreController(
           created_at: br.created_at || null,
           updated_at: br.updated_at || null,
           booking_mode: br.booking_mode || null,
+          guest_locale: br.guest_locale || null,
           owner_response_due_at: br.owner_response_due_at || null,
           payment_due_at: br.payment_due_at || null,
           boat: br.boat_id

@@ -32,6 +32,7 @@ type Payload = {
   currency?: string | null;
   publicToken?: string;
   holdPublicId?: string;
+  guestLocale?: "en" | "ru" | "me";
   hp?: string;
   client_ts?: number;
   experienceId?: number;
@@ -179,6 +180,10 @@ function parsePayload(body: unknown): { ok: true; data: Payload } | { ok: false;
     ? rawHoldPublicId.toLowerCase()
     : undefined;
 
+  // The page language the guest booked in; their emails follow it.
+  const rawGuestLocale = typeof body.guestLocale === "string" ? body.guestLocale.trim().toLowerCase() : "";
+  const guestLocale = rawGuestLocale === "ru" || rawGuestLocale === "me" || rawGuestLocale === "en" ? rawGuestLocale : undefined;
+
   const hp = typeof body.hp === "string" ? body.hp : undefined;
   const client_ts = getNum(body.client_ts) ?? undefined;
   const experienceId = getNum(body.experienceId) ?? undefined;
@@ -220,6 +225,7 @@ function parsePayload(body: unknown): { ok: true; data: Payload } | { ok: false;
       currency,
       publicToken,
       holdPublicId,
+      guestLocale,
       hp,
       client_ts,
       experienceId,
@@ -586,6 +592,8 @@ export async function POST(req: Request) {
   }
 
   const p = parsed.data;
+  // Guest-facing text uses the guest's language; owner and admin emails keep emailLocale.
+  const guestLocale = p.guestLocale ?? "en";
   const publicToken = p.publicToken && p.publicToken.length ? p.publicToken : crypto.randomUUID();
 
   const hp = typeof p.hp === "string" ? p.hp.trim() : "";
@@ -710,7 +718,10 @@ export async function POST(req: Request) {
       method: "POST",
       headers: internalSecretHeaders(),
       // The CMS reads every create field, hold_public_id included, from body.data.
-      body: JSON.stringify({ ...createBody, data: { ...createBody.data, hold_public_id: p.holdPublicId ?? null } }),
+      body: JSON.stringify({
+        ...createBody,
+        data: { ...createBody.data, hold_public_id: p.holdPublicId ?? null, guest_locale: guestLocale },
+      }),
     });
 
     const id = extractIdFromStrapiResponse(json);
@@ -806,20 +817,20 @@ export async function POST(req: Request) {
     ) {
       try {
         const mail = bookingCustomerRequestEmail({
-          locale: emailLocale,
+          locale: guestLocale,
           boatTitle: p.boatTitle || p.boatSlug,
           customerName: p.name,
-	          start: formatBookingDateTime(start, emailLocale, bookingTimeZone()),
-	          end: formatBookingDateTime(end, emailLocale, bookingTimeZone()),
+	          start: formatBookingDateTime(start, guestLocale, bookingTimeZone()),
+	          end: formatBookingDateTime(end, guestLocale, bookingTimeZone()),
           bookingMode,
           deadline: formatBookingDateTime(
             bookingMode === "instant" ? paymentDueAt : ownerResponseDueAt,
-            emailLocale,
+            guestLocale,
             bookingTimeZone()
           ) || null,
 	          publicToken,
 	          supportEmail: BOOKING_TO,
-	          supportNote: supportNoteForLocale(emailLocale),
+	          supportNote: supportNoteForLocale(guestLocale),
 	          ownerAmount,
 	          marketplaceFeeAmount,
 	          customerTotalAmount,

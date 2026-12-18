@@ -69,6 +69,14 @@
         "request"
       ]
     },
+    "guest_locale": {
+      "type": "enumeration",
+      "enum": [
+        "en",
+        "ru",
+        "me"
+      ]
+    },
     "owner_response_due_at": {
       "type": "datetime"
     },

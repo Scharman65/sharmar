@@ -45,3 +45,39 @@ export function formatBookingDateTime(
   }).format(date);
   return `${text} (${zone})`;
 }
+
+function dayKey(date: Date, zone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: zone }).format(date);
+}
+
+// "31 December 2026, 09:00–15:00 (Europe/Podgorica)" for a one-day trip; both full dates otherwise.
+export function formatBookingRange(
+  start: string | Date | null | undefined,
+  end: string | Date | null | undefined,
+  locale: string | null | undefined,
+  timeZone: string = DEFAULT_BOOKING_TIME_ZONE
+): string {
+  const s = start instanceof Date ? start : start ? new Date(start) : null;
+  const e = end instanceof Date ? end : end ? new Date(end) : null;
+  if (!s || !Number.isFinite(s.getTime())) return "";
+  const zone = isValidTimeZone(timeZone) ? timeZone : DEFAULT_BOOKING_TIME_ZONE;
+  if (!e || !Number.isFinite(e.getTime())) return formatBookingDateTime(s, locale, zone);
+  const loc = intlLocale(locale);
+  const time = (d: Date) =>
+    new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone }).format(d);
+  if (dayKey(s, zone) === dayKey(e, zone)) {
+    const day = new Intl.DateTimeFormat(loc, { day: "numeric", month: "long", year: "numeric", timeZone: zone }).format(s);
+    return `${day}, ${time(s)}–${time(e)} (${zone})`;
+  }
+  const full = (d: Date) =>
+    new Intl.DateTimeFormat(loc, {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZone: zone,
+    }).format(d);
+  return `${full(s)} – ${full(e)} (${zone})`;
+}

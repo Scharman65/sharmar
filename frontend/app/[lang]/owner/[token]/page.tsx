@@ -5,6 +5,8 @@ import { isLang, type Lang } from "@/i18n";
 import { formatPaymentAmount } from "@/lib/paymentSplit";
 import { resolvePublicTokenFromOwnerToken } from "@/lib/auth/ownerBookingAccess";
 import { canOwnerSeeGuestContacts } from "@/lib/bookingContactPolicy";
+import { bookingReference } from "@/lib/bookingReference";
+import { bookingTimeZone, formatBookingDateTime, formatBookingRange } from "@/lib/bookingTime";
 
 type Props = {
   params: Promise<{ lang: string; token: string }>;
@@ -80,6 +82,8 @@ function copy(lang: Lang) {
     return {
       paidNote: "Комиссия за онлайн-бронирование оплачена Sharmar. Стоимость поездки клиент оплачивает напрямую владельцу во время поездки.",
       unpaidNote: "Заявка создана. Комиссия за онлайн-бронирование пока не оплачена. Подтвердите доступность, чтобы клиент мог перейти к следующему шагу.",
+      awaitingPaymentNote: "Вы одобрили заявку. Гость оплачивает комиссию Sharmar до указанного срока; после оплаты бронирование подтвердится и откроются контакты.",
+      closedNote: "Заявка закрыта. Действий не требуется.",
       requestDetails: "Детали заявки",
       boat: "Лодка",
       route: "Маршрут",
@@ -107,6 +111,8 @@ function copy(lang: Lang) {
     return {
       paidNote: "Naknada za online rezervaciju je plaćena Sharmaru. Cijenu vožnje gost plaća direktno vlasniku tokom vožnje.",
       unpaidNote: "Zahtjev je kreiran. Naknada za online rezervaciju još nije plaćena. Potvrdite dostupnost kako bi gost mogao preći na sljedeći korak.",
+      awaitingPaymentNote: "Odobrili ste zahtjev. Gost plaća Sharmar naknadu do navedenog roka; nakon plaćanja rezervacija je potvrđena i kontakti postaju dostupni.",
+      closedNote: "Zahtjev je zatvoren. Nije potrebna nikakva radnja.",
       requestDetails: "Detalji zahtjeva",
       boat: "Plovilo",
       route: "Ruta",
@@ -133,6 +139,8 @@ function copy(lang: Lang) {
   return {
       paidNote: "The online booking fee has been paid to Sharmar. The trip price is paid directly to the owner during the trip.",
       unpaidNote: "The request has been created. The online booking fee has not been paid yet. Confirm availability so the guest can proceed to the next step.",
+      awaitingPaymentNote: "You approved the request. The guest pays the Sharmar fee by the deadline shown; once paid, the booking is confirmed and contacts are shared.",
+      closedNote: "This request is closed. No action is needed.",
     requestDetails: "Request details",
     boat: "Boat",
     route: "Route",
@@ -164,22 +172,19 @@ function formatMoney(value: unknown, currency: string | null | undefined, lang: 
 }
 
 function formatDateTime(lang: Lang, value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "—";
-
-  return new Intl.DateTimeFormat(lang === "me" ? "sr-Latn-ME" : lang, {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Europe/Podgorica",
-  }).format(date);
+  return formatBookingDateTime(value, lang, bookingTimeZone()) || "—";
 }
 
 function formatRange(lang: Lang, start: string | null | undefined, end: string | null | undefined): string {
-  const startText = formatDateTime(lang, start);
-  const endText = formatDateTime(lang, end);
-  if (startText === "—" && endText === "—") return "—";
-  return `${startText} - ${endText}`;
+  return formatBookingRange(start, end, lang, bookingTimeZone()) || "—";
+}
+
+// Which explanation the owner needs for the request's current state.
+function ownerNoteStatus(status: string | null | undefined): "pending" | "awaiting_payment" | "closed" {
+  const s = String(status || "").trim();
+  if (s === "approved_awaiting_payment" || s === "awaiting_payment") return "awaiting_payment";
+  if (["declined", "owner_expired", "payment_expired", "cancelled", "expired"].includes(s)) return "closed";
+  return "pending";
 }
 
 function textValue(value: unknown): string {
@@ -240,7 +245,13 @@ export default async function OwnerPage({ params }: Props) {
   const currency = br?.currency || br?.experience?.currency || "EUR";
   const boatTitle = textValue(br?.boat?.title) || textValue(br?.boat?.slug);
   const routeTitle = textValue(br?.experience?.title) || textValue(br?.experience?.slug);
-  const feeNote = statusData?.payment && isPaidPayment(paymentStatus) ? c.paidNote : c.unpaidNote;
+  const feeNote = statusData?.payment && isPaidPayment(paymentStatus)
+    ? c.paidNote
+    : ownerNoteStatus(bookingRequestStatus) === "awaiting_payment"
+      ? c.awaitingPaymentNote
+      : ownerNoteStatus(bookingRequestStatus) === "closed"
+        ? c.closedNote
+        : c.unpaidNote;
   // ADR-0003 §5.4 (3): guest name, contacts and notes are rendered only after payment.
   const showGuestContacts = canOwnerSeeGuestContacts(bookingRequestStatus);
   const detailRows = [
@@ -289,10 +300,10 @@ export default async function OwnerPage({ params }: Props) {
 
   const refLabel =
     lang === "ru"
-      ? "Референс заявки"
+      ? "Номер заявки"
       : lang === "me"
-        ? "Referenca zahtjeva"
-        : "Request reference";
+        ? "Broj zahtjeva"
+        : "Request number";
 
   const requestLabel =
     lang === "ru"
@@ -342,9 +353,11 @@ export default async function OwnerPage({ params }: Props) {
           {feeNote}
         </p>
 
-        <p className="kicker" style={{ marginTop: 12 }}>
-          {refLabel}: <b>{token}</b>
-        </p>
+        {bookingReference(publicToken) ? (
+          <p className="kicker" style={{ marginTop: 12 }}>
+            {refLabel}: <b>{bookingReference(publicToken)}</b>
+          </p>
+        ) : null}
 
         {statusData ? (
           <div

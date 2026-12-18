@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { bookingReference } from "@/lib/bookingReference";
 import { bookingStatusLabel as labelForStatus } from "@/lib/bookingStatusLabels";
 import { formatBookingDateTime } from "@/lib/bookingTime";
 import type { Metadata } from "next";
@@ -165,10 +166,10 @@ export default async function ThanksPage({ params, searchParams }: Props) {
 
   const referenceLabel =
     lang === "ru"
-      ? "Референс бронирования"
+      ? "Номер заявки"
       : lang === "me"
-        ? "Referenca rezervacije"
-        : "Booking reference";
+        ? "Broj zahtjeva"
+        : "Request number";
 
   const bookingRequestStatusLabel =
     lang === "ru"
@@ -200,9 +201,9 @@ export default async function ThanksPage({ params, searchParams }: Props) {
           {text}
         </p>
 
-        {isPaymentSuccess && token ? (
+        {token && bookingReference(token) ? (
           <p className="kicker" style={{ marginTop: 12 }}>
-            {referenceLabel}: <b>{token}</b>
+            {referenceLabel}: <b>{bookingReference(token)}</b>
           </p>
         ) : null}
 

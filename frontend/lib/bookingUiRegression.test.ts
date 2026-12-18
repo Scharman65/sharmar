@@ -155,16 +155,16 @@ test(
 );
 
 test(
-  "availability covers exactly fourteen inclusive calendar dates",
+  "first availability page is the rest of the current month; later months are paged, not cut at 14 days",
   () => {
     assert.match(
       availability,
-      /addDaysUTC\(today, 13\)/
+      /const to = opts\.to \?\? isoDateUTC\(endOfMonthUTC\(today\)\);/
     );
 
     assert.doesNotMatch(
       availability,
-      /addDaysUTC\(today, 14\)/
+      /addDaysUTC\(today, 13\)/
     );
   }
 );

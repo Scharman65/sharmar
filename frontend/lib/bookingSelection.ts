@@ -146,6 +146,8 @@ export function buildBookingRequestParams(input: {
   route: BookingRoute;
   slotRange: AvailabilitySlot;
   guests?: number | null;
+  // The booking mode the boat page showed; only selects the wording on the request page.
+  mode?: "instant" | "request" | null;
 }): string {
   const params = new URLSearchParams({
     boatId: String(input.boatId),
@@ -169,6 +171,9 @@ export function buildBookingRequestParams(input: {
   }
   if (input.guests && Number.isFinite(input.guests) && input.guests > 0) {
     params.set("guests", String(Math.floor(input.guests)));
+  }
+  if (input.mode === "instant" || input.mode === "request") {
+    params.set("mode", input.mode);
   }
 
   return `/${input.lang}/request?${params.toString()}`;

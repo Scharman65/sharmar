@@ -25,7 +25,13 @@ type CustomerDecisionEmailPayload = {
   customerTotalAmount?: number | string | null;
   currency?: string | null;
   paymentDueAt?: string | null;
+  // Language the guest booked in; null for requests created before it was stored.
+  guestLocale?: "en" | "ru" | "me" | null;
 };
+
+function guestLocaleOf(value: string | null): "en" | "ru" | "me" | null {
+  return value === "en" || value === "ru" || value === "me" ? value : null;
+}
 
 function json(status: number, body: Record<string, unknown>) {
   return NextResponse.json(body, {
@@ -108,6 +114,7 @@ function extractCustomerDecisionEmailPayload(
     customerTotalAmount: findNumberLike(result, ["customer_total_amount", "customerTotalAmount"]),
     currency: findString(result, ["currency"]),
     paymentDueAt: findString(result, ["payment_due_at"]),
+    guestLocale: guestLocaleOf(findString(result, ["guest_locale"])),
   };
 }
 
@@ -130,6 +137,8 @@ async function loadCustomerDecisionPayload(
   qs.append("fields[6]", "marketplace_fee_amount");
   qs.append("fields[7]", "customer_total_amount");
   qs.append("fields[8]", "currency");
+  qs.append("fields[9]", "guest_locale");
+  qs.append("fields[10]", "payment_due_at");
   qs.append("populate[boat][fields][0]", "title");
   qs.append("populate[boat][fields][1]", "name");
   qs.append("populate[boat][fields][2]", "slug");
@@ -170,6 +179,8 @@ async function loadCustomerDecisionPayload(
     marketplaceFeeAmount: findNumberLike(first, ["marketplace_fee_amount", "marketplaceFeeAmount"]),
     customerTotalAmount: findNumberLike(first, ["customer_total_amount", "customerTotalAmount"]),
     currency: findString(first, ["currency"]),
+    paymentDueAt: findString(first, ["payment_due_at"]),
+    guestLocale: guestLocaleOf(findString(first, ["guest_locale"])),
   };
 }
 
@@ -238,17 +249,6 @@ function getActionPath(action: string, token: string): string | null {
   return null;
 }
 
-function emailLocaleFromRequest(req: Request): "en" | "ru" | "me" {
-  const ref = String(req.headers.get("referer") || "").trim();
-  try {
-    if (ref) {
-      const first = new URL(ref).pathname.split("/").filter(Boolean)[0] || "";
-      if (first === "ru" || first === "me" || first === "en") return first;
-    }
-  } catch {}
-  return "en";
-}
-
 export async function POST(req: NextRequest, ctx: RouteCtx) {
   // Block cross-site form submissions (CSRF).
   if (!sameOriginRequest(req)) {
@@ -256,7 +256,6 @@ export async function POST(req: NextRequest, ctx: RouteCtx) {
   }
 
   const { token, action } = await ctx.params;
-  const emailLocale = emailLocaleFromRequest(req);
 
   const rawToken = String(token || "").trim();
   if (!rawToken) {
@@ -351,7 +350,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx) {
     const idempotentReplay = isRecord(parsed) && parsed.idempotent === true;
     if ((normalizedAction === "confirm" || normalizedAction === "decline") && customerNotificationPayload && !idempotentReplay) {
       try {
-        await sendCustomerDecisionEmail(normalizedAction, customerNotificationPayload, emailLocale, new URL(req.url).origin);
+        // The guest reads this email, so it follows the guest's language, not the owner's page.
+        const guestLocale = customerNotificationPayload.guestLocale ?? "en";
+        await sendCustomerDecisionEmail(normalizedAction, customerNotificationPayload, guestLocale, new URL(req.url).origin);
       } catch (e) {
         console.warn("CUSTOMER_DECISION_EMAIL_SEND_FAILED", e);
       }

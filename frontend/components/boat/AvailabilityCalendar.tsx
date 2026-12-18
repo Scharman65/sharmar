@@ -1,8 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import type { AvailabilityResponse, AvailabilitySlot } from "@/lib/availability";
+import { useEffect, useMemo, useState } from "react";
+import {
+  availabilityMonthUrl,
+  parseAvailabilityResponse,
+  type AvailabilityResponse,
+  type AvailabilitySlot,
+} from "@/lib/availability";
+import {
+  bookableMonthRange,
+  monthGrid,
+  monthLabel,
+  monthOf,
+  shiftMonth,
+  weekdayLabels,
+} from "@/lib/bookingCalendar";
 import type { Lang } from "@/i18n";
 import type { Boat } from "@/lib/strapi";
 import {
@@ -26,6 +39,10 @@ type AvailabilityCalendarProps = {
   availabilityEmpty: string;
   availabilityUnavailable: string;
 };
+
+type MonthState = { status: "loading" | "ready" | "error"; slots: AvailabilitySlot[] };
+
+const EMPTY_SLOTS: AvailabilitySlot[] = [];
 
 type SlotGroup = {
   key: string;
@@ -77,6 +94,13 @@ function copyForLang(lang: Lang) {
       selectTime: "Выберите время",
       validSelection: "Готово к заявке",
       noPayment: "Сейчас заявка перейдёт к безопасному онлайн-бронированию. Сервер заново проверит слот и рассчитает цену.",
+      noPaymentRequest: "Сейчас ничего не оплачивается: заявка уйдёт владельцу, он ответит в установленный срок. Ссылку на оплату комиссии Sharmar вы получите по email после одобрения.",
+      prevMonth: "Предыдущий месяц",
+      nextMonth: "Следующий месяц",
+      monthLoading: "Загружаем свободные даты...",
+      monthError: "Не удалось загрузить этот месяц. Попробуйте ещё раз.",
+      retry: "Повторить",
+      monthEmptyNext: "Смотреть следующий месяц",
       cta: "Перейти к бронированию",
       starts: "вариантов начала",
       startOne: "вариант начала",
@@ -118,6 +142,13 @@ function copyForLang(lang: Lang) {
       selectTime: "Izaberite vrijeme",
       validSelection: "Spremno za zahtjev",
       noPayment: "Zahtjev sada ide na sigurnu online rezervaciju. Server ponovo provjerava termin i računa cijenu.",
+      noPaymentRequest: "Sada se ništa ne plaća: zahtjev ide vlasniku, koji odgovara u zadatom roku. Link za plaćanje Sharmar naknade dobijate emailom nakon odobrenja.",
+      prevMonth: "Prethodni mjesec",
+      nextMonth: "Sljedeći mjesec",
+      monthLoading: "Učitavamo slobodne datume...",
+      monthError: "Ovaj mjesec nije učitan. Pokušajte ponovo.",
+      retry: "Pokušaj ponovo",
+      monthEmptyNext: "Pogledaj sljedeći mjesec",
       cta: "Idi na rezervaciju",
       starts: "polazaka",
       startOne: "polazak",
@@ -158,6 +189,13 @@ function copyForLang(lang: Lang) {
     selectTime: "Choose a start time",
     validSelection: "Ready for request",
     noPayment: "This continues to secure online booking. The server will re-check the slot and calculate price again.",
+    noPaymentRequest: "Nothing is paid now: the request goes to the owner, who replies within the set time. You get the link to pay the Sharmar fee by email after approval.",
+    prevMonth: "Previous month",
+    nextMonth: "Next month",
+    monthLoading: "Loading free dates...",
+    monthError: "Could not load this month. Please try again.",
+    retry: "Try again",
+    monthEmptyNext: "See next month",
     cta: "Continue to booking",
     starts: "starts",
     startOne: "start",
@@ -264,7 +302,54 @@ export function AvailabilityCalendar({
   const copy = copyForLang(lang);
   const timeZone = availability?.timezone || "Europe/Podgorica";
   const routes = useMemo(() => normalizedRoutes(boat), [boat]);
-  const rawGroups = useMemo(() => groupSlots(availability?.data ?? [], timeZone, lang), [availability?.data, lang, timeZone]);
+  const bookingMode = availability?.booking_mode ?? "request";
+
+  // Months the guest can page through: from this month to the month of the booking horizon.
+  const today = availability?.window?.today ?? availability?.from ?? null;
+  const maxDate = availability?.window?.max_date ?? availability?.to ?? null;
+  const firstMonth = today ? monthOf(today) : null;
+  const lastMonth = maxDate ? monthOf(maxDate) : firstMonth;
+  const [month, setMonth] = useState<string | null>(firstMonth);
+  const [months, setMonths] = useState<Record<string, MonthState>>(() =>
+    availability && firstMonth && monthOf(availability.from) === firstMonth
+      ? { [firstMonth]: { status: "ready", slots: availability.data ?? [] } }
+      : {}
+  );
+  const [reloadKey, setReloadKey] = useState(0);
+  const current = month ? months[month] : undefined;
+
+  useEffect(() => {
+    if (!availability || !month || !today || !maxDate) return;
+    if (current && current.status !== "error") return;
+    const range = bookableMonthRange(month, today, maxDate);
+    if (!range) {
+      setMonths((prev) => ({ ...prev, [month]: { status: "ready", slots: [] } }));
+      return;
+    }
+    let cancelled = false;
+    setMonths((prev) => ({ ...prev, [month]: { status: "loading", slots: [] } }));
+    fetch(availabilityMonthUrl(availability.boatId, range.from, range.to), { cache: "no-store" })
+      .then((res) => res.json().catch(() => null))
+      .then((json) => {
+        if (cancelled) return;
+        const parsed = parseAvailabilityResponse(json);
+        setMonths((prev) => ({
+          ...prev,
+          [month]: parsed ? { status: "ready", slots: parsed.data } : { status: "error", slots: [] },
+        }));
+      })
+      .catch(() => {
+        if (!cancelled) setMonths((prev) => ({ ...prev, [month]: { status: "error", slots: [] } }));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // `current` is read only to skip months already loaded; reloadKey forces a retry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availability, month, today, maxDate, reloadKey]);
+
+  const monthSlots = current?.status === "ready" ? current.slots : EMPTY_SLOTS;
+  const rawGroups = useMemo(() => groupSlots(monthSlots, timeZone, lang), [monthSlots, lang, timeZone]);
 
   const [selectedRouteId, setSelectedRouteId] = useState<number | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -330,6 +415,15 @@ export function AvailabilityCalendar({
     setSelectedSlotKey(firstSlot ? slotKey(firstSlot) : null);
   }
 
+  function changeMonth(delta: number) {
+    if (!month) return;
+    const next = shiftMonth(month, delta);
+    if ((firstMonth && next < firstMonth) || (lastMonth && next > lastMonth)) return;
+    setMonth(next);
+    setSelectedDate(null);
+    setSelectedSlotKey(null);
+  }
+
   function selectDate(group: SlotGroup) {
     const firstSlot = group.startSlots[0] ?? null;
     setSelectedDate(group.key);
@@ -347,6 +441,7 @@ export function AvailabilityCalendar({
           route: selectedRoute,
           slotRange,
           guests,
+          mode: bookingMode,
         })
       : "";
 
@@ -368,8 +463,6 @@ export function AvailabilityCalendar({
           <p className="kicker" style={{ margin: 0 }}>{availabilityUnavailable}</p>
         ) : !routes.length ? (
           <p className="kicker" style={{ margin: 0 }}>{copy.noRoute}</p>
-        ) : !(availability.data ?? []).length ? (
-          <p className="kicker" style={{ margin: 0 }}>{availabilityEmpty}</p>
         ) : (
           <div className="booking-shell">
             <div className="booking-grid">
@@ -389,15 +482,12 @@ export function AvailabilityCalendar({
                       const duration = getRouteDurationHours(route);
                       const breakdown = getRoutePriceBreakdown(route);
                       const currency = route.currency || boat.currency || "EUR";
-                      const routeGroups = groupsForRoute(route);
-                      const available = routeGroups.length > 0;
 
                       return (
                         <button
                           key={route.documentId ? `document:${route.documentId}` : `id:${route.id}`}
                           type="button"
                           aria-pressed={isActive}
-                          disabled={!available}
                           className={`route-card ${isActive ? "is-active" : ""}`}
                           onClick={() => selectRoute(route)}
                         >
@@ -410,7 +500,6 @@ export function AvailabilityCalendar({
                           ) : null}
                           <span className="route-card-top">
                             <strong>{route.title || copy.route}</strong>
-                            <span>{available ? `${routeGroups.reduce((sum, group) => sum + group.startSlots.length, 0)} ${copy.starts}` : copy.unavailableRoute}</span>
                           </span>
                           <span className="route-meta">
                             <span>{formatDuration(duration, lang)}</span>
@@ -437,27 +526,77 @@ export function AvailabilityCalendar({
                     </div>
                   </div>
 
-                  {selectedRoute && groups.length ? (
-                    <div className="date-row" aria-label={copy.dateTitle}>
-                      {groups.map((group) => {
-                        const isActive = group.key === activeGroup?.key;
-                        return (
-                          <button
-                            key={group.key}
-                            type="button"
-                            aria-pressed={isActive}
-                            className={`date-card ${isActive ? "is-active" : ""}`}
-                            onClick={() => selectDate(group)}
-                          >
-                            <span>{group.dayName}</span>
-                            <strong>{group.dateLabel}</strong>
-                            <small>{group.startSlots.length} {group.startSlots.length === 1 ? copy.startOne : copy.starts}</small>
+                  {selectedRoute && month ? (
+                    <div className="month-calendar">
+                      <div className="month-nav">
+                        <button
+                          type="button"
+                          className="month-arrow"
+                          aria-label={copy.prevMonth}
+                          disabled={!firstMonth || month <= firstMonth}
+                          onClick={() => changeMonth(-1)}
+                        >
+                          ‹
+                        </button>
+                        <strong>{monthLabel(month, lang)}</strong>
+                        <button
+                          type="button"
+                          className="month-arrow"
+                          aria-label={copy.nextMonth}
+                          disabled={!lastMonth || month >= lastMonth}
+                          onClick={() => changeMonth(1)}
+                        >
+                          ›
+                        </button>
+                      </div>
+
+                      {current?.status === "error" ? (
+                        <p className="step-note">
+                          {copy.monthError}{" "}
+                          <button type="button" className="link-button" onClick={() => setReloadKey((k) => k + 1)}>
+                            {copy.retry}
                           </button>
-                        );
-                      })}
+                        </p>
+                      ) : current?.status !== "ready" ? (
+                        <p className="step-note">{copy.monthLoading}</p>
+                      ) : (
+                        <>
+                          <div className="month-grid" role="grid" aria-label={copy.dateTitle}>
+                            {weekdayLabels(lang).map((label) => (
+                              <span key={label} className="weekday" role="columnheader">{label}</span>
+                            ))}
+                            {monthGrid(month).flat().map((cell, index) => {
+                              if (!cell) return <span key={`pad-${index}`} className="day-pad" aria-hidden="true" />;
+                              const group = groups.find((g) => g.key === cell.date) ?? null;
+                              const isActive = Boolean(group && group.key === activeGroup?.key);
+                              return (
+                                <button
+                                  key={cell.date}
+                                  type="button"
+                                  aria-pressed={isActive}
+                                  disabled={!group}
+                                  className={`day-cell ${isActive ? "is-active" : ""}`}
+                                  onClick={() => group && selectDate(group)}
+                                >
+                                  <strong>{cell.day}</strong>
+                                  {group ? <small>{group.startSlots.length}</small> : null}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {!groups.length ? (
+                            <p className="step-note">
+                              {availabilityEmpty}{" "}
+                              {lastMonth && month < lastMonth ? (
+                                <button type="button" className="link-button" onClick={() => changeMonth(1)}>
+                                  {copy.monthEmptyNext}
+                                </button>
+                              ) : null}
+                            </p>
+                          ) : null}
+                        </>
+                      )}
                     </div>
-                  ) : selectedRoute ? (
-                    <p className="step-note">{copy.routeUnavailable}</p>
                   ) : null}
                 </section>
 
@@ -531,7 +670,7 @@ export function AvailabilityCalendar({
                     <span>{copy.continueStep}</span>
                     <h2>{ctaLabel}</h2>
                   </div>
-                  <p>{copy.noPayment}</p>
+                  <p>{bookingMode === "request" ? copy.noPaymentRequest : copy.noPayment}</p>
                   {canContinue ? (
                     <Link className="booking-primary" href={requestHref} aria-label={ctaLabel}>
                       {ctaLabel}
@@ -769,6 +908,92 @@ export function AvailabilityCalendar({
         .date-card small {
           color: rgba(255, 255, 255, 0.68);
           font-size: 12px;
+        }
+
+        .month-calendar {
+          margin-top: 14px;
+          display: grid;
+          gap: 10px;
+        }
+
+        .month-nav {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+        }
+
+        .month-nav strong {
+          font-size: 16px;
+        }
+
+        .month-arrow {
+          width: 40px;
+          height: 40px;
+          border-radius: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(255, 255, 255, 0.06);
+          color: inherit;
+          font-size: 20px;
+          cursor: pointer;
+        }
+
+        .month-arrow:disabled {
+          opacity: 0.35;
+          cursor: not-allowed;
+        }
+
+        .month-grid {
+          display: grid;
+          grid-template-columns: repeat(7, minmax(0, 1fr));
+          gap: 6px;
+        }
+
+        .weekday {
+          text-align: center;
+          font-size: 11px;
+          text-transform: uppercase;
+          color: rgba(255, 255, 255, 0.6);
+        }
+
+        .day-cell {
+          min-height: 48px;
+          display: grid;
+          place-items: center;
+          gap: 1px;
+          padding: 4px 0;
+          border: 1px solid rgba(255, 255, 255, 0.13);
+          border-radius: 10px;
+          background: rgba(255, 255, 255, 0.055);
+          color: inherit;
+          cursor: pointer;
+        }
+
+        .day-cell small {
+          font-size: 10px;
+          color: rgba(255, 255, 255, 0.6);
+        }
+
+        .day-cell:disabled {
+          cursor: not-allowed;
+          opacity: 0.28;
+          background: transparent;
+        }
+
+        .day-cell.is-active {
+          border-color: rgba(248, 214, 111, 0.9);
+          background: rgba(248, 214, 111, 0.14);
+          box-shadow: inset 0 0 0 1px rgba(248, 214, 111, 0.28);
+        }
+
+        .link-button {
+          border: 0;
+          padding: 0;
+          background: none;
+          color: rgba(248, 214, 111, 0.95);
+          text-decoration: underline;
+          cursor: pointer;
+          font: inherit;
         }
 
         .time-grid {

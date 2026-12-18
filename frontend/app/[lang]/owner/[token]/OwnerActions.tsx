@@ -125,13 +125,18 @@ export default function OwnerActions({ lang, token, requestStatus, bookingStatus
   return (
     <div style={{ marginTop: 18 }}>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <button type="button" style={buttonStyle} onClick={() => run("confirm")} disabled={busy !== null || !canConfirm}>
-          {busy === "confirm" ? tr.working : tr.confirm}
-        </button>
+        {/* Decision buttons exist only while a decision is possible; a disabled look-alike invites clicks. */}
+        {canConfirm ? (
+          <button type="button" style={buttonStyle} onClick={() => run("confirm")} disabled={busy !== null}>
+            {busy === "confirm" ? tr.working : tr.confirm}
+          </button>
+        ) : null}
 
-        <button type="button" style={buttonStyle} onClick={() => run("decline")} disabled={busy !== null || !canDecline}>
-          {busy === "decline" ? tr.working : tr.decline}
-        </button>
+        {canDecline ? (
+          <button type="button" style={buttonStyle} onClick={() => run("decline")} disabled={busy !== null}>
+            {busy === "decline" ? tr.working : tr.decline}
+          </button>
+        ) : null}
 
         {false ? (
           <button type="button" style={buttonStyle} onClick={() => run("refund")} disabled={busy !== null || !canRefund}>

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { bookingModeFromParam, requestModeCopy } from "@/lib/requestModeCopy";
 import { isLang, t, type Lang } from "@/i18n";
 import { MARKETPLACE_FEE_RATE } from "@/lib/pricing";
 import { formatPaymentAmount, paymentSplitCopy } from "@/lib/paymentSplit";
@@ -47,6 +48,8 @@ type RequestPayload = {
 
   publicToken?: string;
   holdPublicId?: string;
+  // Language of this page: the guest's emails are always written in it.
+  guestLocale?: Lang;
   hp?: string;
   client_ts?: number;
 };
@@ -405,7 +408,8 @@ export default function RequestPage() {
   }, [params]);
 
   const tr = t(lang);
-  const copy = requestCopy(lang);
+  const bookingMode = bookingModeFromParam(sp.get("mode"));
+  const copy = bookingMode === "request" ? { ...requestCopy(lang), ...requestModeCopy(lang) } : requestCopy(lang);
 
   const boatSlug = sp.get("slug") ?? "";
   const boatTitle = sp.get("title") ?? boatSlug;
@@ -602,6 +606,7 @@ export default function RequestPage() {
       message: message.trim() ? message.trim() : undefined,
 
       publicToken: publicToken ?? undefined,
+      guestLocale: lang,
       hp: "",
       client_ts: formOpenedAtRef.current,
     };

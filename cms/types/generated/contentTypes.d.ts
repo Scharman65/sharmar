@@ -777,6 +777,7 @@ export interface ApiBookingRequestBookingRequest
     >;
     fingerprint: Schema.Attribute.String;
     full_name: Schema.Attribute.String & Schema.Attribute.Required;
+    guest_locale: Schema.Attribute.Enumeration<['en', 'ru', 'me']>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
       'oneToMany',
