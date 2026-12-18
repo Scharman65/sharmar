@@ -709,7 +709,8 @@ export async function POST(req: Request) {
     const json = await strapiFetch("/api/request", {
       method: "POST",
       headers: internalSecretHeaders(),
-      body: JSON.stringify({ ...createBody, hold_public_id: p.holdPublicId ?? null }),
+      // The CMS reads every create field, hold_public_id included, from body.data.
+      body: JSON.stringify({ ...createBody, data: { ...createBody.data, hold_public_id: p.holdPublicId ?? null } }),
     });
 
     const id = extractIdFromStrapiResponse(json);

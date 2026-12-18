@@ -70,7 +70,11 @@ test("status labels cover ADR-0003 statuses in all languages and keep legacy one
 
 test("request flow sends the hold, notifies the owner only in request mode", () => {
   const route = read("app/api/request/route.ts");
-  assert.match(route, /hold_public_id: p\.holdPublicId \?\? null/);
+  // Contract with the CMS: hold_public_id must travel inside body.data (CMS extractData).
+  assert.match(route, /data: \{ \.\.\.createBody\.data, hold_public_id: p\.holdPublicId \?\? null \}/);
+  const cms = read("../cms/src/api/booking-request/controllers/booking-request.ts");
+  assert.match(cms, /const raw = extractData\(body\);/);
+  assert.match(cms, /raw\?\.hold_public_id/);
   assert.match(route, /!suppressNotifications && bookingMode === "request"/);
   const page = read("app/[lang]/request/page.tsx");
   assert.match(page, /payload\.holdPublicId = typeof holdJson\.public_id === "string"/);
