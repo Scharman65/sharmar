@@ -1,4 +1,5 @@
 import { bookingReference, displayBoatTitle } from "@/lib/bookingReference";
+import { requestModePaymentLines } from "@/lib/requestModeCopy";
 import { formatPaymentAmount, paymentSplitCopy, type PaymentSplitLang } from "@/lib/paymentSplit";
 
 type PaymentBreakdownEmailFields = {
@@ -99,9 +100,14 @@ function hasPaymentBreakdown(p: PaymentBreakdownEmailFields): boolean {
   );
 }
 
-function paymentBreakdownText(p: PaymentBreakdownEmailFields, locale: PaymentSplitLang): string[] {
+function paymentBreakdownText(
+  p: PaymentBreakdownEmailFields,
+  locale: PaymentSplitLang,
+  mode: "instant" | "request" | null = null
+): string[] {
   if (!hasPaymentBreakdown(p)) return [];
-  const copy = paymentSplitCopy[locale];
+  // In request mode nothing is paid yet: the fee is due only after the owner approves.
+  const copy = mode === "request" ? { ...paymentSplitCopy[locale], ...requestModePaymentLines(locale) } : paymentSplitCopy[locale];
   const currency = p.currency || "EUR";
 
   return [
@@ -114,9 +120,13 @@ function paymentBreakdownText(p: PaymentBreakdownEmailFields, locale: PaymentSpl
   ];
 }
 
-function paymentBreakdownHtml(p: PaymentBreakdownEmailFields, locale: PaymentSplitLang): string[] {
+function paymentBreakdownHtml(
+  p: PaymentBreakdownEmailFields,
+  locale: PaymentSplitLang,
+  mode: "instant" | "request" | null = null
+): string[] {
   if (!hasPaymentBreakdown(p)) return [];
-  return paymentBreakdownText(p, locale).map((line) => `<p>${escapeHtml(line)}</p>`);
+  return paymentBreakdownText(p, locale, mode).map((line) => `<p>${escapeHtml(line)}</p>`);
 }
 
 function customerRequestCopy(locale: PaymentSplitLang, p: BookingCustomerRequestEmail) {
@@ -248,7 +258,7 @@ export function bookingCustomerRequestEmail(p: BookingCustomerRequestEmail) {
     bookingReference(p.publicToken) ? `${copy.reference}: ${bookingReference(p.publicToken)}` : null,
     ``,
     nextStep,
-    ...paymentBreakdownText(p, locale),
+    ...paymentBreakdownText(p, locale, p.bookingMode ?? null),
     ``,
     p.supportNote ? p.supportNote : null,
     p.supportEmail ? `${copy.support}: ${p.supportEmail}` : null,
@@ -263,7 +273,7 @@ export function bookingCustomerRequestEmail(p: BookingCustomerRequestEmail) {
     p.end ? `<p><strong>${escapeHtml(copy.to)}:</strong> ${escapeHtml(p.end)}</p>` : null,
     bookingReference(p.publicToken) ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(bookingReference(p.publicToken))}</p>` : null,
     `<p>${escapeHtml(nextStep)}</p>`,
-    ...paymentBreakdownHtml(p, locale),
+    ...paymentBreakdownHtml(p, locale, p.bookingMode ?? null),
     p.supportNote ? `<p>${escapeHtml(p.supportNote)}</p>` : null,
     p.supportEmail ? `<p>${escapeHtml(copy.support)}: ${escapeHtml(p.supportEmail)}</p>` : null,
     `<p>${escapeHtml(copy.sign)}</p>`,

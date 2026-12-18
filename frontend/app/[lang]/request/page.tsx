@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { bookingModeFromParam, requestModeCopy } from "@/lib/requestModeCopy";
+import { bookingModeFromParam, formatRequestDate, requestModeCopy } from "@/lib/requestModeCopy";
 import { isLang, t, type Lang } from "@/i18n";
 import { MARKETPLACE_FEE_RATE } from "@/lib/pricing";
 import { formatPaymentAmount, paymentSplitCopy } from "@/lib/paymentSplit";
@@ -715,7 +715,7 @@ export default function RequestPage() {
   const summaryRows = [
     { label: copy.summaryBoat, value: boatTitle || boatSlug || "—" },
     ...(hasExperience ? [{ label: lang === "ru" ? "Маршрут" : lang === "me" ? "Ruta" : "Route", value: quote?.routeTitle || experienceTitle || experienceDocumentId || `#${experienceIdFromUrl}` }] : []),
-    { label: copy.summaryDate, value: date || "—" },
+    { label: copy.summaryDate, value: date ? formatRequestDate(date, lang) : "—" },
     { label: copy.summaryTimeFrom, value: timeFrom || "—" },
     { label: copy.summaryTimeTo, value: timeTo || "—" },
     { label: copy.summaryDuration, value: hours ? formatDuration(hours, lang) : "—" },

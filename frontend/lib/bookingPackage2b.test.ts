@@ -17,7 +17,7 @@ import {
 import { bookingReference, displayBoatTitle } from "./bookingReference.ts";
 import { formatBookingRange } from "./bookingTime.ts";
 import { paymentErrorText } from "./paymentErrors.ts";
-import { bookingModeFromParam, requestModeCopy } from "./requestModeCopy.ts";
+import { bookingModeFromParam, formatRequestDate, requestModeCopy } from "./requestModeCopy.ts";
 import { buildBookingRequestParams } from "./bookingSelection.ts";
 
 // ADR-0003 package 2b: booking calendar window, request-mode wording, one request number,
@@ -184,4 +184,52 @@ test("availability proxy validates the range before calling the CMS", () => {
   const route = read("app/api/availability/[boatId]/route.ts");
   assert.match(route, /if \(!isIsoDate\(from\) \|\| !isIsoDate\(to\) \|\| to < from\)/);
   assert.match(route, /cache: "no-store"/);
+});
+
+test("request mode: received email and form say the fee is paid after approval, not now", () => {
+  const mail = bookingCustomerRequestEmail({
+    locale: "ru",
+    boatTitle: "Beneteau oceanis 46.",
+    customerName: "Гость",
+    start: "s",
+    end: "e",
+    bookingMode: "request",
+    deadline: "d",
+    publicToken: TOKEN,
+    ownerAmount: 650,
+    marketplaceFeeAmount: 65,
+    customerTotalAmount: 715,
+    currency: "EUR",
+  } as Parameters<typeof bookingCustomerRequestEmail>[0]);
+  assert.match(mail.text, /Оплатить онлайн после одобрения: 65/);
+  assert.doesNotMatch(mail.text, /Оплатить сейчас онлайн/);
+  assert.doesNotMatch(mail.text, /Сейчас вы оплачиваете/);
+  assert.doesNotMatch(mail.html, /Оплатить сейчас онлайн/);
+
+  const instant = bookingCustomerRequestEmail({
+    locale: "ru",
+    boatTitle: "B",
+    customerName: "Гость",
+    start: "s",
+    end: "e",
+    bookingMode: "instant",
+    deadline: "d",
+    publicToken: TOKEN,
+    ownerAmount: 650,
+    marketplaceFeeAmount: 65,
+    customerTotalAmount: 715,
+    currency: "EUR",
+  } as Parameters<typeof bookingCustomerRequestEmail>[0]);
+  assert.match(instant.text, /Оплатить сейчас онлайн: 65/);
+
+  for (const lang of ["en", "ru", "me"] as const) {
+    assert.doesNotMatch(requestModeCopy(lang).splitPaymentText, /^(Сейчас|Sada)|online now/, lang);
+  }
+});
+
+test("request form shows the date in words", () => {
+  assert.equal(formatRequestDate("2027-10-15", "ru"), "15 октября 2027 г.");
+  assert.equal(formatRequestDate("2027-10-15", "en"), "15 October 2027");
+  assert.equal(formatRequestDate("2027-02-31", "en"), "2027-02-31");
+  assert.match(read("app/[lang]/request/page.tsx"), /value: date \? formatRequestDate\(date, lang\) : "—"/);
 });
