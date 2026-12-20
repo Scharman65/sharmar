@@ -69,6 +69,7 @@ function requestCopy(lang: Lang) {
       holdLost: "Время, которое мы удерживали для вас, истекло или уже занято. Выберите время ещё раз.",
       requestModeUnavailable: "Для этой лодки нужно согласие владельца, а до выхода меньше 6 часов. Выберите более позднее время.",
       tooCloseToStart: "Бронирование закрывается за 2 часа до выхода. Выберите более позднее время.",
+      refusedTitle: "Заявку нельзя отправить",
       tooManyPendingRequests: "У вас уже есть заявки на это время, которые ждут ответа владельца или оплаты. Новую можно отправить, когда одна из них будет решена или истечёт.",
       chooseBoatFirst: "Сначала выберите лодку",
       chooseBoatFirstText: "Откройте каталог лодок и выберите подходящий вариант перед отправкой заявки.",
@@ -134,6 +135,7 @@ function requestCopy(lang: Lang) {
       holdLost: "Termin koji smo vam zadržali je istekao ili je već zauzet. Izaberite vrijeme ponovo.",
       requestModeUnavailable: "Za ovaj brod je potrebna saglasnost vlasnika, a do polaska je manje od 6 sati. Izaberite kasnije vrijeme.",
       tooCloseToStart: "Rezervacija se zatvara 2 sata prije polaska. Izaberite kasnije vrijeme.",
+      refusedTitle: "Zahtjev nije moguće poslati",
       tooManyPendingRequests: "Već imate zahtjeve za ovo vrijeme koji čekaju odgovor vlasnika ili plaćanje. Novi možete poslati kada jedan od njih bude riješen ili istekne.",
       chooseBoatFirst: "Prvo izaberite plovilo",
       chooseBoatFirstText: "Otvorite katalog plovila i izaberite plovilo prije slanja upita.",
@@ -198,6 +200,7 @@ function requestCopy(lang: Lang) {
     holdLost: "The time we were holding for you has expired or is already taken. Please choose the time again.",
     requestModeUnavailable: "This boat needs the owner's approval and departure is less than 6 hours away. Please choose a later time.",
     tooCloseToStart: "Booking closes 2 hours before departure. Please choose a later time.",
+    refusedTitle: "This request cannot be sent",
     tooManyPendingRequests: "You already have requests for this time that are waiting for the owner's reply or for payment. You can send a new one when one of them is decided or expires.",
     chooseBoatFirst: "Choose a boat first",
     chooseBoatFirstText: "Open the boat catalogue and choose a boat before sending a request.",
@@ -462,6 +465,8 @@ export default function RequestPage() {
   const inFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [fallbackMailto, setFallbackMailto] = useState<string | null>(null);
+  // A refusal (validation, taken slot, booking rule) is not a technical failure: no "error" wording, no e-mail fallback.
+  const [errorRefused, setErrorRefused] = useState(false);
   const [quote, setQuote] = useState<QuoteOk | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -554,8 +559,10 @@ export default function RequestPage() {
     inFlight.current = true;
     setError(null);
     setFallbackMailto(null);
+    setErrorRefused(false);
 
     const fail = (msg: string) => {
+      setErrorRefused(true);
       setError(msg);
       inFlight.current = false;
       return;
@@ -574,12 +581,14 @@ export default function RequestPage() {
     }
 
     if (!timeFrom || !timeTo || hours <= 0) {
+      setErrorRefused(true);
       setError(copy.invalidTimeRange);
       inFlight.current = false;
       return;
     }
 
     if (!quote) {
+      setErrorRefused(true);
       setError(quoteErrorText);
       inFlight.current = false;
       return;
@@ -637,6 +646,7 @@ export default function RequestPage() {
             holdFailure && typeof holdFailure === "object"
               ? String(holdFailure.code || holdFailure.error || "slot_not_available")
               : "slot_not_available";
+          setErrorRefused(true);
           setError(`${copy.selectedSlotUnavailable} (${holdError}). ${copy.chooseAnotherSlot}`);
           return;
         }
@@ -680,20 +690,27 @@ export default function RequestPage() {
       }
 
       const code = json && "error" in json ? json.error : "";
-      const msg =
-        code === "hold_required" || code === "hold_not_found" || code === "hold_expired" ||
-        code === "hold_already_used" || code === "hold_mismatch"
-          ? copy.holdLost
-          : code === "request_mode_unavailable"
-            ? copy.requestModeUnavailable
-            : code === "too_close_to_start"
-              ? copy.tooCloseToStart
-              : code === "too_many_pending_requests"
-                ? copy.tooManyPendingRequests
-                : code || copy.unknownError;
-      setError(msg);
-      const fm = json && "fallbackMailto" in json ? json.fallbackMailto : undefined;
-      setFallbackMailto(fm ?? null);
+      // Booking rules the CMS enforced (ADR-0003): explained to the guest, never shown as a failure.
+      const refusalText: Record<string, string> = {
+        hold_required: copy.holdLost,
+        hold_not_found: copy.holdLost,
+        hold_expired: copy.holdLost,
+        hold_already_used: copy.holdLost,
+        hold_mismatch: copy.holdLost,
+        request_mode_unavailable: copy.requestModeUnavailable,
+        too_close_to_start: copy.tooCloseToStart,
+        too_many_pending_requests: copy.tooManyPendingRequests,
+      };
+      const refusal = Object.prototype.hasOwnProperty.call(refusalText, code) ? refusalText[code] : null;
+      if (refusal) {
+        setErrorRefused(true);
+        setError(refusal);
+        setFallbackMailto(null);
+      } else {
+        setError(code || copy.unknownError);
+        const fm = json && "fallbackMailto" in json ? json.fallbackMailto : undefined;
+        setFallbackMailto(fm ?? null);
+      }
     } catch (err) {
       setError(String(err));
     } finally {
@@ -995,12 +1012,14 @@ export default function RequestPage() {
 
             {error ? (
               <div className="request-card error-card">
-                <div style={{ fontWeight: 800 }}>{tr.booking.errorTitle}</div>
-                <div className="kicker" style={{ marginTop: 6 }}>
-                  {tr.booking.errorText}
-                </div>
+                <div style={{ fontWeight: 800 }}>{errorRefused ? copy.refusedTitle : tr.booking.errorTitle}</div>
+                {!errorRefused && fallbackMailto ? (
+                  <div className="kicker" style={{ marginTop: 6 }}>
+                    {tr.booking.errorText}
+                  </div>
+                ) : null}
                 <div className="kicker" style={{ marginTop: 6 }}>{error}</div>
-                {fallbackMailto ? (
+                {!errorRefused && fallbackMailto ? (
                   <a className="button secondary" style={{ marginTop: 10 }} href={fallbackMailto}>
                     {copy.emailFallback}
                   </a>
