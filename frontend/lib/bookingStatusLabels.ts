@@ -16,7 +16,7 @@ const LABELS: Record<string, Record<Lang, string>> = {
   declined: { en: "Declined", ru: "Отклонено", me: "Odbijeno" },
   owner_expired: { en: "Owner did not reply in time", ru: "Владелец не ответил вовремя", me: "Vlasnik nije odgovorio na vrijeme" },
   payment_expired: { en: "Payment time expired", ru: "Срок оплаты истёк", me: "Rok za plaćanje je istekao" },
-  paid_conflict: { en: "Paid, slot conflict — support will contact you", ru: "Оплачено, конфликт слота — поддержка свяжется с вами", me: "Plaćeno, konflikt termina — podrška će vas kontaktirati" },
+  paid_conflict: { en: "Paid, slot conflict — support will contact you", ru: "Оплачено, но время уже занято — поддержка свяжется с вами", me: "Plaćeno, konflikt termina — podrška će vas kontaktirati" },
   cancelled: { en: "Cancelled", ru: "Отменено", me: "Otkazano" },
   // Slot statuses
   hold: { en: "Slot held", ru: "Время удерживается", me: "Termin zadržan" },

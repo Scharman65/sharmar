@@ -1,8 +1,11 @@
 import type { Boat } from "@/lib/strapi";
 import { applyMarketplaceFee, toPriceNumber } from "@/lib/pricing";
+import { catalogUnits } from "@/lib/boatLabels";
+import type { Lang } from "@/i18n";
 
 type Props = {
   boat: Boat;
+  lang: Lang;
 };
 
 function money(value?: number | null) {
@@ -10,20 +13,21 @@ function money(value?: number | null) {
   return `€${value.toLocaleString("en-US")}`;
 }
 
-export function BoatCardSpecs({ boat }: Props) {
+export function BoatCardSpecs({ boat, lang }: Props) {
+  const units = catalogUnits(lang);
   const specs: string[] = [];
 
-  if (typeof boat.length_m === "number") specs.push(`${boat.length_m} m`);
-  if (typeof boat.engine_hp === "number") specs.push(`${boat.engine_hp} hp`);
+  if (typeof boat.length_m === "number") specs.push(`${boat.length_m} ${units.meters}`);
+  if (typeof boat.engine_hp === "number") specs.push(`${boat.engine_hp} ${units.horsepower}`);
   if (typeof boat.year === "number") specs.push(String(boat.year));
 
   const price =
     boat.listing_type === "sale"
       ? money(applyMarketplaceFee(boat.sale_price))
       : toPriceNumber(boat.price_per_day)
-        ? `${money(applyMarketplaceFee(boat.price_per_day))} / day`
+        ? `${money(applyMarketplaceFee(boat.price_per_day))} ${units.perDay}`
         : toPriceNumber(boat.price_per_hour)
-          ? `${money(applyMarketplaceFee(boat.price_per_hour))} / hour`
+          ? `${money(applyMarketplaceFee(boat.price_per_hour))} ${units.perHour}`
           : null;
 
   if (price) specs.push(price);

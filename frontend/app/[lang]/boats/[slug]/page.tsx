@@ -12,6 +12,7 @@ import { fetchBoatBySlug } from "@/lib/strapi";
 import { isLang, t, type Lang } from "@/i18n";
 import { fetchAvailability } from "@/lib/availability";
 import { applyMarketplaceFee } from "@/lib/pricing";
+import { localizedBoatType } from "@/lib/boatLabels";
 import { MARINAS } from "@/data/marinas";
 import { SITE_URL } from "@/lib/seo-jsonld";
 
@@ -63,7 +64,7 @@ function pageCopy(lang: Lang): PageCopy {
       availabilityTitle: "Доступность",
       availabilityEmpty: "В этом месяце нет свободных стартов для выбранного маршрута.",
       availabilityUnavailable: "Календарь временно недоступен.",
-      requestSlot: "Запросить этот слот",
+      requestSlot: "Запросить это время",
       locatedIn: "Расположено в",
       slug: "Slug",
       type: "Тип",
@@ -155,45 +156,6 @@ function pageCopy(lang: Lang): PageCopy {
     available: "Available",
     notAvailable: "Not available",
   };
-}
-
-function localizedBoatType(
-  value: unknown,
-  lang: Lang
-): string {
-  const raw = String(value ?? "").trim();
-
-  if (!raw) return "—";
-
-  const normalized = raw.toLowerCase();
-
-  if (
-    normalized === "motorboat" ||
-    normalized === "motor boat" ||
-    normalized === "motor" ||
-    normalized === "motor yacht"
-  ) {
-    if (lang === "ru") return "Моторная яхта";
-    if (lang === "me") return "Motorna jahta";
-    return "Motorboat";
-  }
-
-  if (
-    normalized === "sailboat" ||
-    normalized === "sailing boat"
-  ) {
-    if (lang === "ru") return "Парусная яхта";
-    if (lang === "me") return "Jedrilica";
-    return "Sailboat";
-  }
-
-  if (normalized === "catamaran") {
-    if (lang === "ru") return "Катамаран";
-    if (lang === "me") return "Katamaran";
-    return "Catamaran";
-  }
-
-  return raw;
 }
 
 function localizedHourCount(
@@ -422,15 +384,19 @@ export default async function BoatPage({ params }: Props) {
           </span>
           <span>·</span>
           <span>
-            {boat.license_required
+            {tr.boat.license}:{" "}
+            {(boat.license_required
               ? tr.boat.license_required
-              : tr.boat.license_not_required}
+              : tr.boat.license_not_required
+            ).toLocaleLowerCase()}
           </span>
           <span>·</span>
           <span>
-            {boat.skipper_available
+            {tr.boat.skipper}:{" "}
+            {(boat.skipper_available
               ? tr.boat.skipper_available
-              : tr.boat.skipper_not_available}
+              : tr.boat.skipper_not_available
+            ).toLocaleLowerCase()}
           </span>
         </div>
 

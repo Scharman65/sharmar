@@ -93,7 +93,7 @@ function copyForLang(lang: Lang) {
       selectDate: "Выберите дату",
       selectTime: "Выберите время",
       validSelection: "Готово к заявке",
-      noPayment: "Сейчас заявка перейдёт к безопасному онлайн-бронированию. Сервер заново проверит слот и рассчитает цену.",
+      noPayment: "Сейчас заявка перейдёт к безопасному онлайн-бронированию. Сервер заново проверит время и рассчитает цену.",
       noPaymentRequest: "Сейчас ничего не оплачивается: заявка уйдёт владельцу, он ответит в установленный срок. Ссылку на оплату комиссии Sharmar вы получите по email после одобрения.",
       prevMonth: "Предыдущий месяц",
       nextMonth: "Следующий месяц",
@@ -101,6 +101,7 @@ function copyForLang(lang: Lang) {
       monthError: "Не удалось загрузить этот месяц. Попробуйте ещё раз.",
       retry: "Повторить",
       monthEmptyNext: "Смотреть следующий месяц",
+      startsHint: "Число под датой — сколько вариантов времени начала свободно в этот день для выбранного маршрута. Серые дни заняты.",
       cta: "Перейти к бронированию",
       starts: "вариантов начала",
       startOne: "вариант начала",
@@ -149,6 +150,7 @@ function copyForLang(lang: Lang) {
       monthError: "Ovaj mjesec nije učitan. Pokušajte ponovo.",
       retry: "Pokušaj ponovo",
       monthEmptyNext: "Pogledaj sljedeći mjesec",
+      startsHint: "Broj ispod datuma pokazuje koliko je termina polaska slobodno tog dana za odabranu rutu. Sivi dani su zauzeti.",
       cta: "Idi na rezervaciju",
       starts: "polazaka",
       startOne: "polazak",
@@ -196,6 +198,7 @@ function copyForLang(lang: Lang) {
     monthError: "Could not load this month. Please try again.",
     retry: "Try again",
     monthEmptyNext: "See next month",
+    startsHint: "The number under a date is how many start times are free that day for the chosen route. Grey days are taken.",
     cta: "Continue to booking",
     starts: "starts",
     startOne: "start",
@@ -586,6 +589,7 @@ export function AvailabilityCalendar({
                               );
                             })}
                           </div>
+                          {groups.length ? <p className="step-note">{copy.startsHint}</p> : null}
                           {!groups.length ? (
                             <p className="step-note">
                               {availabilityEmpty}{" "}

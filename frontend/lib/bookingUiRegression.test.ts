@@ -435,13 +435,21 @@ test(
 test(
   "public boat page localizes motorboat and minimum duration",
   () => {
+    // Boat type labels are shared with the catalog lists (lib/boatLabels.ts, 20.12.2026).
+    const boatLabels = source("frontend/lib/boatLabels.ts");
+
     assert.match(
       publicBoatPage,
+      /import \{ localizedBoatType \} from "@\/lib\/boatLabels"/
+    );
+
+    assert.match(
+      boatLabels,
       /Моторная яхта/
     );
 
     assert.match(
-      publicBoatPage,
+      boatLabels,
       /Motorna jahta/
     );
 

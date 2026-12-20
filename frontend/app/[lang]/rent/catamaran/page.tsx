@@ -8,6 +8,7 @@ import Image from "next/image";
 import { getBoatCardImage } from "@/lib/media";
 import { CATEGORIES } from "@/lib/categories";
 import { applyMarketplaceFee } from "@/lib/pricing";
+import { catalogUnits, localizedBoatType } from "@/lib/boatLabels";
 
 function normalizeMarinaSlug(v: unknown): string | null {
   if (typeof v !== "string" || !v) return null;
@@ -242,7 +243,7 @@ export default async function RentCatamaranPage({ params, searchParams }: Props)
 
                       <p className="card-sub">
                         <span>
-                          {tr.boat.type}: {b.boat_type ?? "—"}
+                          {tr.boat.type}: {localizedBoatType(b.boat_type, lang)}
                         </span>
                         <span>·</span>
                         <span>
@@ -253,9 +254,9 @@ export default async function RentCatamaranPage({ params, searchParams }: Props)
                       {(b.price_per_hour || b.price_per_day) && (
                         <p className="card-sub">
                           {b.price_per_hour ? (
-                            <span>{money(applyMarketplaceFee(b.price_per_hour), b.currency ?? "EUR")} / hour</span>
+                            <span>{money(applyMarketplaceFee(b.price_per_hour), b.currency ?? "EUR")} {catalogUnits(lang).perHour}</span>
                           ) : (
-                            <span>{money(applyMarketplaceFee(b.price_per_day), b.currency ?? "EUR")} / day</span>
+                            <span>{money(applyMarketplaceFee(b.price_per_day), b.currency ?? "EUR")} {catalogUnits(lang).perDay}</span>
                           )}
                           {b.deposit && (
                             <>

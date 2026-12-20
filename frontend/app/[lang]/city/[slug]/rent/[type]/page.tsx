@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { BoatCardSpecs } from "@/components/boat/BoatCardSpecs";
+import { localizedBoatType } from "@/lib/boatLabels";
 import { DemoBoatOverlay } from "@/components/boat/DemoBoatOverlay";
 import { InstantBookingBadge } from "@/components/boat/InstantBookingBadge";
 import { CITIES, COUNTRIES, type CityDefinition } from "@/data/geography";
@@ -341,11 +342,11 @@ export default async function CityRentTypePage({ params }: Props) {
                     <div className="card-body">
                       <h3 className="card-title">{boat.title ?? `Boat #${boat.id}`}</h3>
                       <p className="card-sub">
-                        <span>{tr.boat.type}: {boat.boat_type ?? "—"}</span>
+                        <span>{tr.boat.type}: {localizedBoatType(boat.boat_type, lang)}</span>
                         <span>·</span>
                         <span>{tr.boat.capacity}: {boat.capacity ?? "—"}</span>
                       </p>
-                      <BoatCardSpecs boat={boat} />
+                      <BoatCardSpecs boat={boat} lang={lang} />
                       {boat.listing_type === "rent" && boat.instant_booking ? (
                         <div className="badges"><InstantBookingBadge lang={lang} /></div>
                       ) : null}

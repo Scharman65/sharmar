@@ -7,6 +7,7 @@ import { MARINAS, type MarinaDefinition, getMarinaDescription, getMarinaSeoTitle
 import { fetchBoats, type Boat } from "@/lib/strapi";
 import { getBoatCardImage } from "@/lib/media";
 import { applyMarketplaceFee } from "@/lib/pricing";
+import { catalogUnits, localizedBoatType } from "@/lib/boatLabels";
 import { absoluteSiteUrl, breadcrumbJsonLd, itemListJsonLd, webPageJsonLd, SITE_URL } from "@/lib/seo-jsonld";
 
 type PageCopy = {
@@ -217,19 +218,20 @@ function money(value: number | null | undefined, currency = "EUR"): string | nul
   return `${value.toLocaleString("en-US")} ${currency}`.trim();
 }
 
-function getBoatPrice(boat: Boat): string | null {
+function getBoatPrice(boat: Boat, lang: Lang): string | null {
   const currency = boat.currency ?? "EUR";
+  const units = catalogUnits(lang);
 
   if (boat.sale_price != null) return money(applyMarketplaceFee(boat.sale_price), currency);
 
   const pricePerHour = money(applyMarketplaceFee(boat.price_per_hour), currency);
-  if (pricePerHour) return `${pricePerHour} / hour`;
+  if (pricePerHour) return `${pricePerHour} ${units.perHour}`;
 
   const pricePerDay = money(applyMarketplaceFee(boat.price_per_day), currency);
-  if (pricePerDay) return `${pricePerDay} / day`;
+  if (pricePerDay) return `${pricePerDay} ${units.perDay}`;
 
   const pricePerWeek = money(applyMarketplaceFee(boat.price_per_week), currency);
-  if (pricePerWeek) return `${pricePerWeek} / week`;
+  if (pricePerWeek) return `${pricePerWeek} ${units.perWeek}`;
 
   return null;
 }
@@ -492,7 +494,7 @@ export default async function MarinaPage({ params }: PageProps) {
             <ul className="grid" style={{ listStyle: "none", padding: 0, margin: 0 }}>
               {boats.map((boat) => {
                 const cardImg = getBoatCardImage(boat);
-                const price = getBoatPrice(boat);
+                const price = getBoatPrice(boat, lang);
 
                 return (
                   <li key={boat.id} className="card">
@@ -514,7 +516,7 @@ export default async function MarinaPage({ params }: PageProps) {
                       <div className="card-body">
                         <h3 className="card-title">{boat.title ?? `Boat #${boat.id}`}</h3>
                         <p className="card-sub">
-                          <span>{pageCopy(lang).typeLabel}: {boat.boat_type ?? boat.vesselType ?? "—"}</span>
+                          <span>{pageCopy(lang).typeLabel}: {localizedBoatType(boat.boat_type ?? boat.vesselType, lang)}</span>
                         </p>
                         {price ? (
                           <p className="card-sub">

@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { DemoBoatOverlay } from "@/components/boat/DemoBoatOverlay";
 import { BoatCardSpecs } from "@/components/boat/BoatCardSpecs";
+import { localizedBoatType } from "@/lib/boatLabels";
 import { InstantBookingBadge } from "@/components/boat/InstantBookingBadge";
 import type { Metadata } from "next";
 import { fetchBoats } from "@/lib/strapi";
@@ -77,12 +78,12 @@ export default async function BoatsPage({ params }: Props) {
                     <h3 className="card-title">{b.title ?? `Boat #${b.id}`}</h3>
 
                     <p className="card-sub">
-                      <span>{tr.boat.type}: {b.boat_type ?? "—"}</span>
+                      <span>{tr.boat.type}: {localizedBoatType(b.boat_type, lang)}</span>
                       <span>·</span>
                       <span>{tr.boat.capacity}: {b.capacity ?? "—"}</span>
                     </p>
 
-                    <BoatCardSpecs boat={b} />
+                    <BoatCardSpecs boat={b} lang={lang} />
 
                     {b.verified_listing || b.featured_listing || b.instant_booking || b.purposes?.length ? (
                       <div className="badges">

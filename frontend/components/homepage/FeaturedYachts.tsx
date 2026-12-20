@@ -3,6 +3,8 @@ import Image from "next/image";
 import { fetchFeaturedBoats, type Boat } from "@/lib/strapi";
 import { getBoatCardImage } from "@/lib/media";
 import { BoatCardSpecs } from "@/components/boat/BoatCardSpecs";
+import { localizedBoatType } from "@/lib/boatLabels";
+import { normalizeLang } from "@/i18n";
 
 type Props = {
   lang: string;
@@ -187,9 +189,9 @@ export default async function FeaturedYachts({ lang }: Props) {
                 )}
 
                 <div className="featured-yacht-body">
-                  <span>{boat.boat_type ?? boat.vesselType ?? "Yacht"}</span>
+                  <span>{boat.boat_type ?? boat.vesselType ? localizedBoatType(boat.boat_type ?? boat.vesselType, normalizeLang(lang)) : "Yacht"}</span>
                   <h3>{boat.title ?? `Boat #${boat.id}`}</h3>
-                  <BoatCardSpecs boat={boat} />
+                  <BoatCardSpecs boat={boat} lang={normalizeLang(lang)} />
 
                   {boat.verified_listing || boat.featured_listing ? (
                     <div className="badges">

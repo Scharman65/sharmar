@@ -74,9 +74,10 @@ function requestCopy(lang: Lang) {
       chooseBoatFirst: "Сначала выберите лодку",
       chooseBoatFirstText: "Откройте каталог лодок и выберите подходящий вариант перед отправкой заявки.",
       browseBoats: "Выбрать лодку",
-      selectedSlotUnavailable: "Выбранный слот больше недоступен",
-      chooseAnotherSlot: "Пожалуйста, выберите другой слот.",
-      quoteUnavailable: "Не удалось рассчитать цену выбранного маршрута. Вернитесь к лодке и выберите слот заново.",
+      selectedSlotUnavailable: "Это время больше недоступно.",
+      slotJustTaken: "Это время только что заняли.",
+      chooseAnotherSlot: "Выберите другое время.",
+      quoteUnavailable: "Не удалось рассчитать цену выбранного маршрута. Вернитесь к лодке и выберите время заново.",
       summaryBoat: "Лодка",
       summaryDate: "Дата",
       summaryTimeFrom: "Время с",
@@ -96,7 +97,7 @@ function requestCopy(lang: Lang) {
       contactDetails: "Контактные данные",
       contactDetailsText: "Владелец получит ваши контакты только после оплаты бронирования.",
       tripDetails: "Детали поездки",
-      tripDetailsText: "Проверьте выбранный слот и при необходимости измените данные гостей.",
+      tripDetailsText: "Проверьте выбранное время и при необходимости измените данные гостей.",
       timeFrom: "Время с",
       timeTo: "Время до",
       endAfterStart: "Время окончания должно быть позже времени начала.",
@@ -140,8 +141,9 @@ function requestCopy(lang: Lang) {
       chooseBoatFirst: "Prvo izaberite plovilo",
       chooseBoatFirstText: "Otvorite katalog plovila i izaberite plovilo prije slanja upita.",
       browseBoats: "Izaberi plovilo",
-      selectedSlotUnavailable: "Odabrani termin više nije dostupan",
-      chooseAnotherSlot: "Molimo izaberite drugi termin.",
+      selectedSlotUnavailable: "Ovo vrijeme više nije dostupno.",
+      slotJustTaken: "Ovo vrijeme je upravo zauzeto.",
+      chooseAnotherSlot: "Izaberite drugo vrijeme.",
       quoteUnavailable: "Cijena odabrane rute nije izračunata. Vratite se na brod i ponovo izaberite termin.",
       summaryBoat: "Brod",
       summaryDate: "Datum",
@@ -205,8 +207,9 @@ function requestCopy(lang: Lang) {
     chooseBoatFirst: "Choose a boat first",
     chooseBoatFirstText: "Open the boat catalogue and choose a boat before sending a request.",
     browseBoats: "Choose a boat",
-    selectedSlotUnavailable: "Selected slot is no longer available",
-    chooseAnotherSlot: "Please choose another slot.",
+    selectedSlotUnavailable: "This time is no longer available.",
+    slotJustTaken: "This time has just been taken.",
+    chooseAnotherSlot: "Please choose another time.",
     quoteUnavailable: "Could not calculate the selected route price. Go back to the boat and choose the slot again.",
     summaryBoat: "Boat",
     summaryDate: "Date",
@@ -262,8 +265,8 @@ function quoteErrorMessage(code: string | null, lang: Lang, fallback: string): s
       experience_not_found: "Маршрут не найден или больше недоступен. Вернитесь к лодке и выберите маршрут заново.",
       experience_unpublished: "Маршрут пока не опубликован. Выберите другой маршрут.",
       experience_boat_mismatch: "Выбранный маршрут не относится к этой лодке. Вернитесь к лодке и выберите маршрут заново.",
-      invalid_slot: "Выбранный слот недоступен. Вернитесь к лодке и выберите другое время.",
-      route_duration_mismatch: "Время поездки не совпадает с длительностью маршрута. Выберите слот заново.",
+      invalid_slot: "Выбранное время недоступно. Вернитесь к лодке и выберите другое время.",
+      route_duration_mismatch: "Время поездки не совпадает с длительностью маршрута. Выберите время заново.",
       boat_not_found: "Лодка не найдена. Вернитесь в каталог и выберите лодку заново.",
     },
     me: {
@@ -647,7 +650,8 @@ export default function RequestPage() {
               ? String(holdFailure.code || holdFailure.error || "slot_not_available")
               : "slot_not_available";
           setErrorRefused(true);
-          setError(`${copy.selectedSlotUnavailable} (${holdError}). ${copy.chooseAnotherSlot}`);
+          // The guest sees plain words; the technical code stays out of the message.
+          setError(`${holdError === "OCCUPIED" ? copy.slotJustTaken : copy.selectedSlotUnavailable} ${copy.chooseAnotherSlot}`);
           return;
         }
         // ADR-0003: the request is created from this exact slot hold.
