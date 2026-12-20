@@ -1,5 +1,12 @@
 import { isOwnerInternalAuthorized } from "../../../utils/ownerInternalAuth";
 import { hashOwnerToken } from "../../../utils/internalSecret";
+import {
+  blackoutReason,
+  checkBlackoutRange,
+  createOwnerBlackout,
+  deleteOwnerBlackout,
+  listOwnerBlackouts,
+} from "../services/owner-blackouts";
 
 function cleanString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -8,11 +15,6 @@ function cleanString(value: unknown): string {
 function toNumber(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) ? n : 0;
-}
-
-function isValidIsoDate(value: string): boolean {
-  const t = Date.parse(value);
-  return Number.isFinite(t);
 }
 
 function requireOwnerApiToken(ctx: any): boolean {
@@ -96,31 +98,16 @@ export default {
       return;
     }
 
-    const rows = await strapi.db.connection.raw(
-      `
-      select
-        id,
-        boat_id,
-        start_utc,
-        end_utc,
-        reason,
-        created_at
-      from public.boat_blackouts
-      where boat_id = any(?::int[])
-      order by start_utc asc, id asc
-      limit 300
-      `,
-      [logical.boatIds]
-    );
-
     ctx.body = {
       ok: true,
       boat_id: logical.requestedBoatId,
       boat_document_id: logical.documentId,
-      blackouts: rows?.rows || [],
+      blackouts: await listOwnerBlackouts(strapi.db.connection, logical),
     };
   },
 
+  // Close time on the owner's boat. The checks and the insert run under the per-boat lock that guest holds
+  // use, so a guest cannot take the same time in between (calendar protection, 20.12.2026).
   async create(ctx) {
     if (!requireOwnerApiToken(ctx)) return;
 
@@ -130,6 +117,12 @@ export default {
     const boatIdFromBody = toNumber(body.boat_id || ctx.query?.boat_id);
     const boatId = boatIdFromBody || (token ? await resolveBoatIdByOwnerToken(strapi, token) : 0);
 
+    if (!boatId) {
+      ctx.status = 400;
+      ctx.body = { ok: false, error: "boat_id_required" };
+      return;
+    }
+
     const logical = await resolveLogicalBoat(strapi, boatId);
     if (!logical) {
       ctx.status = 404;
@@ -137,61 +130,27 @@ export default {
       return;
     }
 
-    const startUtc = cleanString(body.start_utc);
-    const endUtc = cleanString(body.end_utc);
-    const reason = cleanString(body.reason) || "owner_blocked";
-
-    if (!boatId) {
+    const range = checkBlackoutRange(body.start_utc, body.end_utc, new Date());
+    if ("code" in range) {
       ctx.status = 400;
-      ctx.body = { ok: false, error: "boat_id_required" };
+      ctx.body = { ok: false, error: range.code };
       return;
     }
 
-    if (!startUtc || !endUtc || !isValidIsoDate(startUtc) || !isValidIsoDate(endUtc)) {
-      ctx.status = 400;
-      ctx.body = { ok: false, error: "valid_start_utc_and_end_utc_required" };
-      return;
-    }
-
-    if (Date.parse(endUtc) <= Date.parse(startUtc)) {
-      ctx.status = 400;
-      ctx.body = { ok: false, error: "end_must_be_after_start" };
-      return;
-    }
-
-    const conflict = await strapi.db.connection.raw(
-      `
-      select id
-      from public.bookings
-      where boat_id = any(?::int[])
-        and status in ('hold','deposit_paid','paid_pending_owner','confirmed')
-        and tstzrange(slot_start_utc, slot_end_utc, '[)') && tstzrange(?::timestamptz, ?::timestamptz, '[)')
-      limit 1
-      `,
-      [logical.boatIds, startUtc, endUtc]
+    const result = await strapi.db.transaction(({ trx }) =>
+      createOwnerBlackout(trx, logical, range, blackoutReason(body.reason))
     );
 
-    if (conflict?.rows?.length) {
+    if ("code" in result) {
       ctx.status = 409;
-      ctx.body = { ok: false, error: "active_booking_conflict", booking_id: conflict.rows[0].id };
+      ctx.body = { ok: false, error: result.code, conflict_id: result.conflictId };
       return;
     }
-
-    const inserted = await strapi.db.connection.raw(
-      `
-      insert into public.boat_blackouts
-        (boat_id, start_utc, end_utc, reason, created_at)
-      values
-        (?, ?::timestamp, ?::timestamp, ?, now())
-      returning id, boat_id, start_utc, end_utc, reason, created_at
-      `,
-      [logical.requestedBoatId, startUtc, endUtc, reason]
-    );
 
     ctx.status = 201;
     ctx.body = {
       ok: true,
-      blackout: inserted?.rows?.[0] || null,
+      blackout: result.blackout,
     };
   },
 
@@ -222,17 +181,8 @@ export default {
       return;
     }
 
-    const deleted = await strapi.db.connection.raw(
-      `
-      delete from public.boat_blackouts
-      where id = ?
-        and boat_id = any(?::int[])
-      returning id, boat_id, start_utc, end_utc, reason, created_at
-      `,
-      [id, logical.boatIds]
-    );
-
-    if (!deleted?.rows?.length) {
+    const deleted = await deleteOwnerBlackout(strapi.db.connection, logical, id);
+    if (!deleted) {
       ctx.status = 404;
       ctx.body = { ok: false, error: "blackout_not_found" };
       return;
@@ -240,7 +190,7 @@ export default {
 
     ctx.body = {
       ok: true,
-      deleted: deleted.rows[0],
+      deleted,
     };
   },
 };

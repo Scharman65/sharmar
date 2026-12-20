@@ -214,10 +214,23 @@ test("old unassigned route copy exists but is not auto-repaired", () => {
   assert.doesNotMatch(ownerExperiencesApi, /unassigned|auto.*assign|repair/i);
 });
 
-test("owner blackout creation rejects overlapping existing blackouts before CMS write", () => {
-  assert.ok(ownerBlackoutsApi.includes("existingBlackoutOverlaps"));
-  assert.ok(ownerBlackoutsApi.includes("rangesOverlap"));
-  assert.ok(ownerBlackoutsApi.includes('error: "blackout_overlap"'));
+test("owner blackout overlap is checked by the CMS under the per-boat lock, not by a racy site-side read", () => {
+  const cmsService = readFileSync(join(root, "..", "cms", "src", "api", "booking", "services", "owner-blackouts.ts"), "utf8");
+  assert.ok(cmsService.includes("pg_advisory_xact_lock(hashtextextended(?, 0))"));
+  assert.ok(cmsService.includes("sharmar:boat-slot:"));
+  assert.ok(cmsService.includes('"blackout_overlap"'));
+  assert.ok(cmsService.includes('"active_booking_conflict"'));
+  assert.ok(!ownerBlackoutsApi.includes("existingBlackoutOverlaps"));
+});
+
+test("owner blackout API has no token-only access: a forwarded owner e-mail link cannot change the calendar", () => {
+  const deleteApi = read("app/api/owner/blackouts/[id]/route.ts");
+  for (const src of [ownerBlackoutsApi, deleteApi]) {
+    assert.ok(!src.includes('searchParams.get("token")'));
+    assert.ok(src.includes('error: "boat_id_required"'));
+  }
+  // Only whitelisted fields are forwarded to the CMS.
+  assert.match(ownerBlackoutsApi, /body: JSON\.stringify\(\{\s*boat_id: boatId,\s*start_utc: body\.start_utc,\s*end_utc: body\.end_utc,\s*reason: body\.reason,\s*\}\)/);
 });
 
 test("owner blackout API enforces ownership before create and delete", () => {

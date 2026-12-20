@@ -25,6 +25,12 @@ const controller = read(
     "owner-blackouts.ts"
 );
 
+// SQL of owner-closed time lives in the service since the 20.12.2026 calendar-protection package.
+const blackoutService = read(
+  "cms/src/api/booking/services/" +
+    "owner-blackouts.ts"
+);
+
 const routes = read(
   "cms/src/api/booking/routes/" +
     "owner-blackouts.ts"
@@ -114,9 +120,10 @@ test(
       /array_agg\(logical\.id/
     );
 
-    assert.match(
-      controller,
-      /boat_id = any\(\?::int\[\]\)/
+    // Every read, insert check and delete covers all locale rows of the boat.
+    assert.equal(
+      (blackoutService.match(/boat_id = ANY\(\?::int\[\]\)/g) || []).length,
+      4
     );
   }
 );
@@ -161,7 +168,12 @@ test(
   () => {
     assert.match(
       dashboard,
-      /timeZone = "Europe\/Podgorica"/
+      /timeZone = OWNER_BLACKOUT_TIME_ZONE/
+    );
+
+    assert.match(
+      read("frontend/lib/ownerBlackouts.ts"),
+      /export const OWNER_BLACKOUT_TIME_ZONE = "Europe\/Podgorica";/
     );
 
     assert.match(

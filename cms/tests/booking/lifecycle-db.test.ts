@@ -19,6 +19,11 @@ import {
   LifecycleConfigError,
 } from "../../src/api/booking-request/services/lifecycle-db.ts";
 import { guestIdentityKeys } from "../../src/api/booking-request/services/lifecycle.ts";
+import {
+  createOwnerBlackout,
+  deleteOwnerBlackout,
+  listOwnerBlackouts,
+} from "../../src/api/booking/services/owner-blackouts.ts";
 import { addDaysIso, loadCalendarWindow, todayInTimeZone } from "../../src/api/booking/services/calendar-window.ts";
 
 const require = createRequire(import.meta.url);
@@ -490,6 +495,71 @@ test("lifecycle migration + DB helpers", { skip }, async (t) => {
         await new Promise((r) => setTimeout(r, 300));
         await t1.commit();
         assert.equal(await p2, 2);
+        await t2.commit();
+      } finally {
+        if (!t1.isCompleted()) await t1.rollback();
+        if (!t2.isCompleted()) await t2.rollback();
+      }
+    });
+
+    // Owner-closed time ("Закрыть время").
+    const boatA = { requestedBoatId: 13, documentId: "boat-doc-A", boatIds: [13, 14] };
+    const boatB = { requestedBoatId: 20, documentId: "boat-doc-B", boatIds: [20] };
+    const close = (boat: typeof boatA, start: string, end: string, reason = "rented by phone") =>
+      knex.transaction((trx: any) => createOwnerBlackout(trx, boat, { start: new Date(start), end: new Date(end) }, reason));
+
+    await t.test("owner closes time: stored in UTC, blocks holds and the calendar of every locale row", async () => {
+      // 11:00 at UTC+1 is 10:00 UTC.
+      const r = await close(boatA, `${dayIso(90)}T11:00:00+01:00`, `${dayIso(90)}T14:00:00Z`);
+      assert.ok(r.ok);
+      if (r.ok) {
+        assert.equal(r.blackout.start_utc, `${dayIso(90)}T10:00:00Z`);
+        assert.equal(r.blackout.end_utc, `${dayIso(90)}T14:00:00Z`);
+        assert.equal(r.blackout.boat_id, 13);
+      }
+      assert.equal((await hold(knex, 14, at(90, "12:00"), at(90, "13:00"))).code, "INVALID_SLOT");
+      assert.equal((await hold(knex, 14, at(90, "15:00"), at(90, "16:00"))).code, "CREATED");
+      const listed = await listOwnerBlackouts(knex, boatA);
+      assert.ok(listed.some((b: any) => b.start_utc === `${dayIso(90)}T10:00:00Z`));
+    });
+
+    await t.test("closed time cannot overlap other closed time or a live guest hold; a lapsed hold does not block", async () => {
+      const overlap = await close(boatA, at(90, "13:00"), at(90, "14:30"));
+      assert.deepEqual(overlap.ok ? null : overlap.code, "blackout_overlap");
+      // 15:00-16:00 on boat 14 is a live hold from the previous test.
+      const busy = await close(boatA, at(90, "15:30"), at(90, "17:00"));
+      assert.deepEqual(busy.ok ? null : busy.code, "active_booking_conflict");
+      await knex.raw(
+        `INSERT INTO public.bookings (boat_id, slot_start_utc, slot_end_utc, status, deposit_rate, currency, expires_at)
+         VALUES (20, ?::timestamptz, ?::timestamptz, 'hold', 0.1, 'EUR', now() - interval '1 minute')`,
+        [at(93, "10:00"), at(93, "12:00")]
+      );
+      assert.ok((await close(boatB, at(93, "09:00"), at(93, "13:00"))).ok);
+      // Touching ends are fine: 14:00 is where the first closure ends.
+      assert.ok((await close(boatA, at(90, "14:00"), at(90, "15:00"))).ok);
+    });
+
+    await t.test("closed time is removed only through its own boat", async () => {
+      const r = await close(boatB, at(94, "08:00"), at(94, "10:00"));
+      assert.ok(r.ok);
+      const id = r.ok ? Number(r.blackout.id) : 0;
+      assert.equal(await deleteOwnerBlackout(knex, boatA, id), null);
+      const deleted = await deleteOwnerBlackout(knex, boatB, id);
+      assert.equal(deleted?.start_utc, `${dayIso(94)}T08:00:00Z`);
+      assert.equal((await hold(knex, 20, at(94, "08:00"), at(94, "10:00"))).code, "CREATED");
+    });
+
+    await t.test("an owner closing time and a guest holding it at the same moment: exactly one wins", async () => {
+      const t1 = await knex.transaction();
+      const t2 = await knex.transaction();
+      try {
+        const r1 = await createOwnerBlackout(t1, boatB, { start: new Date(at(95, "10:00")), end: new Date(at(95, "12:00")) }, "phone");
+        assert.ok(r1.ok);
+        // The guest's hold waits on the same per-boat lock, then sees the closure.
+        const p2 = t2.raw(`SELECT * FROM public.hold_booking(20, ?::timestamptz, ?::timestamptz, 0.1, 15)`, [at(95, "11:00"), at(95, "12:00")]);
+        await new Promise((r) => setTimeout(r, 300));
+        await t1.commit();
+        assert.equal(rows(await p2)[0].code, "INVALID_SLOT");
         await t2.commit();
       } finally {
         if (!t1.isCompleted()) await t1.rollback();

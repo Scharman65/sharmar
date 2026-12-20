@@ -1,5 +1,7 @@
 "use client";
 
+import { blackoutCoversLocalDay, localDayKey, OWNER_BLACKOUT_TIME_ZONE } from "@/lib/ownerBlackouts";
+
 type OwnerBlackout = {
   id: number;
   boat_id: number;
@@ -20,36 +22,18 @@ function localeForLang(lang: string): string {
   return "en-US";
 }
 
-function dateKeyUtc(value: Date): string {
-  return value.toISOString().slice(0, 10);
-}
-
-function blackoutCoversDate(blackout: OwnerBlackout, key: string): boolean {
-  const start = Date.parse(blackout.start_utc);
-  const end = Date.parse(blackout.end_utc);
-
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
-
-  const dayStart = Date.parse(`${key}T00:00:00.000Z`);
-  const dayEnd = Date.parse(`${key}T23:59:59.999Z`);
-
-  return start <= dayEnd && end >= dayStart;
-}
-
-function buildDays(): Date[] {
-  const now = new Date();
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-
-  return Array.from({ length: 30 }, (_, index) => {
-    const day = new Date(start);
-    day.setUTCDate(start.getUTCDate() + index);
-    return day;
-  });
+// The next 30 calendar days in the boat's time zone (Montenegro), each as a YYYY-MM-DD key.
+// Noon UTC of each day is used only to print the weekday and day number for that key.
+function buildDayKeys(): string[] {
+  const today = localDayKey(new Date());
+  const base = Date.parse(`${today}T12:00:00Z`);
+  return Array.from({ length: 30 }, (_, index) => new Date(base + index * 86_400_000).toISOString().slice(0, 10));
 }
 
 export function OwnerAvailabilityCalendar({ lang, blackouts }: OwnerAvailabilityCalendarProps) {
   const locale = localeForLang(lang);
-  const days = buildDays();
+  const days = buildDayKeys();
+  const todayKey = localDayKey(new Date());
 
   return (
     <div style={{ display: "grid", gap: 10 }}>
@@ -60,12 +44,13 @@ export function OwnerAvailabilityCalendar({ lang, blackouts }: OwnerAvailability
           gap: 8,
         }}
       >
-        {days.map((day) => {
-          const key = dateKeyUtc(day);
-          const todayKey = dateKeyUtc(new Date());
-          const isToday = key == todayKey;
+        {days.map((key) => {
+          const day = new Date(`${key}T12:00:00Z`);
+          const isToday = key === todayKey;
 
-          const dayBlackouts = blackouts.filter((blackout) => blackoutCoversDate(blackout, key));
+          const dayBlackouts = blackouts.filter((blackout) =>
+            blackoutCoversLocalDay(blackout.start_utc, blackout.end_utc, key, OWNER_BLACKOUT_TIME_ZONE)
+          );
           const isClosed = dayBlackouts.length > 0;
 
           return (

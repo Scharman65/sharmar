@@ -64,21 +64,19 @@ export async function DELETE(req: NextRequest, ctx: RouteCtx) {
     return json(400, { ok: false, error: "valid_id_required" });
   }
 
+  // Only the logged-in owner of this boat may reopen closed time.
   const url = new URL(req.url);
-  const boatId = url.searchParams.get("boat_id") || "";
-  const token = url.searchParams.get("token") || "";
+  const boatId = (url.searchParams.get("boat_id") || "").trim();
 
-  const qs = new URLSearchParams();
-  if (boatId) qs.set("boat_id", boatId);
-  if (token) qs.set("token", token);
-
-  if (!boatId && !token) {
-    return json(400, { ok: false, error: "boat_id_or_token_required" });
+  if (!boatId) {
+    return json(400, { ok: false, error: "boat_id_required" });
   }
 
-  if (boatId && !(await ownerOwnsBoat(req, boatId))) {
+  if (!(await ownerOwnsBoat(req, boatId))) {
     return json(403, { ok: false, error: "boat_not_found_for_owner" });
   }
+
+  const qs = new URLSearchParams({ boat_id: boatId });
 
   const serverToken = getServerToken();
 

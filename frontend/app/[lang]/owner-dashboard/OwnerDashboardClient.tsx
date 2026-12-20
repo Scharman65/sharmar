@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { MARKETPLACE_FEE_RATE, applyMarketplaceFee } from "@/lib/pricing";
 import { OwnerAvailabilityCalendar } from "@/components/owner/OwnerAvailabilityCalendar";
+import { blackoutErrorText, blackoutReasonText, formatBlackoutRange, OWNER_BLACKOUT_TIME_ZONE } from "@/lib/ownerBlackouts";
 import { OwnerContactVerificationPanel } from "@/components/owner/OwnerContactVerificationPanel";
 import {
   defaultPropulsionForVesselType,
@@ -977,47 +978,6 @@ function calendarBadgeBackground(displayType?: OwnerCalendarDisplayType): string
 }
 
 
-function formatOwnerBlackoutDate(value: string | null | undefined, lang: string): string {
-  if (!value) return "—";
-
-  const ms = Date.parse(value);
-  if (!Number.isFinite(ms)) return value;
-
-  const locale = lang === "ru" ? "ru-RU" : lang === "me" ? "sr-Latn-ME" : "en-US";
-
-  return new Intl.DateTimeFormat(locale, {
-    weekday: "short",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(ms));
-}
-
-function formatOwnerBlackoutTime(value: string | null | undefined, lang: string): string {
-  if (!value) return "—";
-
-  const ms = Date.parse(value);
-  if (!Number.isFinite(ms)) return value;
-
-  const locale = lang === "ru" ? "ru-RU" : lang === "me" ? "sr-Latn-ME" : "en-US";
-
-  return new Intl.DateTimeFormat(locale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "UTC",
-  }).format(new Date(ms));
-}
-
-function formatOwnerBlackoutRange(blackout: OwnerBlackout, lang: string): string {
-  const startDate = formatOwnerBlackoutDate(blackout.start_utc, lang);
-  const startTime = formatOwnerBlackoutTime(blackout.start_utc, lang);
-  const endTime = formatOwnerBlackoutTime(blackout.end_utc, lang);
-
-  return `${startDate}, ${startTime}–${endTime}`;
-}
-
 function timeZoneOffsetMs(date: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -1049,7 +1009,7 @@ function timeZoneOffsetMs(date: Date, timeZone: string): number {
 function buildBlackoutIso(
   date: string,
   time: string,
-  timeZone = "Europe/Podgorica"
+  timeZone = OWNER_BLACKOUT_TIME_ZONE
 ): string {
   const cleanDate = String(date || "").trim();
   const cleanTime = String(time || "").trim();
@@ -1277,7 +1237,7 @@ export default function OwnerDashboardClient() {
     } catch (e) {
       setBlackoutError((prev) => ({
         ...prev,
-        [boatId]: e instanceof Error ? e.message : "blackout_load_failed",
+        [boatId]: blackoutErrorText(e instanceof Error ? e.message : "", lang),
       }));
     } finally {
       setBlackoutLoading((prev) => ({
@@ -1353,7 +1313,7 @@ export default function OwnerDashboardClient() {
     } catch (e) {
       setBlackoutError((prev) => ({
         ...prev,
-        [boatId]: e instanceof Error ? e.message : "blackout_create_failed",
+        [boatId]: blackoutErrorText(e instanceof Error ? e.message : "", lang),
       }));
     } finally {
       setBlackoutBusy((prev) => ({
@@ -1385,7 +1345,7 @@ export default function OwnerDashboardClient() {
     } catch (e) {
       setBlackoutError((prev) => ({
         ...prev,
-        [boatId]: e instanceof Error ? e.message : "blackout_delete_failed",
+        [boatId]: blackoutErrorText(e instanceof Error ? e.message : "", lang),
       }));
     } finally {
       setBlackoutBusy((prev) => ({
@@ -3375,11 +3335,11 @@ useEffect(() => {
                                     }}
                                   >
                                     <div style={{ fontSize: 14, fontWeight: 700 }}>
-                                      {formatOwnerBlackoutRange(blackout, lang)}
+                                      {formatBlackoutRange(blackout.start_utc, blackout.end_utc, lang)}
                                     </div>
 
                                     <div className="kicker" style={{ marginTop: 6 }}>
-                                      {blackout.reason || "blocked"}
+                                      {blackoutReasonText(blackout.reason, lang)}
                                     </div>
 
                                     <button
