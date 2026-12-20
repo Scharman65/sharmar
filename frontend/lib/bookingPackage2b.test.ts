@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { bookingApprovedCustomerEmail, bookingCustomerRequestEmail } from "../app/lib/emailTemplates.ts";
+import { bookingApprovedCustomerEmail, bookingCustomerRequestEmail, bookingDeclinedCustomerEmail } from "../app/lib/emailTemplates.ts";
 import {
   bookableMonthRange,
   isIsoDate,
@@ -232,4 +232,33 @@ test("request form shows the date in words", () => {
   assert.equal(formatRequestDate("2027-10-15", "en"), "15 October 2027");
   assert.equal(formatRequestDate("2027-02-31", "en"), "2027-02-31");
   assert.match(read("app/[lang]/request/page.tsx"), /value: date \? formatRequestDate\(date, lang\) : "—"/);
+});
+
+test("declined email: no payment lines, says nothing was charged, links to other boats", () => {
+  const mail = bookingDeclinedCustomerEmail({
+    locale: "ru",
+    boatTitle: "Beneteau oceanis 46.",
+    customerName: "Гость",
+    start: "s",
+    end: "e",
+    publicToken: TOKEN,
+    browseUrl: "https://example.test/ru/boats",
+    ownerAmount: 500,
+    marketplaceFeeAmount: 50,
+    customerTotalAmount: 550,
+    currency: "EUR",
+  } as Parameters<typeof bookingDeclinedCustomerEmail>[0]);
+  assert.match(mail.text, /отклонена/);
+  assert.match(mail.text, /Вы ничего не оплачивали, списаний не было\./);
+  assert.match(mail.text, /Выбрать другую дату или лодку: https:\/\/example\.test\/ru\/boats/);
+  assert.doesNotMatch(mail.text, /Оплатить|Комиссия|550 EUR/);
+  assert.doesNotMatch(mail.html, /Оплатить|Комиссия/);
+  assert.match(mail.html, /<a href="https:\/\/example\.test\/ru\/boats">/);
+  assert.match(mail.text, /SH-FFA47A4F/);
+  const route = read("app/api/owner-actions/[token]/[action]/route.ts");
+  assert.match(route, /bookingDeclinedCustomerEmail\(\{ \.\.\.common, browseUrl: `\$\{origin\}\/\$\{locale\}\/boats` \}\)/);
+});
+
+test("boat page date label includes the year", () => {
+  assert.match(read("components/boat/AvailabilityCalendar.tsx"), /day: "numeric",\n\s+\/\/ Bookings reach a year ahead, so the year is part of the date\.\n\s+year: "numeric",/);
 });

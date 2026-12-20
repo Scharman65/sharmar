@@ -52,6 +52,8 @@ type BookingCustomerDecisionEmail = {
   end?: string | null;
   supportNote?: string | null;
   supportEmail?: string | null;
+  // Declined requests only: where to pick another date or boat.
+  browseUrl?: string | null;
 } & PaymentBreakdownEmailFields;
 
 type OwnerPasswordResetEmail = {
@@ -189,6 +191,8 @@ function customerDecisionCopy(locale: PaymentSplitLang, p: BookingCustomerDecisi
         ? `Ваша заявка на бронирование ${p.boatTitle} подтверждена.`
         : `Ваша заявка на бронирование ${p.boatTitle} отклонена.`,
       ownerApproved: "Владелец подтвердил вашу заявку.",
+      nothingCharged: "Вы ничего не оплачивали, списаний не было.",
+      browse: "Выбрать другую дату или лодку",
       from: "С",
       to: "До",
       reference: "Номер заявки",
@@ -205,9 +209,11 @@ function customerDecisionCopy(locale: PaymentSplitLang, p: BookingCustomerDecisi
         ? `Vaš zahtjev za rezervaciju ${p.boatTitle} je potvrđen.`
         : `Vaš zahtjev za rezervaciju ${p.boatTitle} je odbijen.`,
       ownerApproved: "Vlasnik je potvrdio vaš zahtjev.",
+      nothingCharged: "Ništa niste platili, nije bilo naplate.",
+      browse: "Izaberite drugi datum ili brod",
       from: "Od",
       to: "Do",
-      reference: "Referenca zahtjeva",
+      reference: "Broj zahtjeva",
       support: "Podrška",
       sign: "Sharmar",
     };
@@ -220,9 +226,11 @@ function customerDecisionCopy(locale: PaymentSplitLang, p: BookingCustomerDecisi
       ? `Your booking request for ${p.boatTitle} has been confirmed.`
       : `Your booking request for ${p.boatTitle} was declined.`,
     ownerApproved: "The owner approved your request.",
+    nothingCharged: "You have not paid anything; nothing was charged.",
+    browse: "Choose another date or boat",
     from: "From",
     to: "To",
-    reference: "Booking reference",
+    reference: "Request number",
     support: "Support",
     sign: "Sharmar",
   };
@@ -429,7 +437,9 @@ export function bookingDeclinedCustomerEmail(p: BookingCustomerDecisionEmail) {
     p.end ? `${copy.to}: ${p.end}` : null,
     bookingReference(p.publicToken) ? `${copy.reference}: ${bookingReference(p.publicToken)}` : null,
     ``,
-    ...paymentBreakdownText(p, locale),
+    // A declined request costs the guest nothing: no payment lines, only the way forward.
+    copy.nothingCharged,
+    p.browseUrl ? `${copy.browse}: ${p.browseUrl}` : null,
     ``,
     p.supportNote ? p.supportNote : null,
     p.supportEmail ? `${copy.support}: ${p.supportEmail}` : null,
@@ -443,7 +453,8 @@ export function bookingDeclinedCustomerEmail(p: BookingCustomerDecisionEmail) {
     p.start ? `<p><strong>${escapeHtml(copy.from)}:</strong> ${escapeHtml(p.start)}</p>` : null,
     p.end ? `<p><strong>${escapeHtml(copy.to)}:</strong> ${escapeHtml(p.end)}</p>` : null,
     bookingReference(p.publicToken) ? `<p><strong>${escapeHtml(copy.reference)}:</strong> ${escapeHtml(bookingReference(p.publicToken))}</p>` : null,
-    ...paymentBreakdownHtml(p, locale),
+    `<p>${escapeHtml(copy.nothingCharged)}</p>`,
+    p.browseUrl ? `<p><a href="${escapeHtml(p.browseUrl)}">${escapeHtml(copy.browse)}</a></p>` : null,
     p.supportNote ? `<p>${escapeHtml(p.supportNote)}</p>` : null,
     p.supportEmail ? `<p>${escapeHtml(copy.support)}: ${escapeHtml(p.supportEmail)}</p>` : null,
     `<p>${escapeHtml(copy.sign)}</p>`,

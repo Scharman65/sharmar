@@ -253,6 +253,8 @@ function formatDate(value: string, timeZone: string, lang: Lang): string {
     weekday: "long",
     month: "long",
     day: "numeric",
+    // Bookings reach a year ahead, so the year is part of the date.
+    year: "numeric",
   }).format(new Date(value));
 }
 

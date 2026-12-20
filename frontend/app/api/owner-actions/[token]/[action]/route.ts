@@ -224,7 +224,7 @@ async function sendCustomerDecisionEmail(
       paymentDeadline,
     });
   } else if (normalizedAction === "decline") {
-    mail = bookingDeclinedCustomerEmail(common);
+    mail = bookingDeclinedCustomerEmail({ ...common, browseUrl: `${origin}/${locale}/boats` });
   }
   if (!mail) return;
 
