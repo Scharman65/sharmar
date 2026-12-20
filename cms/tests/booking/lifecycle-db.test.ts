@@ -26,6 +26,7 @@ const MIGRATIONS = [
   "20260729124500-align-hold-with-logical-availability.js",
   "20261218090000-adr3-booking-lifecycle.js",
   "20261218180000-adr3-booking-calendar-window.js",
+  "20261220120000-turnaround-between-trips.js",
 ];
 
 // Slots are placed relative to today: hold_booking() rejects past starts and starts beyond the horizon.
@@ -52,11 +53,9 @@ async function setup() {
     CREATE TABLE public.booking_requests_boat_lnk (id serial PRIMARY KEY, booking_request_id integer, boat_id integer);
     CREATE TABLE public.payments (id serial PRIMARY KEY, booking_request_id integer, status text);
   `);
-  for (const name of MIGRATIONS) {
+  for (const name of MIGRATIONS.slice(0, -1)) {
     await require(`../../database/migrations/${name}`).up(knex);
   }
-  // Running the lifecycle migration twice must be harmless (idempotent).
-  await require(`../../database/migrations/${MIGRATIONS[2]}`).up(knex);
   // One boat, two locale rows of the same document (as Strapi stores i18n).
   await knex.raw(`
     INSERT INTO public.boats (id, document_id, timezone, owner_user_id, instant_booking, listing_type, published_at) VALUES
@@ -64,6 +63,18 @@ async function setup() {
       (14, 'boat-doc-A', 'Europe/Podgorica', 2, true, 'rent', now()),
       (20, 'boat-doc-B', 'Europe/Podgorica', 3, true, 'rent', now());
   `);
+  // Trips booked before the turnaround existed may sit back to back; the turnaround migration must not fail on them.
+  await knex.raw(`
+    INSERT INTO public.bookings (boat_id, slot_start_utc, slot_end_utc, status, deposit_rate, currency) VALUES
+      (20, ?::timestamptz, ?::timestamptz, 'confirmed', 0.1, 'EUR'),
+      (20, ?::timestamptz, ?::timestamptz, 'confirmed', 0.1, 'EUR');
+  `, [at(200, "08:00"), at(200, "10:00"), at(200, "10:00"), at(200, "12:00")]);
+  await require(`../../database/migrations/${MIGRATIONS[MIGRATIONS.length - 1]}`).up(knex);
+  // Running the ADR-0003 migrations again, in order, must be harmless (idempotent).
+  // (Re-running only an older one would put back its older function bodies.)
+  for (const name of MIGRATIONS.slice(2)) {
+    await require(`../../database/migrations/${name}`).up(knex);
+  }
   return knex;
 }
 
@@ -247,7 +258,7 @@ test("lifecycle migration + DB helpers", { skip }, async (t) => {
       await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '365'::jsonb WHERE key = 'booking_horizon_days'`);
       // Re-running the migration keeps admin-edited values.
       await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '"09:00"'::jsonb WHERE key = 'default_day_start_local'`);
-      await require(`../../database/migrations/${MIGRATIONS[3]}`).up(knex);
+      for (const name of MIGRATIONS.slice(3)) await require(`../../database/migrations/${name}`).up(knex);
       assert.equal((await loadCalendarWindow(knex)).dayStartLocal, "09:00");
       await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '"08:00"'::jsonb WHERE key = 'default_day_start_local'`);
     });
@@ -286,9 +297,11 @@ test("lifecycle migration + DB helpers", { skip }, async (t) => {
       assert.equal((await availability(20, day, day)).length, 12);
       await knex.raw(`UPDATE public.bookings SET expires_at = now() + interval '10 minutes' WHERE id = ?`, [ins.id]);
       const live = await availability(20, day, day);
-      assert.equal(live.length, 10);
+      // The trip itself plus one hour of turnaround on each side.
+      assert.equal(live.length, 8);
       assert.ok(!live.includes(`${day} 10:00-11:00`) && !live.includes(`${day} 11:00-12:00`));
-      assert.ok(live.includes(`${day} 09:00-10:00`) && live.includes(`${day} 12:00-13:00`));
+      assert.ok(!live.includes(`${day} 09:00-10:00`) && !live.includes(`${day} 12:00-13:00`));
+      assert.ok(live.includes(`${day} 08:00-09:00`) && live.includes(`${day} 13:00-14:00`));
     });
 
     await t.test("hold_booking enforces the same window", async () => {
@@ -312,6 +325,89 @@ test("lifecycle migration + DB helpers", { skip }, async (t) => {
       assert.equal(slots.length, 16);
       assert.equal(slots[0], `${day} 06:00-07:00`);
       assert.equal((await hold(knex, 14, await localToUtc(day, "06:00"), await localToUtc(day, "08:00"))).code, "CREATED");
+    });
+
+    await t.test("turnaround setting: default 60 minutes, invalid values fall back", async () => {
+      const turn = async () => rows(await knex.raw(`SELECT public.booking_turnaround_minutes() AS m`))[0].m;
+      assert.equal(await turn(), 60);
+      await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '500'::jsonb WHERE key = 'turnaround_minutes'`);
+      assert.equal(await turn(), 60);
+      await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '"abc"'::jsonb WHERE key = 'turnaround_minutes'`);
+      assert.equal(await turn(), 60);
+      await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '30'::jsonb WHERE key = 'turnaround_minutes'`);
+      assert.equal(await turn(), 30);
+      await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '60'::jsonb WHERE key = 'turnaround_minutes'`);
+    });
+
+    await t.test("trips booked before the turnaround keep turnaround 0 and stay valid", async () => {
+      const legacy = rows(await knex.raw(
+        `SELECT turnaround_minutes AS t, occupied_until_utc = slot_end_utc AS same FROM public.bookings
+         WHERE boat_id = 20 AND slot_start_utc >= ?::date AND slot_start_utc < ?::date ORDER BY slot_start_utc`,
+        [dayIso(200), dayIso(201)]
+      ));
+      assert.deepEqual(legacy, [{ t: 0, same: true }, { t: 0, same: true }]);
+      // New trips still keep the current turnaround away from them.
+      assert.equal((await hold(knex, 20, at(200, "12:00"), at(200, "13:00"))).code, "OCCUPIED");
+      assert.equal((await hold(knex, 20, at(200, "13:00"), at(200, "14:00"))).code, "CREATED");
+    });
+
+    await t.test("hold_booking keeps the turnaround on both sides of a trip", async () => {
+      const day = await localDay(14);
+      const h = async (from: string, to: string) => (await hold(knex, 20, await localToUtc(day, from), await localToUtc(day, to))).code;
+      assert.equal(await h("10:00", "12:00"), "CREATED");
+      assert.equal(await h("12:00", "14:00"), "OCCUPIED"); // starts right after: no time to prepare
+      assert.equal(await h("12:30", "14:00"), "OCCUPIED");
+      assert.equal(await h("08:00", "09:30"), "OCCUPIED"); // ends 30 minutes before the next trip
+      assert.equal(await h("13:00", "15:00"), "CREATED"); // exactly one hour after
+      assert.equal(await h("08:00", "09:00"), "CREATED"); // exactly one hour before
+      const created = rows(await knex.raw(
+        `SELECT turnaround_minutes AS t, occupied_until_utc - slot_end_utc = interval '60 minutes' AS ok FROM public.bookings
+         WHERE boat_id = 20 AND status = 'hold' AND slot_start_utc = ?::timestamptz`,
+        [await localToUtc(day, "10:00")]
+      ))[0];
+      assert.deepEqual(created, { t: 60, ok: true });
+      // The calendar offers only what hold_booking accepts: 16:00-20:00 is left.
+      assert.deepEqual(await availability(20, day, day), [
+        `${day} 16:00-17:00`, `${day} 17:00-18:00`, `${day} 18:00-19:00`, `${day} 19:00-20:00`,
+      ]);
+      // Another boat is not affected.
+      assert.equal((await availability(13, day, day)).length, 16);
+    });
+
+    await t.test("the database itself refuses a trip inside another trip's turnaround", async () => {
+      const day = await localDay(14);
+      await assert.rejects(
+        knex.raw(
+          `INSERT INTO public.bookings (boat_id, slot_start_utc, slot_end_utc, status, deposit_rate, currency)
+           VALUES (20, ?::timestamptz, ?::timestamptz, 'confirmed', 0.1, 'EUR')`,
+          [await localToUtc(day, "15:00"), await localToUtc(day, "15:30")]
+        ),
+        /bookings_no_overlap_turnaround_v1/
+      );
+      // Inactive rows (expired, cancelled) never block.
+      await knex.raw(
+        `INSERT INTO public.bookings (boat_id, slot_start_utc, slot_end_utc, status, deposit_rate, currency)
+         VALUES (20, ?::timestamptz, ?::timestamptz, 'expired', 0.1, 'EUR')`,
+        [await localToUtc(day, "15:00"), await localToUtc(day, "15:30")]
+      );
+      await assert.rejects(
+        knex.raw(`UPDATE public.bookings SET turnaround_minutes = 500 WHERE boat_id = 20 AND status = 'expired'`),
+        /bookings_turnaround_minutes_range_v1/
+      );
+    });
+
+    await t.test("a stored turnaround still protects after the setting is lowered", async () => {
+      await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '0'::jsonb WHERE key = 'turnaround_minutes'`);
+      try {
+        const day = await localDay(14);
+        // 13:00-15:00 was booked with 60 minutes; with the setting at 0 the function allows 15:00, the database does not.
+        assert.equal((await hold(knex, 20, await localToUtc(day, "15:00"), await localToUtc(day, "16:00"))).code, "OCCUPIED");
+        assert.equal((await hold(knex, 20, await localToUtc(day, "16:00"), await localToUtc(day, "17:00"))).code, "CREATED");
+        // With 0 minutes, trips booked now may sit back to back.
+        assert.equal((await hold(knex, 20, await localToUtc(day, "17:00"), await localToUtc(day, "18:00"))).code, "CREATED");
+      } finally {
+        await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '60'::jsonb WHERE key = 'turnaround_minutes'`);
+      }
     });
   } finally {
     await knex.destroy();
