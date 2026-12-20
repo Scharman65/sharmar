@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  guestIdentityKeys,
   decideBookingMode,
   findTimingRule,
   PAYABLE_STATUSES,
@@ -131,4 +132,16 @@ test("owner approval is refused after the deadline, from other statuses, and pas
 
 test("only awaiting_payment and approved_awaiting_payment are payable", () => {
   assert.deepEqual([...PAYABLE_STATUSES].sort(), ["approved_awaiting_payment", "awaiting_payment"]);
+});
+
+test("the same guest is recognised by e-mail (case, spaces) or by phone digits", () => {
+  assert.deepEqual(guestIdentityKeys({ email: "  Guest@Mail.COM ", phone: "+382 (67) 111-222" }), {
+    email: "guest@mail.com",
+    phone: "38267111222",
+  });
+  // Sub-addresses stay distinct mailboxes.
+  assert.equal(guestIdentityKeys({ email: "dobro+client7@gmail.com" }).email, "dobro+client7@gmail.com");
+  // Unusable values give no key instead of a key that would match everyone.
+  assert.deepEqual(guestIdentityKeys({ email: "not-an-email", phone: "12-34" }), { email: null, phone: null });
+  assert.deepEqual(guestIdentityKeys({ email: 42, phone: undefined }), { email: null, phone: null });
 });

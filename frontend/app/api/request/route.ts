@@ -375,6 +375,7 @@ const LIFECYCLE_CONFLICT_CODES = new Set([
   "hold_mismatch",
   "request_mode_unavailable",
   "too_close_to_start",
+  "too_many_pending_requests",
   "boat_not_found",
 ]);
 

@@ -14,7 +14,11 @@ import {
   lockRequestByPublicToken,
   ownerHasCompletedRental,
   applyEffectiveInstantBooking,
+  loadGuestPendingLimit,
+  lockGuestAndCountPendingOverlaps,
+  LifecycleConfigError,
 } from "../../src/api/booking-request/services/lifecycle-db.ts";
+import { guestIdentityKeys } from "../../src/api/booking-request/services/lifecycle.ts";
 import { addDaysIso, loadCalendarWindow, todayInTimeZone } from "../../src/api/booking/services/calendar-window.ts";
 
 const require = createRequire(import.meta.url);
@@ -27,6 +31,7 @@ const MIGRATIONS = [
   "20261218090000-adr3-booking-lifecycle.js",
   "20261218180000-adr3-booking-calendar-window.js",
   "20261220120000-turnaround-between-trips.js",
+  "20261220150000-guest-pending-request-limit.js",
 ];
 
 // Slots are placed relative to today: hold_booking() rejects past starts and starts beyond the horizon.
@@ -48,12 +53,14 @@ async function setup() {
       id serial PRIMARY KEY, document_id varchar(255), status varchar(255), public_token varchar(255),
       start_datetime timestamp(6), end_datetime timestamp(6), booking_mode varchar(255),
       owner_response_due_at timestamp(6), payment_due_at timestamp(6), approved_at timestamp(6),
-      decided_at timestamp(6), decision_note text, updated_at timestamp(6)
+      decided_at timestamp(6), decision_note text, updated_at timestamp(6),
+      email varchar(255), phone varchar(255)
     );
     CREATE TABLE public.booking_requests_boat_lnk (id serial PRIMARY KEY, booking_request_id integer, boat_id integer);
     CREATE TABLE public.payments (id serial PRIMARY KEY, booking_request_id integer, status text);
   `);
-  for (const name of MIGRATIONS.slice(0, -1)) {
+  const TURNAROUND = MIGRATIONS.indexOf("20261220120000-turnaround-between-trips.js");
+  for (const name of MIGRATIONS.slice(0, TURNAROUND)) {
     await require(`../../database/migrations/${name}`).up(knex);
   }
   // One boat, two locale rows of the same document (as Strapi stores i18n).
@@ -69,7 +76,9 @@ async function setup() {
       (20, ?::timestamptz, ?::timestamptz, 'confirmed', 0.1, 'EUR'),
       (20, ?::timestamptz, ?::timestamptz, 'confirmed', 0.1, 'EUR');
   `, [at(200, "08:00"), at(200, "10:00"), at(200, "10:00"), at(200, "12:00")]);
-  await require(`../../database/migrations/${MIGRATIONS[MIGRATIONS.length - 1]}`).up(knex);
+  for (const name of MIGRATIONS.slice(TURNAROUND)) {
+    await require(`../../database/migrations/${name}`).up(knex);
+  }
   // Running the ADR-0003 migrations again, in order, must be harmless (idempotent).
   // (Re-running only an older one would put back its older function bodies.)
   for (const name of MIGRATIONS.slice(2)) {
@@ -407,6 +416,84 @@ test("lifecycle migration + DB helpers", { skip }, async (t) => {
         assert.equal((await hold(knex, 20, await localToUtc(day, "17:00"), await localToUtc(day, "18:00"))).code, "CREATED");
       } finally {
         await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '60'::jsonb WHERE key = 'turnaround_minutes'`);
+      }
+    });
+
+    // Live unpaid request of a guest, linked to a held slot like requestCreate does.
+    let tokenSeq = 0;
+    const guestRequest = async (o: { boat: number; day: number; from: string; to: string; status?: string; email?: string | null; phone?: string | null; expired?: boolean }) => {
+      const h = await hold(knex, o.boat, at(o.day, o.from), at(o.day, o.to));
+      assert.equal(h.code, "CREATED");
+      const br = rows(await knex.raw(
+        `INSERT INTO public.booking_requests (status, public_token, email, phone) VALUES (?, ?, ?, ?) RETURNING id`,
+        [o.status ?? "pending_owner", `guest-${++tokenSeq}`, o.email ?? null, o.phone ?? null]
+      ))[0];
+      await knex.raw(
+        `UPDATE public.bookings SET booking_request_id = ?, expires_at = now() + ?::interval WHERE id = ?`,
+        [br.id, o.expired ? "-1 minute" : "2 days", h.out_booking_id]
+      );
+      return { br: br.id, slot: h.out_booking_id };
+    };
+    const count = (keys: ReturnType<typeof guestIdentityKeys>, day: number, from: string, to: string) =>
+      knex.transaction((trx: any) => lockGuestAndCountPendingOverlaps(trx, keys, new Date(at(day, from)), new Date(at(day, to))));
+
+    await t.test("guest request limit: seeded 2, invalid value is a configuration error", async () => {
+      assert.equal(await loadGuestPendingLimit(knex), 2);
+      await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '0'::jsonb WHERE key = 'max_pending_requests_per_guest_same_time'`);
+      await assert.rejects(loadGuestPendingLimit(knex), LifecycleConfigError);
+      await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '"two"'::jsonb WHERE key = 'max_pending_requests_per_guest_same_time'`);
+      await assert.rejects(loadGuestPendingLimit(knex), LifecycleConfigError);
+      await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '2'::jsonb WHERE key = 'max_pending_requests_per_guest_same_time'`);
+      // Re-running the migration keeps an admin-edited value.
+      await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '3'::jsonb WHERE key = 'max_pending_requests_per_guest_same_time'`);
+      await require(`../../database/migrations/${MIGRATIONS[MIGRATIONS.length - 1]}`).up(knex);
+      assert.equal(await loadGuestPendingLimit(knex), 3);
+      await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '2'::jsonb WHERE key = 'max_pending_requests_per_guest_same_time'`);
+    });
+
+    await t.test("guest requests for overlapping time are counted across boats, by e-mail or phone", async () => {
+      const guest = guestIdentityKeys({ email: "Guest@Mail.com", phone: "+382 67 111 222" });
+      await guestRequest({ boat: 20, day: 80, from: "10:00", to: "12:00", email: "guest@mail.com", phone: "067 999 000" });
+      await guestRequest({ boat: 13, day: 80, from: "11:00", to: "13:00", status: "approved_awaiting_payment", email: "other@mail.com", phone: "+38267111222" });
+      assert.equal(await count(guest, 80, "11:30", "12:30"), 2); // overlaps both
+      assert.equal(await count(guest, 80, "08:00", "10:30"), 1); // overlaps the first only
+      assert.equal(await count(guest, 80, "13:00", "15:00"), 0); // starts when the second ends
+      assert.equal(await count(guestIdentityKeys({ email: "GUEST@mail.com" }), 80, "10:00", "13:00"), 1);
+      assert.equal(await count(guestIdentityKeys({ phone: "38267111222" }), 80, "10:00", "13:00"), 1);
+      assert.equal(await count(guestIdentityKeys({ email: "someone@else.com", phone: "+382 69 000 000" }), 80, "10:00", "13:00"), 0);
+      assert.equal(await count(guestIdentityKeys({}), 80, "10:00", "13:00"), 0);
+    });
+
+    await t.test("paid, declined and lapsed requests do not count", async () => {
+      const keys = guestIdentityKeys({ email: "quiet@mail.com" });
+      await guestRequest({ boat: 20, day: 81, from: "08:00", to: "10:00", status: "confirmed", email: "quiet@mail.com" });
+      await guestRequest({ boat: 20, day: 81, from: "11:00", to: "13:00", status: "declined", email: "quiet@mail.com" });
+      await guestRequest({ boat: 20, day: 81, from: "14:00", to: "16:00", email: "quiet@mail.com", expired: true });
+      assert.equal(await count(keys, 81, "08:00", "20:00"), 0);
+      await guestRequest({ boat: 13, day: 81, from: "08:00", to: "10:00", status: "awaiting_payment", email: "quiet@mail.com" });
+      assert.equal(await count(keys, 81, "08:00", "20:00"), 1);
+    });
+
+    await t.test("two requests of one guest at the same moment are counted one after the other", async () => {
+      const keys = guestIdentityKeys({ email: "race@mail.com" });
+      await guestRequest({ boat: 20, day: 82, from: "10:00", to: "12:00", email: "race@mail.com" });
+      const t1 = await knex.transaction();
+      const t2 = await knex.transaction();
+      try {
+        assert.equal(await lockGuestAndCountPendingOverlaps(t1, keys, new Date(at(82, "10:00")), new Date(at(82, "12:00"))), 1);
+        // t1 creates its request while still holding the guest lock.
+        const h = rows(await t1.raw(`SELECT * FROM public.hold_booking(13, ?::timestamptz, ?::timestamptz, 0.1, 15)`, [at(82, "10:00"), at(82, "12:00")]))[0];
+        const br = rows(await t1.raw(`INSERT INTO public.booking_requests (status, public_token, email) VALUES ('pending_owner', 'race-2', 'race@mail.com') RETURNING id`))[0];
+        await t1.raw(`UPDATE public.bookings SET booking_request_id = ?, expires_at = now() + interval '2 days' WHERE id = ?`, [br.id, h.out_booking_id]);
+        // t2 waits on the guest lock instead of counting the old state.
+        const p2 = lockGuestAndCountPendingOverlaps(t2, keys, new Date(at(82, "10:00")), new Date(at(82, "12:00")));
+        await new Promise((r) => setTimeout(r, 300));
+        await t1.commit();
+        assert.equal(await p2, 2);
+        await t2.commit();
+      } finally {
+        if (!t1.isCompleted()) await t1.rollback();
+        if (!t2.isCompleted()) await t2.rollback();
       }
     });
   } finally {

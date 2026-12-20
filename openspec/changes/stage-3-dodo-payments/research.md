@@ -64,10 +64,16 @@
 
 ## 7. Возвраты через Dodo
 - Dodo поддерживает полные и частичные возвраты из кабинета и через API.
-- Комиссия за исходный платёж при возврате не возвращается, плюс 1 USD за каждый возврат (по описанию Dodo).
+- По документации Dodo (проверено 20.12.2026):
+  - возврат возможен только в течение 30 дней после оплаты (по умолчанию);
+  - деньги берутся с баланса продавца в Dodo; если баланса не хватает, возврат отклоняется;
+  - комиссия исходного платежа не возвращается, за возврат списывается отдельная плата
+    (её размер в документации не указан; «1 USD» — из статьи в блоге Dodo, не из правил);
+  - деньги приходят гостю за 5–10 рабочих дней.
 
-**Для Sharmar:** возвращать из кабинета Dodo на карту гостя — без сбора IBAN. Потеря Sharmar на возврате 50 EUR —
-порядка 3–4 EUR. Подтвердить для нашего аккаунта в поддержке Dodo.
+**Для Sharmar (решение D4):** до 30 дней после оплаты — возврат из кабинета Dodo на карту; позже или при отказе
+Dodo — перевод по IBAN от DOO ORNOVA WELLNESS. Брони возможны на 12 месяцев вперёд, поэтому IBAN нужен.
+В поддержке Dodo спросить точную плату за возврат и можно ли продлить срок возвратов.
 
 ## 8. Законы и регистрация (вопросы к юристу)
 - Закон Черногории о защите прав потребителей даёт 14 дней на отказ от дистанционного договора.
@@ -96,7 +102,8 @@
 - Twilio, ошибка 63016: https://www.twilio.com/docs/api/errors/63016
 - Мессенджеры в Черногории: https://www.wmtips.com/technologies/instant-messaging/country/me/
 - Цены сообщений по Черногории (ориентир): https://messaggio.com/messaging/montenegro/
-- Dodo, возвраты: https://dodopayments.com/blogs/partial-refund/
+- Dodo, возвраты (правила): https://docs.dodopayments.com/features/transactions/refunds
+- Dodo, возвраты (статья): https://dodopayments.com/blogs/partial-refund/
 - Предупреждения о погоде (MeteoAlarm/ZHMS): https://www.meteo.co.me/
 - Операция «Black Charter»: https://www.gov.me/en/article/illegal-yacht-charter-operations-along-montenegrin-coast-will-be-sanctioned-without-exception
 - Закон о защите прав потребителей (отказ 14 дней): https://autodiler.me/en/consumer-rights

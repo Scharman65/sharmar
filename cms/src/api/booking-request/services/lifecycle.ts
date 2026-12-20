@@ -38,6 +38,20 @@ export type LifecycleSettings = {
   cancellationPolicyVersion: string;
 };
 
+// How the same guest is recognised across requests (ADR-0003 calendar protection, C2): the e-mail without
+// case or spaces, and the phone as digits only. Mail sub-addresses (name+tag@) are kept: they are different
+// mailboxes for the guest, and stripping them would merge unrelated test and family addresses.
+export type GuestKeys = { email: string | null; phone: string | null };
+
+export function guestIdentityKeys(input: { email?: unknown; phone?: unknown }): GuestKeys {
+  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const phone = typeof input.phone === "string" ? input.phone.replace(/[^0-9]/g, "") : "";
+  return {
+    email: /^[^@\s]+@[^@\s]+$/.test(email) ? email : null,
+    phone: phone.length >= 6 ? phone : null,
+  };
+}
+
 const HOUR_MS = 3_600_000;
 
 export function hoursBetween(from: Date, to: Date): number {

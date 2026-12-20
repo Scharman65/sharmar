@@ -1,5 +1,5 @@
 // ADR-0003 booking lifecycle: database access helpers (knex connection or transaction).
-import type { LifecycleSettings, TimingRule } from "./lifecycle";
+import type { GuestKeys, LifecycleSettings, TimingRule } from "./lifecycle";
 
 type Knexish = {
   raw: (sql: string, bindings?: readonly unknown[]) => Promise<any>;
@@ -18,6 +18,49 @@ function toNumberOrNull(value: unknown): number | null {
 }
 
 export class LifecycleConfigError extends Error {}
+
+// Most live unpaid requests one guest may have for overlapping time (booking_lifecycle_settings).
+export async function loadGuestPendingLimit(db: Knexish): Promise<number> {
+  const row = rowsOf(
+    await db.raw(`SELECT value FROM public.booking_lifecycle_settings WHERE key = 'max_pending_requests_per_guest_same_time'`)
+  )[0];
+  const n = toNumberOrNull(row?.value);
+  if (n === null || !Number.isInteger(n) || n < 1) {
+    throw new LifecycleConfigError("booking_lifecycle_settings.max_pending_requests_per_guest_same_time is missing or invalid");
+  }
+  return n;
+}
+
+// Serialises requests of one guest (same e-mail or phone) inside the caller's transaction, then counts that
+// guest's live unpaid requests whose held time overlaps [start, end). Time comes from the linked slot
+// (timestamptz), so the count does not depend on the session time zone.
+export async function lockGuestAndCountPendingOverlaps(trx: Knexish, keys: GuestKeys, start: Date, end: Date): Promise<number> {
+  const lockKeys = [keys.email ? `email:${keys.email}` : null, keys.phone ? `phone:${keys.phone}` : null]
+    .filter((k): k is string => k !== null)
+    .sort();
+  if (lockKeys.length === 0) return 0;
+  for (const key of lockKeys) {
+    await trx.raw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, [`sharmar:guest:${key}`]);
+  }
+  const row = rowsOf(
+    await trx.raw(
+      `SELECT count(DISTINCT br.id)::int AS n
+       FROM public.booking_requests br
+       JOIN public.bookings bk ON bk.booking_request_id = br.id
+       WHERE br.status IN ('pending_owner', 'approved_awaiting_payment', 'awaiting_payment')
+         AND bk.status = 'hold'
+         AND bk.expires_at > now()
+         AND bk.slot_start_utc < ?::timestamptz
+         AND bk.slot_end_utc > ?::timestamptz
+         AND (
+           (?::text IS NOT NULL AND lower(btrim(br.email)) = ?::text)
+           OR (?::text IS NOT NULL AND regexp_replace(coalesce(br.phone, ''), '[^0-9]', '', 'g') = ?::text)
+         )`,
+      [end.toISOString(), start.toISOString(), keys.email, keys.email, keys.phone, keys.phone]
+    )
+  )[0];
+  return Number(row?.n ?? 0);
+}
 
 export async function loadTimingRules(db: Knexish): Promise<TimingRule[]> {
   const rows = rowsOf(

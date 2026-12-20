@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import { hashOwnerToken, isInternalSecretAuthorized, rejectNotInternal, safeEqual } from "../../../utils/internalSecret";
 import {
   decideBookingMode,
+  guestIdentityKeys,
   planNewRequest,
   planOwnerApproval,
   type LifecycleSettings,
@@ -13,8 +14,10 @@ import {
   attachHoldToRequest,
   expireLifecycle,
   loadBoatBookingInfo,
+  loadGuestPendingLimit,
   loadLifecycleSettings,
   loadTimingRules,
+  lockGuestAndCountPendingOverlaps,
   lockHoldByPublicId,
   lockRequestByPublicToken,
   lockSlotForRequest,
@@ -372,13 +375,15 @@ export default factories.createCoreController(
       let settings: LifecycleSettings;
       let boat: Awaited<ReturnType<typeof loadBoatBookingInfo>>;
       let ownerCompleted: boolean;
+      let guestPendingLimit: number;
       try {
         await expireLifecycle(knex);
-        [rules, settings, boat, ownerCompleted] = await Promise.all([
+        [rules, settings, boat, ownerCompleted, guestPendingLimit] = await Promise.all([
           loadTimingRules(knex),
           loadLifecycleSettings(knex),
           loadBoatBookingInfo(knex, boatId),
           ownerHasCompletedRental(knex, boatId),
+          loadGuestPendingLimit(knex),
         ]);
       } catch (err: any) {
         strapi.log.error(`[booking-lifecycle] config load failed: ${String(err?.message || err)}`);
@@ -406,6 +411,11 @@ export default factories.createCoreController(
 
           const plan = planNewRequest({ mode, now, start, holdExpiresAt: hold.expiresAt, rules, settings });
           if ("code" in plan) throw new LifecycleRejection(plan.code);
+
+          // Calendar protection (C2): one guest cannot block the same time with many unpaid requests.
+          const guestKeys = guestIdentityKeys({ email: merged.email, phone: merged.phone });
+          const pendingSameTime = await lockGuestAndCountPendingOverlaps(trx, guestKeys, start, end);
+          if (pendingSameTime >= guestPendingLimit) throw new LifecycleRejection("too_many_pending_requests");
 
           const entity: any = await strapi.entityService.create("api::booking-request.booking-request", {
             data: {
@@ -435,7 +445,7 @@ export default factories.createCoreController(
       } catch (err: any) {
         if (err instanceof LifecycleRejection) {
           // The slot is not usable for this request; release it right away instead of waiting for expiry.
-          if (err.code === "request_mode_unavailable" || err.code === "too_close_to_start") {
+          if (err.code === "request_mode_unavailable" || err.code === "too_close_to_start" || err.code === "too_many_pending_requests") {
             await knex.raw(
               `UPDATE public.bookings SET status = 'expired' WHERE public_id = ?::uuid AND status = 'hold' AND booking_request_id IS NULL`,
               [holdPublicId]

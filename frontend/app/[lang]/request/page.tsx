@@ -69,6 +69,7 @@ function requestCopy(lang: Lang) {
       holdLost: "Время, которое мы удерживали для вас, истекло или уже занято. Выберите время ещё раз.",
       requestModeUnavailable: "Для этой лодки нужно согласие владельца, а до выхода меньше 6 часов. Выберите более позднее время.",
       tooCloseToStart: "Бронирование закрывается за 2 часа до выхода. Выберите более позднее время.",
+      tooManyPendingRequests: "У вас уже есть заявки на это время, которые ждут ответа владельца или оплаты. Новую можно отправить, когда одна из них будет решена или истечёт.",
       chooseBoatFirst: "Сначала выберите лодку",
       chooseBoatFirstText: "Откройте каталог лодок и выберите подходящий вариант перед отправкой заявки.",
       browseBoats: "Выбрать лодку",
@@ -133,6 +134,7 @@ function requestCopy(lang: Lang) {
       holdLost: "Termin koji smo vam zadržali je istekao ili je već zauzet. Izaberite vrijeme ponovo.",
       requestModeUnavailable: "Za ovaj brod je potrebna saglasnost vlasnika, a do polaska je manje od 6 sati. Izaberite kasnije vrijeme.",
       tooCloseToStart: "Rezervacija se zatvara 2 sata prije polaska. Izaberite kasnije vrijeme.",
+      tooManyPendingRequests: "Već imate zahtjeve za ovo vrijeme koji čekaju odgovor vlasnika ili plaćanje. Novi možete poslati kada jedan od njih bude riješen ili istekne.",
       chooseBoatFirst: "Prvo izaberite plovilo",
       chooseBoatFirstText: "Otvorite katalog plovila i izaberite plovilo prije slanja upita.",
       browseBoats: "Izaberi plovilo",
@@ -196,6 +198,7 @@ function requestCopy(lang: Lang) {
     holdLost: "The time we were holding for you has expired or is already taken. Please choose the time again.",
     requestModeUnavailable: "This boat needs the owner's approval and departure is less than 6 hours away. Please choose a later time.",
     tooCloseToStart: "Booking closes 2 hours before departure. Please choose a later time.",
+    tooManyPendingRequests: "You already have requests for this time that are waiting for the owner's reply or for payment. You can send a new one when one of them is decided or expires.",
     chooseBoatFirst: "Choose a boat first",
     chooseBoatFirstText: "Open the boat catalogue and choose a boat before sending a request.",
     browseBoats: "Choose a boat",
@@ -685,7 +688,9 @@ export default function RequestPage() {
             ? copy.requestModeUnavailable
             : code === "too_close_to_start"
               ? copy.tooCloseToStart
-              : code || copy.unknownError;
+              : code === "too_many_pending_requests"
+                ? copy.tooManyPendingRequests
+                : code || copy.unknownError;
       setError(msg);
       const fm = json && "fallbackMailto" in json ? json.fallbackMailto : undefined;
       setFallbackMailto(fm ?? null);
