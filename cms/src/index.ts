@@ -1,5 +1,7 @@
 import type { Core } from "@strapi/strapi";
 
+import { registerBoatVersionGuard } from "./api/boat/services/boat-version-guard";
+
 function isPostgres(strapi: Core.Strapi): boolean {
   const client = strapi.db?.connection?.client?.config?.client;
   return ["pg", "postgres", "postgresql"].includes(String(client ?? ""));
@@ -174,7 +176,10 @@ export default {
    *
    * This gives you an opportunity to extend code.
    */
-  register(/* { strapi }: { strapi: Core.Strapi } */) {},
+  register({ strapi }: { strapi: Core.Strapi }) {
+    // Keeps slots, requests and closed time when a boat is re-published (incident 24.12.2026).
+    registerBoatVersionGuard(strapi as never);
+  },
 
   /**
    * An asynchronous bootstrap function that runs before
