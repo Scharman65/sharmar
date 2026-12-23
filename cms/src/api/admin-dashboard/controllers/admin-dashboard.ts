@@ -1,5 +1,39 @@
 import { timingSafeEqual } from "node:crypto";
 
+import {
+  AdminBookingRejection,
+  applyAdminAction,
+  getAdminBooking,
+  listAdminBookings,
+  parseAdminAction,
+  parseAdminBookingFilter,
+} from "../services/admin-bookings";
+import { expireLifecycle } from "../../booking-request/services/lifecycle-db";
+import { loadTripSettings } from "../../booking-request/services/trip-confirmation";
+import { deliverBookingMessagesNow } from "../../booking-request/services/notify-now";
+
+// "Not opened" threshold for the admin list; falls back to the shipped default if the setting is unreadable.
+async function adminNotOpenedMinutes(knex): Promise<number> {
+  try {
+    return (await loadTripSettings(knex)).notOpenedMinutes;
+  } catch {
+    return 30;
+  }
+}
+
+function publicSiteUrl(): string | null {
+  const raw = String(process.env.PUBLIC_SITE_URL || "").trim().replace(/\/+$/, "");
+  return /^https:\/\//.test(raw) ? raw : null;
+}
+
+const ADMIN_BOOKING_ERROR_STATUS: Record<string, number> = {
+  booking_request_not_found: 404,
+  booking_closed: 409,
+  trip_already_started: 409,
+  deadline_not_extendable: 409,
+  refund_choice_required: 400,
+};
+
 const ROW_LIMIT = 100;
 
 function adminTokens() {
@@ -755,5 +789,107 @@ export default {
         external_refund_completed_at: row.external_refund_completed_at || null,
       },
     };
+  },
+
+  // Admin "Requests and bookings": list with filters and search.
+  async bookingsList(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const filter = parseAdminBookingFilter(ctx.query?.filter);
+    if (!filter) {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "invalid_filter" };
+      return;
+    }
+    const limit = Number(ctx.query?.limit ?? 50);
+    const offset = Number(ctx.query?.offset ?? 0);
+    if (!Number.isFinite(limit) || !Number.isFinite(offset) || limit < 1 || offset < 0) {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "invalid_paging" };
+      return;
+    }
+    const knex = strapi.db.connection;
+    try {
+      await expireLifecycle(knex);
+    } catch (err) {
+      strapi.log.warn(`[admin-bookings] expire before list failed: ${String((err as Error)?.message || err)}`);
+    }
+    const now = new Date();
+    const result = await listAdminBookings(knex, {
+      filter,
+      q: typeof ctx.query?.q === "string" ? ctx.query.q : null,
+      limit,
+      offset,
+      now,
+      notOpenedMinutes: await adminNotOpenedMinutes(knex),
+    });
+    ctx.set("cache-control", "no-store");
+    ctx.body = { ok: true, filter, now: now.toISOString(), ...result };
+  },
+
+  async bookingDetail(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const id = Number(ctx.params?.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "invalid_booking_request_id" };
+      return;
+    }
+    const knex = strapi.db.connection;
+    try {
+      await expireLifecycle(knex);
+    } catch (err) {
+      strapi.log.warn(`[admin-bookings] expire before detail failed: ${String((err as Error)?.message || err)}`);
+    }
+    const now = new Date();
+    const booking = await getAdminBooking(knex, id, {
+      now,
+      notOpenedMinutes: await adminNotOpenedMinutes(knex),
+      siteUrl: publicSiteUrl(),
+    });
+    ctx.set("cache-control", "no-store");
+    if (!booking) {
+      ctx.status = 404;
+      ctx.body = { ok: false, code: "booking_request_not_found" };
+      return;
+    }
+    ctx.body = { ok: true, now: now.toISOString(), booking };
+  },
+
+  async bookingAction(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const id = Number(ctx.params?.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "invalid_booking_request_id" };
+      return;
+    }
+    const action = parseAdminAction(ctx.request?.body);
+    if (!action) {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "invalid_admin_action" };
+      return;
+    }
+    const knex = strapi.db.connection;
+    try {
+      await expireLifecycle(knex);
+    } catch (err) {
+      strapi.log.warn(`[admin-bookings] expire before action failed: ${String((err as Error)?.message || err)}`);
+    }
+    const notOpenedMinutes = await adminNotOpenedMinutes(knex);
+    ctx.set("cache-control", "no-store");
+    try {
+      const result = await strapi.db.transaction(({ trx }) =>
+        applyAdminAction(trx, id, action, { now: new Date(), notOpenedMinutes })
+      );
+      if (result.notify) await deliverBookingMessagesNow(strapi, id);
+      ctx.body = { ok: true, ...result };
+    } catch (err) {
+      if (err instanceof AdminBookingRejection) {
+        ctx.status = ADMIN_BOOKING_ERROR_STATUS[err.code] ?? 409;
+        ctx.body = { ok: false, code: err.code };
+        return;
+      }
+      throw err;
+    }
   },
 };

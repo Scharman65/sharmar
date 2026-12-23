@@ -12,6 +12,8 @@ import {
   adminSilenceEmail,
   guestRequestEmail,
   normalizeTripLang,
+  guestAdminCancelledEmail,
+  ownerAdminCancelledEmail,
   ownerGuestCancelledEmail,
   ownerRequestEmail,
   pushNotification,
@@ -148,7 +150,10 @@ export type MessageKind =
   | "admin_owner_not_opened"
   | "owner_push_new_request"
   | "owner_push_trip"
-  | "owner_push_guest_cancelled";
+  | "owner_push_guest_cancelled"
+  | "guest_admin_cancelled"
+  | "owner_admin_cancelled"
+  | "owner_push_admin_cancelled";
 
 export async function enqueue(trx: Knexish, bookingRequestId: number, kinds: MessageKind[], now: Date): Promise<void> {
   for (const kind of kinds) {
@@ -207,6 +212,7 @@ export async function enqueueOwnerNotOpenedAlerts(db: Knexish, now: Date, settin
 type TripRow = {
   context: TripContext;
   requestStatus: string;
+  cancellationReason: string | null;
   ownerResponse: string | null;
   ownerProblemNote: string | null;
   guestResponse: string | null;
@@ -218,7 +224,7 @@ async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripR
   const naiveIso = (col: string) => `to_char(${col}, 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
   const rows = rowsOf(
     await db.raw(
-      `SELECT br.id, br.status, br.public_token, br.full_name, br.email, br.phone, br.guest_locale,
+      `SELECT br.id, br.status, br.cancellation_reason, br.public_token, br.full_name, br.email, br.phone, br.guest_locale,
               br.people_count, br.owner_amount, br.marketplace_fee_amount, br.currency,
               ${naiveIso("br.viewed_at")} AS viewed_at, ${naiveIso("br.owner_response_due_at")} AS response_due,
               c.owner_response, c.owner_problem_note, c.guest_response,
@@ -247,6 +253,7 @@ async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripR
   const ownerName = [str(r.first_name), str(r.last_name)].filter(Boolean).join(" ") || null;
   return {
     requestStatus: String(r.status || ""),
+    cancellationReason: str(r.cancellation_reason),
     ownerResponse: str(r.owner_response),
     ownerProblemNote: str(r.owner_problem_note),
     guestResponse: str(r.guest_response),
@@ -312,6 +319,14 @@ function buildMessage(kind: MessageKind, trip: TripRow, deps: DeliveryDeps): Ema
       return deps.adminEmail ? adminGuestCancelledEmail(c, deps.adminEmail) : null;
     case "owner_guest_cancelled":
       return ownerGuestCancelledEmail(c);
+    case "guest_admin_cancelled":
+    case "owner_admin_cancelled": {
+      const byAdmin = trip.requestStatus === "cancelled" && (trip.cancellationReason || "").startsWith("admin_cancelled");
+      if (!byAdmin) return "skip";
+      return kind === "guest_admin_cancelled"
+        ? guestAdminCancelledEmail(c, trip.cancellationReason === "admin_cancelled_after_payment")
+        : ownerAdminCancelledEmail(c);
+    }
     case "admin_owner_not_opened": {
       const due = trip.responseDue;
       const stillWaiting =
@@ -415,11 +430,19 @@ async function deliverPush(
     if (trip.requestStatus !== "pending_owner" || !trip.responseDue || trip.responseDue.getTime() <= nowMs) return "skip";
   } else if (kind === "owner_push_trip") {
     if (trip.requestStatus !== "confirmed" || c.tripStart.getTime() <= nowMs || trip.ownerResponse !== null) return "skip";
+  } else if (kind === "owner_push_admin_cancelled") {
+    if (trip.requestStatus !== "cancelled" || !(trip.cancellationReason || "").startsWith("admin_cancelled")) return "skip";
   }
   const userId = await ownerUserIdForRequest(trx, c.bookingRequestId);
   if (!userId) return "no_address";
   const payload = pushNotification(
-    kind === "owner_push_new_request" ? "new_request" : kind === "owner_push_trip" ? "trip" : "guest_cancelled",
+    kind === "owner_push_new_request"
+      ? "new_request"
+      : kind === "owner_push_trip"
+        ? "trip"
+        : kind === "owner_push_admin_cancelled"
+          ? "admin_cancelled"
+          : "guest_cancelled",
     c.ownerLang,
     deps.siteUrl,
     c,

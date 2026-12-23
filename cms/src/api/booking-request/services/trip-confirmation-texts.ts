@@ -376,9 +376,83 @@ export function ownerGuestCancelledEmail(c: TripContext): EmailMessage | null {
   };
 }
 
+// ---- Cancelled by the Sharmar admin (admin section, decision 23.12.2026) -----------------------
+// The admin's internal reason is never sent. A paid booking only promises that support will be in touch
+// about the fee: refunds are decided by the admin, not promised in the e-mail.
+
+const ADMIN_CANCEL_COPY = {
+  ru: {
+    guestSubject: (c: TripContext) => `Бронирование отменено: ${c.boatTitle}, ${c.reference}`,
+    guestUnpaid: "Ваша заявка отменена службой поддержки Sharmar. Вы ничего не оплачивали.",
+    guestPaid: "Ваше бронирование отменено службой поддержки Sharmar. Поддержка Sharmar свяжется с вами по поводу сбора за бронирование.",
+    ownerSubject: (c: TripContext) => `Заявка отменена: ${c.boatTitle}, ${c.reference}`,
+    owner: "Администратор Sharmar отменил эту заявку. Отвечать на неё больше не нужно. Это время в календаре лодки снова свободно.",
+    hello: (name: string | null) => (name ? `Здравствуйте, ${name}!` : "Здравствуйте!"),
+    boat: "Лодка", when: "Дата и время", ref: "Номер",
+  },
+  me: {
+    guestSubject: (c: TripContext) => `Rezervacija je otkazana: ${c.boatTitle}, ${c.reference}`,
+    guestUnpaid: "Podrška Sharmar-a je otkazala vaš zahtjev. Ništa niste platili.",
+    guestPaid: "Podrška Sharmar-a je otkazala vašu rezervaciju. Podrška Sharmar-a će vas kontaktirati u vezi naknade za rezervaciju.",
+    ownerSubject: (c: TripContext) => `Zahtjev je otkazan: ${c.boatTitle}, ${c.reference}`,
+    owner: "Administrator Sharmar-a je otkazao ovaj zahtjev. Više ne morate odgovarati. Ovo vrijeme u kalendaru plovila je ponovo slobodno.",
+    hello: (name: string | null) => (name ? `Zdravo, ${name}!` : "Zdravo!"),
+    boat: "Plovilo", when: "Datum i vrijeme", ref: "Broj",
+  },
+  en: {
+    guestSubject: (c: TripContext) => `Booking cancelled: ${c.boatTitle}, ${c.reference}`,
+    guestUnpaid: "Sharmar support has cancelled your request. You have not paid anything.",
+    guestPaid: "Sharmar support has cancelled your booking. Sharmar support will contact you about the booking fee.",
+    ownerSubject: (c: TripContext) => `Request cancelled: ${c.boatTitle}, ${c.reference}`,
+    owner: "A Sharmar administrator has cancelled this request. You no longer need to answer it. This time is free again in the boat's calendar.",
+    hello: (name: string | null) => (name ? `Hello ${name},` : "Hello,"),
+    boat: "Boat", when: "Date and time", ref: "Number",
+  },
+} as const;
+
+export function guestAdminCancelledEmail(c: TripContext, paid: boolean): EmailMessage | null {
+  if (!c.guestEmail) return null;
+  const t = ADMIN_CANCEL_COPY[c.guestLang];
+  return {
+    to: c.guestEmail,
+    subject: t.guestSubject(c),
+    text: lines(
+      t.hello(c.guestName || null),
+      "",
+      paid ? t.guestPaid : t.guestUnpaid,
+      "",
+      `${t.boat}: ${c.boatTitle}`,
+      `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.guestLang)}`,
+      `${t.ref}: ${c.reference}`,
+      "",
+      "Sharmar"
+    ),
+  };
+}
+
+export function ownerAdminCancelledEmail(c: TripContext): EmailMessage | null {
+  if (!c.ownerEmail) return null;
+  const t = ADMIN_CANCEL_COPY[c.ownerLang];
+  return {
+    to: c.ownerEmail,
+    subject: t.ownerSubject(c),
+    text: lines(
+      t.hello(c.ownerName),
+      "",
+      t.owner,
+      "",
+      `${t.boat}: ${c.boatTitle}`,
+      `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.ownerLang)}`,
+      `${t.ref}: ${c.reference}`,
+      "",
+      "Sharmar"
+    ),
+  };
+}
+
 // ---- Push notifications to the owner (free stage, layer 2) ------------------------------------
 
-export type PushKind = "new_request" | "trip" | "guest_cancelled" | "test";
+export type PushKind = "new_request" | "trip" | "guest_cancelled" | "admin_cancelled" | "test";
 export type PushPayload = { title: string; body: string; url: string; tag: string };
 
 function shortWhen(start: Date, end: Date, lang: TripLang): string {
@@ -395,6 +469,7 @@ const PUSH_COPY = {
     trip: "Подтвердите выход",
     trip_body: "Пожалуйста, подтвердите поездку или сообщите о проблеме.",
     guest_cancelled: "Гость отменил поездку",
+    admin_cancelled: "Заявка отменена администратором",
     freed: "Время снова свободно.",
     test_title: "Sharmar: уведомления включены",
     test_body: "Так будут приходить новые заявки и напоминания о поездках.",
@@ -405,6 +480,7 @@ const PUSH_COPY = {
     trip: "Potvrdite polazak",
     trip_body: "Molimo potvrdite vožnju ili prijavite problem.",
     guest_cancelled: "Gost je otkazao vožnju",
+    admin_cancelled: "Administrator je otkazao zahtjev",
     freed: "Vrijeme je ponovo slobodno.",
     test_title: "Sharmar: obavještenja uključena",
     test_body: "Ovako će stizati novi zahtjevi i podsjetnici za vožnje.",
@@ -415,6 +491,7 @@ const PUSH_COPY = {
     trip: "Confirm the trip",
     trip_body: "Please confirm the trip or report a problem.",
     guest_cancelled: "The guest cancelled the trip",
+    admin_cancelled: "Cancelled by a Sharmar administrator",
     freed: "The time is free again.",
     test_title: "Sharmar: notifications are on",
     test_body: "New requests and trip reminders will arrive like this.",
@@ -448,5 +525,6 @@ export function pushNotification(
       tag: `sharmar-${c.reference}`,
     };
   }
-  return { title: `${t.guest_cancelled} — ${c.reference}`, body: `${what}. ${t.freed}`, url: dashboard, tag: `sharmar-${c.reference}` };
+  const title = kind === "admin_cancelled" ? t.admin_cancelled : t.guest_cancelled;
+  return { title: `${title} — ${c.reference}`, body: `${what}. ${t.freed}`, url: dashboard, tag: `sharmar-${c.reference}` };
 }

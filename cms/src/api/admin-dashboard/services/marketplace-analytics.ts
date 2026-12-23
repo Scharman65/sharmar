@@ -2,7 +2,7 @@ const CLEAN_SUCCESS_STATUS = "succeeded";
 const REVIEW_STATUS = "succeeded_needs_review";
 const PENDING_STATUSES = ["pending", "created", "authorized", "requires_capture", "processing"];
 const TERMINAL_UNSUCCESSFUL_PAYMENT_STATUSES = ["failed", "payment_failed", "canceled", "cancelled", "expired"];
-const CANCELLATION_STATUSES = ["declined", "expired", "cancelled", "canceled"];
+const CANCELLATION_STATUSES = ["declined", "expired", "cancelled", "canceled", "owner_expired", "payment_expired"];
 const CONFIRMED_STATUSES = ["confirmed"];
 
 type Period = 7 | 30 | 90 | "all";

@@ -26,6 +26,7 @@ import AdminCrudManager from "./AdminCrudManager";
 import { bookingReference } from "@/lib/bookingReference";
 import { bookingStatusLabel } from "@/lib/bookingStatusLabels";
 import { ownerDateTimeText } from "@/lib/ownerDashboardLabels";
+import { adminMoney } from "@/lib/adminBookings";
 
 type Props = {
   lang: Lang;
@@ -89,7 +90,7 @@ const copy = {
     awaitingOwner: "Ждут владельца",
     confirmed: "Подтверждённые",
     paid: "Оплаченные",
-    pendingPayment: "Ожидание оплаты",
+    pendingPayment: "Начатые оплаты",
     cancelledRefunded: "Отмены",
     paymentErrors: "Ошибки оплаты",
     reviewPayments: "Платежи на проверке",
@@ -163,7 +164,7 @@ const copy = {
     awaitingOwner: "Awaiting owner",
     confirmed: "Confirmed",
     paid: "Paid",
-    pendingPayment: "Pending payment",
+    pendingPayment: "Started payments",
     cancelledRefunded: "Cancellations",
     paymentErrors: "Payment errors",
     reviewPayments: "Payments needing review",
@@ -237,7 +238,7 @@ const copy = {
     awaitingOwner: "Čekaju vlasnika",
     confirmed: "Potvrđeno",
     paid: "Plaćeno",
-    pendingPayment: "Čeka plaćanje",
+    pendingPayment: "Započeta plaćanja",
     cancelledRefunded: "Otkazano",
     paymentErrors: "Greške plaćanja",
     reviewPayments: "Plaćanja za provjeru",
@@ -1034,7 +1035,7 @@ export default function AdminBoatControlCenter({
                                 {" · "}{bookingStatusLabel(lang, String(request.status ?? ""))}
                                 {" · "}{display(request.experience_title, lang)}
                                 {" · "}{ownerDateTimeText(String(request.created_at ?? request.createdAt ?? ""), lang)}
-                                {" · "}{display(request.customer_total_amount, lang)} {display(request.currency, lang)}
+                                {" · "}{adminMoney(asNumber(request.customer_total_amount), asText(request.currency) || "EUR")}
                                 <div className={`external-marker ${externalRefundStatus(request)}`}>
                                   <span>
                                     {externalRefundStatus(request) === "required"

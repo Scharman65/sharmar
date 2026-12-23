@@ -32,5 +32,23 @@ export default {
         auth: false,
       },
     },
+    {
+      method: "GET",
+      path: "/admin-dashboard/bookings",
+      handler: "admin-dashboard.bookingsList",
+      config: { auth: false },
+    },
+    {
+      method: "GET",
+      path: "/admin-dashboard/bookings/:id",
+      handler: "admin-dashboard.bookingDetail",
+      config: { auth: false },
+    },
+    {
+      method: "POST",
+      path: "/admin-dashboard/bookings/:id/actions",
+      handler: "admin-dashboard.bookingAction",
+      config: { auth: false },
+    },
   ],
 };

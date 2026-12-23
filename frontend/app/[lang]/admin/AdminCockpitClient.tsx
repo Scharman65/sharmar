@@ -14,8 +14,9 @@ import {
 import AdminBoatControlCenter from "./AdminBoatControlCenter";
 import AdminCrudManager from "./AdminCrudManager";
 import AdminModerationActions from "./AdminModerationActions";
+import AdminBookingsSection from "./AdminBookingsSection";
 
-type Section = "overview" | "owners" | "documents" | "boats" | "routes" | "media" | "translations" | "events";
+type Section = "overview" | "bookings" | "owners" | "documents" | "boats" | "routes" | "media" | "translations" | "events";
 type JsonRecord = Record<string, unknown>;
 
 type SessionState = {
@@ -44,7 +45,7 @@ const DOCUMENT_REQUIREMENT_DECISION_REQUIRED = false;
 const copy = {
   ru: {
     title: "Панель администратора",
-    intro: "Проверка владельцев, документов, лодок, маршрутов и переводов",
+    intro: "Заявки и брони, проверка владельцев, документов, лодок, маршрутов и переводов",
     password: "Пароль администратора",
     signIn: "Войти",
     signOut: "Выйти",
@@ -63,6 +64,7 @@ const copy = {
     retry: "Обновить данные",
     sections: {
       overview: "Обзор",
+      bookings: "Заявки и брони",
       owners: "Владельцы",
       documents: "Документы",
       boats: "Лодки",
@@ -177,7 +179,7 @@ const copy = {
   },
   en: {
     title: "Admin dashboard",
-    intro: "Review owners, documents, boats, routes, and translations",
+    intro: "Requests and bookings; review of owners, documents, boats, routes, and translations",
     password: "Admin password",
     signIn: "Sign in",
     signOut: "Sign out",
@@ -196,6 +198,7 @@ const copy = {
     retry: "Refresh data",
     sections: {
       overview: "Overview",
+      bookings: "Requests & bookings",
       owners: "Owners",
       documents: "Documents",
       boats: "Boats",
@@ -310,7 +313,7 @@ const copy = {
   },
   me: {
     title: "Administratorska tabla",
-    intro: "Provjera vlasnika, dokumenata, plovila, ruta i prevoda",
+    intro: "Zahtjevi i rezervacije; provjera vlasnika, dokumenata, plovila, ruta i prevoda",
     password: "Administratorska lozinka",
     signIn: "Prijavi se",
     signOut: "Odjavi se",
@@ -329,6 +332,7 @@ const copy = {
     retry: "Osvježi podatke",
     sections: {
       overview: "Pregled",
+      bookings: "Zahtjevi i rezervacije",
       owners: "Vlasnici",
       documents: "Dokumenti",
       boats: "Plovila",
@@ -1025,7 +1029,12 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
           </nav>
 
           {error ? <p className="admin-error" role="alert">{error}</p> : null}
-          {!data ? <p className="admin-muted">{loading ? ui.loading : ui.noData}</p> : null}
+          {active === "bookings" ? (
+            <section className="admin-card">
+              <AdminBookingsSection lang={lang} canAct={session.permissions.includes("moderation")} />
+            </section>
+          ) : null}
+          {!data && active !== "bookings" ? <p className="admin-muted">{loading ? ui.loading : ui.noData}</p> : null}
 
           {data ? (
             <>

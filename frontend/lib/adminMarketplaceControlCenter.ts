@@ -590,7 +590,9 @@ export function buildAdminMarketplaceControlCenter(
         }
       }
 
-      if (currency) {
+      // Sharmar fee and owner payout exist only for paid / confirmed bookings, not for requests in progress
+      // or cancelled ones (found on staging 23.12.2026: 645 EUR "fee" with no payment at all).
+      if (currency && (isPaid(status) || isConfirmed(status))) {
         const totals = totalsFor(financialByCurrency, currency);
         const fee = bookingMarketplaceFee(booking);
         const payout = bookingOwnerPayout(booking);

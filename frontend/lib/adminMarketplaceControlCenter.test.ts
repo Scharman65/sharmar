@@ -683,3 +683,18 @@ test("latest requests show the SH number and a Russian status, not raw codes", (
   assert.match(boatComponent, /ownerDateTimeText\(String\(request\.created_at/);
   assert.match(boatComponent, /awaitingOwner: "Ждут владельца"/);
 });
+
+test("Sharmar fee and owner payout count only paid or confirmed bookings", () => {
+  const view = buildAdminMarketplaceControlCenter(
+    [logicalBoat("boat-a")],
+    [
+      booking(1, "boat-a", "pending_owner", "2026-08-20T00:00:00.000Z", { marketplace_fee_amount: 50, owner_amount: 500 }),
+      booking(2, "boat-a", "cancelled", "2026-08-20T00:00:00.000Z", { marketplace_fee_amount: 50, owner_amount: 500 }),
+      booking(3, "boat-a", "confirmed", "2026-08-20T00:00:00.000Z", { marketplace_fee_amount: 65, owner_amount: 650 }),
+    ],
+    [],
+    { now, period: 7, previewCompleteness: { bookingRequests: true, payments: true } },
+  );
+  assert.equal(view.boatRows[0].financialByCurrency.EUR.marketplaceFee, 65);
+  assert.equal(view.boatRows[0].financialByCurrency.EUR.ownerPayout, 650);
+});
