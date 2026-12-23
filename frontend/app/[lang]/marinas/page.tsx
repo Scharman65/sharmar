@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { COUNTRIES, CITIES } from "@/data/geography";
 import { MARINAS, getMarinaDescription } from "@/data/marinas";
 import { absoluteLocalizedUrl, languageAlternates, normalizeLang, type Lang } from "@/i18n";
+import { cityNameFor, countryNameFor } from "@/lib/geoNames";
 
 type Props = {
   params: Promise<{ lang: string }>;
@@ -11,57 +12,51 @@ type Props = {
 function pageCopy(lang: Lang) {
   if (lang === "ru") {
     return {
-      title: "Средиземноморская сеть марин | Sharmar",
+      title: "Марины Черногории — аренда яхт и лодок | Sharmar",
       description:
-        "Исследуйте яхтенные чартеры, аренду лодок и продажу яхт в маринах Черногории, Хорватии и Средиземноморья.",
-      eyebrow: "Сеть марин Средиземноморья",
-      heroTitle: "Исследуйте яхтенные чартеры в маринах Средиземноморья",
+        "Марины Черногории: Порто Монтенегро, Будва, Котор, Бар, Херцег-Нови и другие. Лодки и яхты в аренду у каждой марины.",
+      eyebrow: "Марины Черногории",
+      heroTitle: "Аренда яхт и лодок в маринах Черногории",
       heroText:
-        "Открывайте лодки, яхтенные чартеры, морские путешествия и марины Черногории, Хорватии и побережья Средиземного моря.",
-      featuredTitle: "Популярные марины",
-      featuredText:
-        "SEO-страницы марин, объединённые в масштабируемую структуру маркетплейса Средиземноморья.",
+        "Выберите марину, чтобы посмотреть лодки, маршруты, цены и свободные даты.",
+      featuredTitle: "Марины",
+      featuredText: "Марины и точки отправления на побережье Черногории.",
       exploreMarina: "Открыть марину",
-      geographyTitle: "Исследовать по географии",
-      geographyText:
-        "Просматривайте страницы стран и городов, связанные с сетью марин.",
+      geographyTitle: "По городам",
+      geographyText: "Страница страны и города побережья.",
     };
   }
 
   if (lang === "me") {
     return {
-      title: "Mreža marina Mediterana | Sharmar",
+      title: "Marine Crne Gore — najam jahti i plovila | Sharmar",
       description:
-        "Istražite najam jahti, charter brodove i prodaju plovila širom marina Crne Gore, Hrvatske i Mediterana.",
-      eyebrow: "Mreža marina Mediterana",
-      heroTitle: "Istražite yacht charter širom marina Mediterana",
+        "Marine Crne Gore: Porto Montenegro, Budva, Kotor, Bar, Herceg Novi i druge. Plovila i jahte za najam u svakoj marini.",
+      eyebrow: "Marine Crne Gore",
+      heroTitle: "Najam jahti i plovila u marinama Crne Gore",
       heroText:
-        "Pregledajte brodove, yacht charter ponudu, nautička iskustva i marine širom Crne Gore, Hrvatske i Mediterana.",
-      featuredTitle: "Istaknute marine",
-      featuredText:
-        "SEO stranice marina povezane u skalabilnu marketplace strukturu Mediterana.",
+        "Izaberite marinu da vidite plovila, rute, cijene i slobodne termine.",
+      featuredTitle: "Marine",
+      featuredText: "Marine i polazne tačke na crnogorskoj obali.",
       exploreMarina: "Otvori marinu",
-      geographyTitle: "Istraži po geografiji",
-      geographyText:
-        "Pregledajte stranice država i gradova povezane sa mrežom marina.",
+      geographyTitle: "Po gradovima",
+      geographyText: "Stranica države i gradovi na obali.",
     };
   }
 
   return {
-    title: "Mediterranean Marina Network | Sharmar",
+    title: "Marinas in Montenegro — yacht and boat rentals | Sharmar",
     description:
-      "Explore yacht charters, boat rentals, and boats for sale across Mediterranean marinas in Montenegro, Croatia, and beyond.",
-    eyebrow: "Mediterranean marina network",
-    heroTitle: "Explore yacht charters across Mediterranean marinas",
+      "Marinas in Montenegro: Porto Montenegro, Budva, Kotor, Bar, Herceg Novi and more. Boats and yachts for rent at each marina.",
+    eyebrow: "Marinas in Montenegro",
+    heroTitle: "Yacht and boat rentals in Montenegro's marinas",
     heroText:
-      "Discover boats, yacht charters, sailing experiences, and marina destinations across Montenegro, Croatia, and the Mediterranean coastline.",
-    featuredTitle: "Featured marinas",
-    featuredText:
-      "SEO-ready marina landing pages connected into a scalable Mediterranean marketplace structure.",
+      "Choose a marina to see boats, routes, prices and free dates.",
+    featuredTitle: "Marinas",
+    featuredText: "Marinas and departure points on the Montenegrin coast.",
     exploreMarina: "Explore marina",
-    geographyTitle: "Explore by geography",
-    geographyText:
-      "Browse static country and city destination pages connected to the marina network.",
+    geographyTitle: "By city",
+    geographyText: "The country page and coastal cities.",
   };
 }
 
@@ -131,13 +126,13 @@ export default async function MarinasIndexPage({ params }: Props) {
               >
                 <div className="card-top">
                   <div className="country">
-                    {marina.country}
+                    {countryNameFor(marina.country.toLowerCase(), marina.country, lang)}
                   </div>
 
                   <h3>{marina.title}</h3>
 
                   <div className="location">
-                    {marina.city}
+                    {cityNameFor(marina.city.toLowerCase().replace(/\s+/g, "-"), marina.city, lang)}
                   </div>
                 </div>
 
@@ -175,7 +170,7 @@ export default async function MarinasIndexPage({ params }: Props) {
                 href={`/${lang}/country/${country.slug}`}
                 className="geo-link"
               >
-                {country.title}
+                {countryNameFor(country.slug, country.title, lang)}
               </Link>
             ))}
 
@@ -185,7 +180,7 @@ export default async function MarinasIndexPage({ params }: Props) {
                 href={`/${lang}/city/${city.slug}`}
                 className="geo-link"
               >
-                {city.title}
+                {cityNameFor(city.slug, city.title, lang)}
               </Link>
             ))}
           </div>

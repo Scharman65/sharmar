@@ -652,11 +652,11 @@ export default async function BoatPage({ params }: Props) {
             </p>
             <div className="badges">
               {boat.verified_listing ? (
-                <span className="badge">✓ Verified listing</span>
+                <span className="badge">✓ {tr.boat.verified_listing}</span>
               ) : null}
 
               {boat.featured_listing ? (
-                <span className="badge">★ Featured yacht</span>
+                <span className="badge">★ {tr.boat.featured_listing}</span>
               ) : null}
 
               {boat.purposes?.map((p) => (

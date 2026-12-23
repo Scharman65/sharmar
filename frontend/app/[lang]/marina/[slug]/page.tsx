@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { LANGS, type Lang } from "@/i18n";
 import { MARINAS, type MarinaDefinition, getMarinaDescription, getMarinaSeoTitle, getMarinaSeoDescription } from "@/data/marinas";
+import { cityNameFor, countryNameFor } from "@/lib/geoNames";
 import { fetchBoats, type Boat } from "@/lib/strapi";
 import { getBoatCardImage } from "@/lib/media";
 import { applyMarketplaceFee } from "@/lib/pricing";
@@ -63,10 +64,10 @@ function pageCopy(lang: Lang): PageCopy {
       charterFrom: "Аренда из",
       rentDescription: "Изучите доступные моторные яхты, катамараны и парусные лодки, связанные с этой мариной.",
       buyBoats: "Покупка лодок",
-      boatsForSaleNear: "Лодки на продажу рядом с",
+      boatsForSaleNear: "Лодки на продажу:",
       saleDescription: "Просматривайте премиальные предложения продажи и будущие возможности для владельцев рядом с этой мариной.",
       forOwners: "Для владельцев",
-      listYourYachtIn: "Разместите яхту в",
+      listYourYachtIn: "Разместите яхту:",
       ownersDescription: "Sharmar помогает владельцам получать структурированные запросы на бронирование и связывать объявления с поиском марин.",
       listYourBoat: "Разместить лодку",
       exploreBoatRentals: "Изучите аренду лодок из этой марины",
@@ -78,7 +79,7 @@ function pageCopy(lang: Lang): PageCopy {
       viewDetails: "Подробнее →",
       exploreNearbyMarinas: "Изучите ближайшие марины",
       viewMarina: "Открыть марину →",
-      yachtRentalsAndBoatsIn: "Аренда яхт и лодок в",
+      yachtRentalsAndBoatsIn: "Аренда яхт и лодок:",
       rentMotorBoats: "Моторные яхты",
       rentCatamarans: "Катамараны",
       rentSailingBoats: "Парусные яхты",
@@ -88,8 +89,8 @@ function pageCopy(lang: Lang): PageCopy {
       rentMotorBoatsCta: "Аренда моторных лодок",
       rentSailingYachtsCta: "Аренда парусных яхт",
       catamaransForCharterCta: "Катамараны в аренду",
-      seoParagraph1: "{marina} входит в средиземноморскую сеть марин Sharmar для премиального поиска яхт, структурированных заявок на бронирование и подтверждённых владельцем резерваций.",
-      seoParagraph2: "Эта страница связывает марину с арендой лодок, продажей яхт и локальным marketplace-контентом для {city}, {country}.",
+      seoParagraph1: "{marina} — марина на Sharmar: здесь можно выбрать яхту или лодку, посмотреть маршруты и цены и отправить заявку владельцу.",
+      seoParagraph2: "Аренда и продажа лодок у марины: {city}, {country}.",
     };
   }
 
@@ -105,10 +106,10 @@ function pageCopy(lang: Lang): PageCopy {
       charterFrom: "Najam iz",
       rentDescription: "Istražite dostupne motorne jahte, katamarane i jedrilice povezane sa ovom marinom.",
       buyBoats: "Kupovina plovila",
-      boatsForSaleNear: "Plovila na prodaju blizu",
+      boatsForSaleNear: "Plovila na prodaju:",
       saleDescription: "Pregledajte premium oglase prodaje i buduće mogućnosti za vlasnike oko ove marine.",
       forOwners: "Za vlasnike",
-      listYourYachtIn: "Objavite svoju jahtu u",
+      listYourYachtIn: "Objavite jahtu:",
       ownersDescription: "Sharmar pomaže vlasnicima da dobijaju strukturirane zahtjeve za rezervaciju i povežu oglase sa otkrivanjem marina.",
       listYourBoat: "Objavi plovilo",
       exploreBoatRentals: "Istražite najam plovila iz ove marine",
@@ -120,7 +121,7 @@ function pageCopy(lang: Lang): PageCopy {
       viewDetails: "Detalji →",
       exploreNearbyMarinas: "Istražite obližnje marine",
       viewMarina: "Otvori marinu →",
-      yachtRentalsAndBoatsIn: "Najam jahti i plovila u",
+      yachtRentalsAndBoatsIn: "Najam jahti i plovila:",
       rentMotorBoats: "Motorne jahte",
       rentCatamarans: "Katamarani",
       rentSailingBoats: "Jedrilice",
@@ -130,8 +131,8 @@ function pageCopy(lang: Lang): PageCopy {
       rentMotorBoatsCta: "Iznajmi motorne brodove",
       rentSailingYachtsCta: "Iznajmi jedrilice",
       catamaransForCharterCta: "Katamarani za najam",
-      seoParagraph1: "{marina} je dio Sharmar mediteranske mreže marina, kreirane za premium pretragu jahti, strukturirane zahtjeve za rezervaciju i rezervacije koje potvrđuje vlasnik.",
-      seoParagraph2: "Ova stranica povezuje marine sa najmom plovila, prodajom jahti i lokalizovanim marketplace sadržajem za {city}, {country}.",
+      seoParagraph1: "{marina} — marina na Sharmar: ovdje možete izabrati jahtu ili plovilo, pogledati rute i cijene i poslati zahtjev vlasniku.",
+      seoParagraph2: "Najam i prodaja plovila u marini: {city}, {country}.",
     };
   }
 
@@ -171,8 +172,8 @@ function pageCopy(lang: Lang): PageCopy {
     rentMotorBoatsCta: "Rent motor boats",
     rentSailingYachtsCta: "Rent sailing yachts",
     catamaransForCharterCta: "Catamarans for charter",
-    seoParagraph1: "{marina} is part of Sharmar's Mediterranean marina network, designed for premium yacht discovery, structured booking requests, and owner-confirmed reservations.",
-    seoParagraph2: "This page connects marina discovery with boat rentals, yacht sales, and future localized marketplace content for {city}, {country}.",
+    seoParagraph1: "{marina} on Sharmar: choose a yacht or boat, see routes and prices, and send a request to the owner.",
+    seoParagraph2: "Boat rentals and sales at the marina: {city}, {country}.",
   };
 }
 
@@ -380,6 +381,8 @@ export default async function MarinaPage({ params }: PageProps) {
   ];
 
   const pc = pageCopy(lang);
+  const cityLabel = cityNameFor(marina.city.toLowerCase().replace(/\s+/g, "-"), marina.city, lang);
+  const countryLabel = countryNameFor(marina.country.toLowerCase(), marina.country, lang);
 
   const rentLinks = [
     { href: `/${lang}/rent/motor`, label: pc.rentMotorBoats },
@@ -419,8 +422,8 @@ export default async function MarinaPage({ params }: PageProps) {
           <p className="marina-description">{getMarinaDescription(marina, lang)}</p>
 
           <div className="marina-meta">
-            <span>{marina.city}</span>
-            <span>{marina.country}</span>
+            <span>{cityLabel}</span>
+            <span>{countryLabel}</span>
             <span>{pageCopy(lang).mediterraneanMarketplace}</span>
           </div>
         </section>
@@ -443,7 +446,7 @@ export default async function MarinaPage({ params }: PageProps) {
 
           <article className="marina-card">
             <p className="kicker">{pageCopy(lang).buyBoats}</p>
-            <h2>{pageCopy(lang).boatsForSaleNear} {marina.city}</h2>
+            <h2>{pageCopy(lang).boatsForSaleNear} {cityLabel}</h2>
             <p>
               {pageCopy(lang).saleDescription}
             </p>
@@ -458,7 +461,7 @@ export default async function MarinaPage({ params }: PageProps) {
 
           <article className="marina-card">
             <p className="kicker">{pageCopy(lang).forOwners}</p>
-            <h2>{pageCopy(lang).listYourYachtIn} {marina.city}</h2>
+            <h2>{pageCopy(lang).listYourYachtIn} {cityLabel}</h2>
             <p>
               {pageCopy(lang).ownersDescription}
             </p>
@@ -563,14 +566,14 @@ export default async function MarinaPage({ params }: PageProps) {
           <p>
             {pc.seoParagraph1
               .replace("{marina}", marina.title)
-              .replace("{city}", marina.city)
-              .replace("{country}", marina.country)}
+              .replace("{city}", cityNameFor(marina.city.toLowerCase().replace(/\s+/g, "-"), marina.city, lang))
+              .replace("{country}", countryNameFor(marina.country.toLowerCase(), marina.country, lang))}
           </p>
           <p>
             {pc.seoParagraph2
               .replace("{marina}", marina.title)
-              .replace("{city}", marina.city)
-              .replace("{country}", marina.country)}
+              .replace("{city}", cityNameFor(marina.city.toLowerCase().replace(/\s+/g, "-"), marina.city, lang))
+              .replace("{country}", countryNameFor(marina.country.toLowerCase(), marina.country, lang))}
           </p>
         </section>
       </div>

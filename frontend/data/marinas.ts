@@ -32,7 +32,7 @@ export function getMarinaSeoDescription(marina: MarinaDefinition, lang: string |
   return marina.seoDescriptions[normalizeMarinaTextLang(lang)] ?? marina.seoDescription;
 }
 
-export const MARINAS: MarinaDefinition[] = [
+export const ALL_MARINAS: MarinaDefinition[] = [
   {
     slug: "porto-montenegro",
     city: "Tivat",
@@ -352,3 +352,6 @@ export const MARINAS: MarinaDefinition[] = [
     },
   },
 ];
+
+// Only marinas of active countries (Montenegro, decision 23.12.2026) are shown and listed in the sitemap.
+export const MARINAS: MarinaDefinition[] = ALL_MARINAS.filter((marina) => marina.country === "Montenegro");

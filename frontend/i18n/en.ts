@@ -15,6 +15,8 @@ const en = {
     no_description: "No description available.",
   },
   boat: {
+    verified_listing: "Verified listing",
+    featured_listing: "Featured yacht",
     type: "Type",
     capacity: "Capacity",
     license: "License",

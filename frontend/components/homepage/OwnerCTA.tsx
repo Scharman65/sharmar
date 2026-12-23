@@ -14,7 +14,7 @@ const t = {
     stats: [
       ["Manual review", "Verified owners", "Every yacht listing is reviewed before publication."],
       ["Approval first", "Secure workflow", "Owners approve bookings before confirmation."],
-      ["SEO visibility", "Mediterranean reach", "Your yacht appears in regional destination pages."],
+      ["Visible to guests", "City and marina pages", "Your yacht appears on city and marina pages in three languages."],
     ],
   },
   ru: {
@@ -26,7 +26,7 @@ const t = {
     stats: [
       ["Ручная проверка", "Проверенные владельцы", "Каждое объявление проверяется перед публикацией."],
       ["Сначала подтверждение", "Безопасный процесс", "Владелец подтверждает бронирование до финального подтверждения."],
-      ["SEO видимость", "Охват Средиземноморья", "Ваша яхта появляется на региональных страницах направлений."],
+      ["Видна гостям", "Страницы городов и марин", "Ваша яхта появляется на страницах городов и марин на трёх языках."],
     ],
   },
   me: {
@@ -38,7 +38,7 @@ const t = {
     stats: [
       ["Ručna provjera", "Provjereni vlasnici", "Svaki oglas se provjerava prije objave."],
       ["Prvo odobrenje", "Siguran proces", "Vlasnici odobravaju rezervacije prije konačne potvrde."],
-      ["SEO vidljivost", "Mediteranski doseg", "Vaša jahta se prikazuje na regionalnim stranicama destinacija."],
+      ["Vidljiva gostima", "Stranice gradova i marina", "Vaša jahta se prikazuje na stranicama gradova i marina na tri jezika."],
     ],
   },
 };

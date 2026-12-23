@@ -2,10 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { COUNTRIES, CITIES, type CountryDefinition } from "@/data/geography";
-import { MARINAS } from "@/data/marinas";
+import { MARINAS, getMarinaDescription } from "@/data/marinas";
 import { getRentalType, RENTAL_TYPES, type RentalTypeDefinition } from "@/data/rental-types";
 import { isLang, LANGS, type Lang } from "@/i18n";
 import { absoluteSiteUrl, breadcrumbJsonLd, webPageJsonLd, SITE_URL } from "@/lib/seo-jsonld";
+import { cityNameFor, countryInFor, countryNameFor, typeNamesFor } from "@/lib/geoNames";
 
 type Props = {
   params: Promise<{
@@ -41,12 +42,92 @@ function getCountryMarinas(countrySlug: string) {
   return MARINAS.filter((marina) => marinaSlugs.has(marina.slug));
 }
 
-function pageTitle(country: CountryDefinition, rentalType: RentalTypeDefinition): string {
-  return `${rentalType.seoLabel} in ${country.title} | Sharmar`;
+type Names = {
+  country: string;
+  countryIn: string;
+  plural: string;
+  seo: string;
+  lower: string;
+};
+
+function namesFor(country: CountryDefinition, rentalType: RentalTypeDefinition, lang: Lang): Names {
+  const type = typeNamesFor(rentalType.slug, lang, {
+    plural: rentalType.pluralTitle,
+    seo: rentalType.seoLabel,
+    lower: rentalType.descriptionLabel,
+  });
+  return {
+    country: countryNameFor(country.slug, country.title, lang),
+    countryIn: countryInFor(country.slug, country.title, lang),
+    ...type,
+  };
 }
 
-function pageDescription(country: CountryDefinition, rentalType: RentalTypeDefinition): string {
-  return `Explore rental category pages for ${rentalType.descriptionLabel} in ${country.title}, with links to related city and marina destination pages.`;
+function pageCopy(lang: Lang, n: Names) {
+  if (lang === "ru") {
+    return {
+      notFound: "Страница не найдена | Sharmar",
+      home: "Главная",
+      title: `${n.seo} ${n.countryIn} | Sharmar`,
+      description: `${n.plural} ${n.countryIn}: города и марины, где можно выбрать лодку, посмотреть цены и свободные даты.`,
+      back: `Назад: ${n.country}`,
+      kicker: "Аренда по категории",
+      h1: `${n.plural} ${n.countryIn}`,
+      intro: `${n.seo} ${n.countryIn}: выберите город или марину. Цены и свободные даты — на странице каждой лодки.`,
+      viewCountry: `Страница: ${n.country}`,
+      viewGeneral: `Все: ${n.plural.toLowerCase()}`,
+      citiesTitle: `Города ${n.countryIn}`,
+      citiesText: "Страницы категории по городам.",
+      cityCard: (city: string) => `${n.plural} в городе ${city}`,
+      cityCardText: (city: string) => `Лодки этой категории у марин города ${city}.`,
+      viewCity: "Открыть",
+      marinasTitle: "Марины",
+      marinasText: "Марины и точки отправления в этой стране.",
+      viewMarina: "Открыть марину",
+    };
+  }
+  if (lang === "me") {
+    return {
+      notFound: "Stranica nije pronađena | Sharmar",
+      home: "Početna",
+      title: `${n.seo} ${n.countryIn} | Sharmar`,
+      description: `${n.plural} ${n.countryIn}: gradovi i marine gdje možete izabrati plovilo, pogledati cijene i slobodne termine.`,
+      back: `Nazad: ${n.country}`,
+      kicker: "Najam po kategoriji",
+      h1: `${n.plural} ${n.countryIn}`,
+      intro: `${n.seo} ${n.countryIn}: izaberite grad ili marinu. Cijene i slobodni termini su na stranici svakog plovila.`,
+      viewCountry: `Stranica: ${n.country}`,
+      viewGeneral: `Sve: ${n.plural.toLowerCase()}`,
+      citiesTitle: `Gradovi ${n.countryIn}`,
+      citiesText: "Stranice kategorije po gradovima.",
+      cityCard: (city: string) => `${n.plural} — ${city}`,
+      cityCardText: (city: string) => `Plovila ove kategorije u marinama grada ${city}.`,
+      viewCity: "Otvori",
+      marinasTitle: "Marine",
+      marinasText: "Marine i polazne tačke u ovoj državi.",
+      viewMarina: "Otvori marinu",
+    };
+  }
+  return {
+    notFound: "Rental page not found | Sharmar",
+    home: "Home",
+    title: `${n.seo} ${n.countryIn} | Sharmar`,
+    description: `${n.plural} ${n.countryIn}: cities and marinas where you can choose a boat and check prices and free dates.`,
+    back: `Back to ${n.country}`,
+    kicker: "Rentals by category",
+    h1: `${n.plural} ${n.countryIn}`,
+    intro: `Choose a city or marina to see ${n.lower} ${n.countryIn}. Prices and free dates are on each boat page.`,
+    viewCountry: `View ${n.country}`,
+    viewGeneral: `All ${n.plural.toLowerCase()}`,
+    citiesTitle: `Cities ${n.countryIn}`,
+    citiesText: "Category pages by city.",
+    cityCard: (city: string) => `${n.plural} in ${city}`,
+    cityCardText: (city: string) => `Boats of this category at the marinas of ${city}.`,
+    viewCity: "Open",
+    marinasTitle: "Marinas",
+    marinasText: "Marinas and departure points in this country.",
+    viewMarina: "View marina",
+  };
 }
 
 export function generateStaticParams() {
@@ -73,8 +154,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const canonical = `${SITE_URL}${countryRentPath(rawLang, country.slug, rentalType.slug)}`;
-  const title = pageTitle(country, rentalType);
-  const description = pageDescription(country, rentalType);
+  const copy = pageCopy(rawLang, namesFor(country, rentalType, rawLang));
+  const title = copy.title;
+  const description = copy.description;
 
   return {
     title,
@@ -110,8 +192,10 @@ export default async function CountryRentTypePage({ params }: Props) {
   const cities = getCountryCities(country.slug);
   const marinas = getCountryMarinas(country.slug);
   const pageUrl = absoluteSiteUrl(countryRentPath(lang, country.slug, rentalType.slug));
-  const title = pageTitle(country, rentalType);
-  const description = pageDescription(country, rentalType);
+  const names = namesFor(country, rentalType, lang);
+  const copy = pageCopy(lang, names);
+  const title = copy.title;
+  const description = copy.description;
   const jsonLd = [
     webPageJsonLd({
       url: pageUrl,
@@ -119,9 +203,9 @@ export default async function CountryRentTypePage({ params }: Props) {
       description,
     }),
     breadcrumbJsonLd([
-      { name: "Home", url: absoluteSiteUrl(`/${lang}`) },
-      { name: country.title, url: absoluteSiteUrl(`/${lang}/country/${country.slug}`) },
-      { name: rentalType.pluralTitle, url: pageUrl },
+      { name: copy.home, url: absoluteSiteUrl(`/${lang}`) },
+      { name: names.country, url: absoluteSiteUrl(`/${lang}/country/${country.slug}`) },
+      { name: names.plural, url: pageUrl },
     ]),
   ];
 
@@ -137,54 +221,53 @@ export default async function CountryRentTypePage({ params }: Props) {
 
       <div className="container geo-page rent-geo-page">
         <Link className="backlink" href={`/${lang}/country/${country.slug}`}>
-          Back to {country.title}
+          {copy.back}
         </Link>
 
         <section className="geo-hero">
-          <p className="kicker">Country rental category</p>
-          <h1>{rentalType.pluralTitle} in {country.title}</h1>
-          <p>
-            Explore rental category pages for {rentalType.descriptionLabel} in {country.title}.
-            Browse city and marina destination pages before checking individual listings for
-            boat details, prices, and availability.
-          </p>
+          <p className="kicker">{copy.kicker}</p>
+          <h1>{copy.h1}</h1>
+          <p>{copy.intro}</p>
           <div className="geo-actions">
-            <Link href={`/${lang}/country/${country.slug}`}>View {country.title}</Link>
-            <Link href={`/${lang}/rent/${rentalType.slug}`}>View general {rentalType.descriptionLabel}</Link>
+            <Link href={`/${lang}/country/${country.slug}`}>{copy.viewCountry}</Link>
+            <Link href={`/${lang}/rent/${rentalType.slug}`}>{copy.viewGeneral}</Link>
           </div>
         </section>
 
         <section className="geo-section" aria-labelledby="country-rent-cities-title">
           <div className="geo-section-head">
-            <h2 id="country-rent-cities-title">City rental pages in {country.title}</h2>
-            <p>Explore rental category pages for city destinations connected to {country.title}.</p>
+            <h2 id="country-rent-cities-title">{copy.citiesTitle}</h2>
+            <p>{copy.citiesText}</p>
           </div>
 
           <div className="geo-grid">
-            {cities.map((city) => (
-              <Link key={city.slug} className="geo-card" href={`/${lang}/city/${city.slug}/rent/${rentalType.slug}`}>
-                <p className="kicker">{country.title}</p>
-                <h3>{rentalType.pluralTitle} in {city.title}</h3>
-                <p>Static category page for {rentalType.descriptionLabel} connected to {city.title}.</p>
-                <span>View city category</span>
-              </Link>
-            ))}
+            {cities.map((city) => {
+              const cityName = cityNameFor(city.slug, city.title, lang);
+              return (
+                <Link key={city.slug} className="geo-card" href={`/${lang}/city/${city.slug}/rent/${rentalType.slug}`}>
+                  <p className="kicker">{names.country}</p>
+                  <h3>{copy.cityCard(cityName)}</h3>
+                  <p>{copy.cityCardText(cityName)}</p>
+                  <span>{copy.viewCity}</span>
+                </Link>
+              );
+            })}
           </div>
         </section>
 
         <section className="geo-section" aria-labelledby="country-rent-marinas-title">
           <div className="geo-section-head">
-            <h2 id="country-rent-marinas-title">Related marinas</h2>
-            <p>Browse marina destinations connected to these static country and city pages.</p>
+            <h2 id="country-rent-marinas-title">{copy.marinasTitle}</h2>
+            <p>{copy.marinasText}</p>
           </div>
 
           <div className="geo-grid">
             {marinas.map((marina) => (
               <Link key={marina.slug} className="geo-card compact-card" href={`/${lang}/marina/${marina.slug}`}>
-                <p className="kicker">{marina.city}</p>
+                <p className="kicker">{cityNameFor(marina.city.toLowerCase().replace(/\s+/g, "-"), marina.city, lang)}</p>
                 <h3>{marina.title}</h3>
-                <p>Marina destination page in {marina.country}.</p>
-                <span>View marina</span>
+                <p>{getMarinaDescription(marina, lang)}</p>
+                <span>{copy.viewMarina}</span>
               </Link>
             ))}
           </div>

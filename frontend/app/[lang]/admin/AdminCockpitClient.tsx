@@ -12,6 +12,7 @@ import {
   type LogicalBoat,
 } from "@/lib/adminUnifiedBoatWorkflow";
 import { ownerWhatsAppConfirmLink } from "@/lib/adminOwnerWhatsApp";
+import { publishBlockerText } from "@/lib/adminPublishBlockers";
 import AdminBoatControlCenter from "./AdminBoatControlCenter";
 import AdminCrudManager from "./AdminCrudManager";
 import AdminModerationActions from "./AdminModerationActions";
@@ -958,8 +959,16 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
       });
       const json = await response.json().catch(() => null);
       if (!response.ok || !json || typeof json !== "object" || (json as JsonRecord).ok !== true) {
+        const routeTitle = (routeDocumentId: string) => {
+          const route = boat.routes.find((item) => item.documentId === routeDocumentId);
+          return route ? asText(route.primary.title) || null : null;
+        };
         const blockers = Array.isArray((json as JsonRecord | null)?.blockers)
-          ? ((json as JsonRecord).blockers as unknown[]).map(asText).filter(Boolean).join(" ")
+          ? ((json as JsonRecord).blockers as unknown[])
+              .map(asText)
+              .filter(Boolean)
+              .map((code) => publishBlockerText(code, lang, routeTitle))
+              .join(" ")
           : "";
         setBoatMessages((current) => ({
           ...current,

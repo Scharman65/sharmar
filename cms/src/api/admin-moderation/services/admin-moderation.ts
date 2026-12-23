@@ -3,6 +3,7 @@ import {
   planExperienceModerationTransition,
   planOwnerModerationTransition,
 } from "./state-machine";
+import { boatUntranslatedLocales, routeUntranslatedLocales } from "./translation-check";
 
 type JsonObject = Record<string, unknown>;
 type Locale = "ru" | "en" | "sr-Latn-ME";
@@ -801,6 +802,8 @@ async function planUnifiedBoatPublication(
   if (missingBoatLocales.length) blockers.push("required_boat_locales_missing");
   if (incompleteBoatLocales.length) blockers.push("required_boat_locales_incomplete");
   if (duplicateBoatLocales.length) blockers.push("duplicate_boat_localizations");
+  const untranslatedBoatLocales = missingBoatLocales.length ? [] : await boatUntranslatedLocales(cms, documentId);
+  if (untranslatedBoatLocales.length) blockers.push(`boat_translation_needed:${untranslatedBoatLocales.join(",")}`);
   if (!boatRows.every((row) => publishableStatus(row.moderation_status, row.publishedAt))) {
     blockers.push("boat_moderation_state_blocks_publication");
   }
@@ -846,6 +849,10 @@ async function planUnifiedBoatPublication(
     if (missingLocales.length) blockers.push(`route_required_locales_missing:${experienceDocumentId}`);
     if (incompleteLocales.length) blockers.push(`route_required_locales_incomplete:${experienceDocumentId}`);
     if (duplicateRouteLocales.length) blockers.push(`duplicate_route_localizations:${experienceDocumentId}`);
+    const untranslatedRouteLocales = missingLocales.length ? [] : await routeUntranslatedLocales(cms, experienceDocumentId);
+    if (untranslatedRouteLocales.length) {
+      blockers.push(`route_translation_needed:${experienceDocumentId}:${untranslatedRouteLocales.join(",")}`);
+    }
     const capacityBlocker = experienceGuestCapacityBlocker(rows);
     if (capacityBlocker) {
       blockers.push(`${capacityBlocker}:${experienceDocumentId}`);
@@ -1410,6 +1417,19 @@ async function moderateExperience(
           ok: false,
           code: "required_locales_incomplete",
           incompleteLocales,
+        },
+      };
+    }
+
+    const untranslated = await routeUntranslatedLocales(cms, documentId);
+    if (untranslated.length) {
+      return {
+        ok: false,
+        status: 409,
+        body: {
+          ok: false,
+          code: "translation_needed",
+          untranslatedLocales: untranslated,
         },
       };
     }

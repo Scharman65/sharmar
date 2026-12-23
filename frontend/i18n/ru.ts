@@ -15,6 +15,8 @@ const ru = {
     no_description: "Описание отсутствует.",
   },
   boat: {
+    verified_listing: "Проверенное объявление",
+    featured_listing: "Рекомендуем",
     type: "Тип",
     capacity: "Вместимость",
     license: "Права",

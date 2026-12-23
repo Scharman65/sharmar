@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const def = CATEGORIES["sale/catamaran"];
   const catLabel =
-    lang === "ru" ? "Катамаран" : lang === "me" ? "Catamaran" : "Catamaran";
+    lang === "ru" ? "Катамаран" : lang === "me" ? "Katamaran" : "Catamaran";
 
   const baseBoats = await fetchBoats(lang, {
     listingType: def.listingType,
@@ -74,7 +74,7 @@ export default async function SaleCatamaranPage({ params, searchParams }: Props)
   const lang: Lang = isLang(raw) ? raw : "en";
   const tr = t(lang);
   const catLabel =
-    lang === "ru" ? "Катамаран" : lang === "me" ? "Catamaran" : "Catamaran";
+    lang === "ru" ? "Катамаран" : lang === "me" ? "Katamaran" : "Catamaran";
   const sp = (await (searchParams ?? Promise.resolve({}))) as Record<
     string,
     string | string[] | undefined
@@ -138,17 +138,17 @@ export default async function SaleCatamaranPage({ params, searchParams }: Props)
 
               {(() => {
                 const priceLabel =
-                  lang === "ru" ? "Цена" : lang === "me" ? "Price" : "Price";
+                  lang === "ru" ? "Цена" : lang === "me" ? "Cijena" : "Price";
                 const anyLabel =
-                  lang === "ru" ? "Любая" : lang === "me" ? "Any" : "Any";
+                  lang === "ru" ? "Любая" : lang === "me" ? "Bilo koja" : "Any";
                 const upLabel =
                   lang === "ru"
                     ? "По возрастанию"
                     : lang === "me"
-                      ? "Asc"
-                      : "Asc";
+                      ? "Rastuće"
+                      : "Low to high";
                 const downLabel =
-                  lang === "ru" ? "По убыванию" : lang === "me" ? "Desc" : "Desc";
+                  lang === "ru" ? "По убыванию" : lang === "me" ? "Opadajuće" : "High to low";
                 return (
                   <>
                     <label className="text-sm">{priceLabel}:</label>
@@ -156,7 +156,7 @@ export default async function SaleCatamaranPage({ params, searchParams }: Props)
                       name="priceSale"
                       defaultValue={priceSaleSort ?? ""}
                       style={{ colorScheme: "light dark" }} className="h-9 rounded-md border px-2 text-sm bg-white text-black border-black/20 dark:bg-zinc-900 dark:text-white dark:border-white/20"
-                      aria-label="Price"
+                      aria-label={priceLabel}
                     >
                       <option value="">{anyLabel}</option>
                       <option value="asc">{upLabel}</option>
@@ -217,7 +217,7 @@ export default async function SaleCatamaranPage({ params, searchParams }: Props)
 
                       <p className="card-sub">
                         <span>
-                          {lang === "ru" ? "Бренд" : lang === "me" ? "Brand" : "Brand"}:{" "}
+                          {lang === "ru" ? "Бренд" : lang === "me" ? "Marka" : "Brand"}:{" "}
                           {(b as any).brand?.name ??
                             (b as any).brand?.title ??
                             (b as any).builder?.name ??
@@ -226,12 +226,12 @@ export default async function SaleCatamaranPage({ params, searchParams }: Props)
                         </span>
                         <span>·</span>
                         <span>
-                          {lang === "ru" ? "Год" : lang === "me" ? "Year" : "Year"}:{" "}
+                          {lang === "ru" ? "Год" : lang === "me" ? "Godina" : "Year"}:{" "}
                           {(b as any).year ?? "—"}
                         </span>
                         <span>·</span>
                         <span>
-                          {lang === "ru" ? "Длина" : lang === "me" ? "Length" : "Length"}:{" "}
+                          {lang === "ru" ? "Длина" : lang === "me" ? "Dužina" : "Length"}:{" "}
                           {(b as any).length_m !== null && (b as any).length_m !== undefined
                             ? `${(b as any).length_m} m`
                             : "—"}

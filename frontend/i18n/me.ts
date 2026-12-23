@@ -15,6 +15,8 @@ const me = {
     no_description: "Opis nije dostupan.",
   },
   boat: {
+    verified_listing: "Provjeren oglas",
+    featured_listing: "Preporučujemo",
     type: "Tip",
     capacity: "Kapacitet",
     license: "Dozvola",

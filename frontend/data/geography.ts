@@ -16,7 +16,7 @@ export type CityDefinition = {
   marinaSlugs: string[];
 };
 
-export const COUNTRIES: CountryDefinition[] = [
+export const ALL_COUNTRIES: CountryDefinition[] = [
   {
     slug: "montenegro",
     title: "Montenegro",
@@ -46,7 +46,7 @@ export const COUNTRIES: CountryDefinition[] = [
   },
 ];
 
-export const CITIES: CityDefinition[] = [
+export const ALL_CITIES: CityDefinition[] = [
   {
     slug: "tivat",
     title: "Tivat",
@@ -180,3 +180,15 @@ export const CITIES: CityDefinition[] = [
     marinaSlugs: ["rhodes-marina"],
   },
 ];
+
+// Decision 23.12.2026: Sharmar works only in Montenegro for now. Croatia and Greece stay in ALL_* for later,
+// but their pages are not built, not linked and not in the sitemap (they had no boats).
+export const ACTIVE_COUNTRY_SLUGS = ["montenegro"] as const;
+
+export const COUNTRIES: CountryDefinition[] = ALL_COUNTRIES.filter((country) =>
+  (ACTIVE_COUNTRY_SLUGS as readonly string[]).includes(country.slug)
+);
+
+export const CITIES: CityDefinition[] = ALL_CITIES.filter((city) =>
+  (ACTIVE_COUNTRY_SLUGS as readonly string[]).includes(city.countrySlug)
+);

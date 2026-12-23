@@ -88,11 +88,11 @@ export default async function BoatsPage({ params }: Props) {
                     {b.verified_listing || b.featured_listing || b.instant_booking || b.purposes?.length ? (
                       <div className="badges">
                         {b.verified_listing ? (
-                          <span className="badge">✓ Verified listing</span>
+                          <span className="badge">✓ {tr.boat.verified_listing}</span>
                         ) : null}
 
                         {b.featured_listing ? (
-                          <span className="badge">★ Featured yacht</span>
+                          <span className="badge">★ {tr.boat.featured_listing}</span>
                         ) : null}
 
                         {b.listing_type === "rent" && b.instant_booking ? (

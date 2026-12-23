@@ -5,6 +5,7 @@ import { CITIES, COUNTRIES, type CountryDefinition } from "@/data/geography";
 import { MARINAS, getMarinaDescription } from "@/data/marinas";
 import { isLang, LANGS, type Lang } from "@/i18n";
 import { absoluteSiteUrl, breadcrumbJsonLd, faqJsonLd, webPageJsonLd, SITE_URL } from "@/lib/seo-jsonld";
+import { cityNameFor, countryInFor, countryNameFor } from "@/lib/geoNames";
 
 
 
@@ -41,7 +42,7 @@ const COUNTRY_COPY: Record<Lang, CountryPageCopy> = {
     backToOwners: "Nazad na vlasnike",
     ownerDashboard: "Panel vlasnika",
     ownerBenefits: "Prednosti za vlasnike",
-    addBoat: "Dodajte brod",
+    addBoat: "Dodajte plovilo",
     faqTitle: "FAQ",
     cityMarinaLinks: "Gradovi i marine",
     startListing: "Počnite sa odgovarajućim tipom oglasa",
@@ -84,24 +85,97 @@ function getCountryMarinas(countrySlug: string) {
   return MARINAS.filter((marina) => marinaSlugs.has(marina.slug));
 }
 
+function inCountry(country: CountryDefinition, lang: Lang): string {
+  return countryInFor(country.slug, country.title, lang);
+}
+
 function getFaqItems(country: CountryDefinition, lang: Lang) {
+  const where = inCountry(country, lang);
+  if (lang === "ru") {
+    return [
+      { question: `Как разместить лодку ${where}?`, answer: "Зарегистрируйтесь, выберите аренду или продажу, добавьте данные лодки, фото, марину и маршруты и отправьте на проверку." },
+      { question: `Гарантирует ли Sharmar брони ${where}?`, answer: "Нет. Sharmar даёт объявление, видимость и заявки, но не обещает брони, трафик, загрузку или доход." },
+      { question: "Как лодка связана с маринами?", answer: "Вы указываете марину лодки, и она появляется на страницах этой марины и города." },
+    ];
+  }
+  if (lang === "me") {
+    return [
+      { question: `Kako da objavim plovilo ${where}?`, answer: "Registrujte se, izaberite najam ili prodaju, dodajte podatke o plovilu, fotografije, marinu i rute i pošaljite na provjeru." },
+      { question: `Da li Sharmar garantuje rezervacije ${where}?`, answer: "Ne. Sharmar daje oglas, vidljivost i zahtjeve, ali ne obećava rezervacije, posjete, popunjenost ili zaradu." },
+      { question: "Kako je plovilo povezano sa marinama?", answer: "Navedete marinu plovila i ono se prikazuje na stranicama te marine i grada." },
+    ];
+  }
   return [
-    {
-      question: lang === "ru" ? `Как разместить лодку в ${country.title}?` : lang === "me" ? `Kako da dodam brod u ${country.title}?` : `How do I list my boat in ${country.title}?`,
-      answer:
-        "Choose the rental or sale listing path, add boat details and photos, and select the relevant country, city, or marina details.",
-    },
-    {
-      question: lang === "ru" ? `Sharmar гарантирует бронирования в ${country.title}?` : lang === "me" ? `Da li Sharmar garantuje rezervacije u ${country.title}?` : `Does Sharmar promise bookings in ${country.title}?`,
-      answer:
-        "No. Sharmar provides listing visibility and structured request infrastructure, but it does not promise bookings, traffic, occupancy, or earnings.",
-    },
-    {
-      question: lang === "ru" ? `Могут ли владельцы использовать страницы марин в ${country.title}?` : lang === "me" ? `Mogu li vlasnici koristiti stranice marina u ${country.title}?` : `Can owners use marina pages in ${country.title}?`,
-      answer:
-        "Yes. Sharmar country pages connect to city and marina pages so owners can align listings with the closest published destination.",
-    },
+    { question: `How do I list my boat ${where}?`, answer: "Register, choose rent or sale, add the boat details, photos, marina and routes, and send it for review." },
+    { question: `Does Sharmar promise bookings ${where}?`, answer: "No. Sharmar provides the listing, visibility and requests, but does not promise bookings, traffic, occupancy or earnings." },
+    { question: "How is my boat connected to marinas?", answer: "You choose the boat's marina, and the boat appears on the pages of that marina and city." },
   ];
+}
+
+function countryText(country: CountryDefinition, lang: Lang) {
+  const name = countryNameFor(country.slug, country.title, lang);
+  const where = inCountry(country, lang);
+  if (lang === "ru") {
+    return {
+      title: `Разместите лодку ${where} | Sharmar`,
+      description: `Для владельцев лодок ${where}: добавьте лодку для аренды или продажи.`,
+      kicker: `Владельцам: ${name}`,
+      h1: `Разместите лодку ${where}`,
+      intro: `Добавьте лодку для аренды или продажи — она появится на страницах городов и марин ${where}.`,
+      locationsText: "Выберите ближайшую к лодке марину — так гости найдут её по направлению.",
+      benefitsText: "Что вы получаете, размещая лодку на Sharmar.",
+      benefits: [
+        `Лодка на страницах Sharmar ${where} на трёх языках.`,
+        "Марина и город помогают гостям понять, откуда выход.",
+        "Понятные заявки гостей, без обещаний дохода или броней.",
+      ],
+      addText: "Выберите аренду или продажу, затем добавьте данные лодки, фото, марину и маршруты.",
+      addLink: "Как начать",
+      faqText: `Что важно знать перед размещением ${where}.`,
+      home: "Главная",
+      owners: "Владельцам",
+    };
+  }
+  if (lang === "me") {
+    return {
+      title: `Objavite plovilo ${where} | Sharmar`,
+      description: `Za vlasnike plovila ${where}: dodajte plovilo za najam ili prodaju.`,
+      kicker: `Vlasnicima: ${name}`,
+      h1: `Objavite plovilo ${where}`,
+      intro: `Dodajte plovilo za najam ili prodaju — prikazaće se na stranicama gradova i marina ${where}.`,
+      locationsText: "Izaberite marinu najbližu plovilu — tako će ga gosti pronaći po destinaciji.",
+      benefitsText: "Šta dobijate objavom plovila na Sharmar.",
+      benefits: [
+        `Plovilo na Sharmar stranicama ${where} na tri jezika.`,
+        "Marina i grad pomažu gostima da znaju odakle se isplovljava.",
+        "Jasni zahtjevi gostiju, bez obećanja zarade ili rezervacija.",
+      ],
+      addText: "Izaberite najam ili prodaju, zatim dodajte podatke o plovilu, fotografije, marinu i rute.",
+      addLink: "Kako početi",
+      faqText: `Šta je važno znati prije objave ${where}.`,
+      home: "Početna",
+      owners: "Vlasnici",
+    };
+  }
+  return {
+    title: `List your boat ${where} | Sharmar`,
+    description: `For boat owners ${where}: add a boat for rent or sale.`,
+    kicker: `Owners: ${name}`,
+    h1: `List your boat ${where}`,
+    intro: `Add a boat for rent or sale — it will appear on the city and marina pages ${where}.`,
+    locationsText: "Choose the marina closest to your boat so guests find it by destination.",
+    benefitsText: "What you get by listing your boat on Sharmar.",
+    benefits: [
+      `Your boat on Sharmar pages ${where} in three languages.`,
+      "The marina and city show guests where the trip starts.",
+      "Clear guest requests, without promises of earnings or bookings.",
+    ],
+    addText: "Choose rent or sale, then add the boat details, photos, marina and routes.",
+    addLink: "How to start",
+    faqText: `What to know before listing ${where}.`,
+    home: "Home",
+    owners: "Owners",
+  };
 }
 
 export function generateStaticParams() {
@@ -117,7 +191,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang: rawLang, country: countrySlug } = await params;
   const lang: Lang = isLang(rawLang) ? rawLang : "en";
   const country = getCountry(countrySlug);
-  const copy = getCountryCopy(lang);
 
   if (!country) {
     return {
@@ -125,8 +198,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     };
   }
 
-  const title = lang === "ru" ? `Разместите лодку в ${country.title} | Sharmar` : lang === "me" ? `Dodajte brod u ${country.title} | Sharmar` : `List your boat in ${country.title} | Sharmar`;
-  const description = lang === "ru" ? `Страница владельцев для ${country.title}. Добавьте лодку для аренды или продажи.` : lang === "me" ? `Stranica za vlasnike u ${country.title}. Dodajte brod za najam ili prodaju.` : `Owner listing page for ${country.title}. Add a boat for rent or sale and connect it with Sharmar city and marina pages.`;
+  const { title, description } = countryText(country, lang);
   const canonical = `${SITE_URL}${ownerCountryPath(lang, country.slug)}`;
 
   return {
@@ -161,16 +233,18 @@ export default async function OwnerCountryPage({ params }: Props) {
   const marinas = getCountryMarinas(country.slug);
   const faqItems = getFaqItems(country, lang);
   const pageUrl = absoluteSiteUrl(ownerCountryPath(lang, country.slug));
+  const text = countryText(country, lang);
+  const countryName = countryNameFor(country.slug, country.title, lang);
   const jsonLd = [
     webPageJsonLd({
       url: pageUrl,
-      name: `List your boat in ${country.title} | Sharmar`,
-      description: `Owner listing page for ${country.title}. Add a boat for rent or sale and connect it with Sharmar city and marina pages.`,
+      name: text.title,
+      description: text.description,
     }),
     breadcrumbJsonLd([
-      { name: "Home", url: absoluteSiteUrl(`/${lang}`) },
-      { name: "Owners", url: absoluteSiteUrl(`/${lang}/owners`) },
-      { name: country.title, url: pageUrl },
+      { name: text.home, url: absoluteSiteUrl(`/${lang}`) },
+      { name: text.owners, url: absoluteSiteUrl(`/${lang}/owners`) },
+      { name: countryName, url: pageUrl },
     ]),
     faqJsonLd(faqItems),
   ];
@@ -180,11 +254,7 @@ export default async function OwnerCountryPage({ params }: Props) {
     { href: `/${lang}/add/sale/motor`, label: lang === "ru" ? "Продать моторную лодку" : lang === "me" ? "Prodajte motorni brod" : "List motor boat for sale" },
     { href: `/${lang}/add/sale/sail`, label: lang === "ru" ? "Продать парусную лодку" : lang === "me" ? "Prodajte jedrilicu" : "List sail boat for sale" },
   ];
-  const benefits = [
-    `Connect your listing with Sharmar's ${country.title} country page.`,
-    "Use city and marina context to describe where the boat is based.",
-    "Receive structured request details without any promised earnings or bookings.",
-  ];
+  const benefits = text.benefits;
 
   return (
     <main className="main">
@@ -198,16 +268,13 @@ export default async function OwnerCountryPage({ params }: Props) {
 
       <div className="container owner-country-page">
         <Link className="backlink" href={`/${lang}/owners`}>
-          Back to owners
+          {copy.backToOwners}
         </Link>
 
         <section className="owner-country-hero">
-          <p className="kicker">{lang === "ru" ? `Владельцы в ${country.title}` : lang === "me" ? `Vlasnici u ${country.title}` : `Owners in ${country.title}`}</p>
-          <h1>{lang === "ru" ? `Разместите лодку в ${country.title}` : lang === "me" ? `Dodajte brod u ${country.title}` : `List your boat in ${country.title}`}</h1>
-          <p>
-            Add a boat for rent or sale and connect it with Sharmar&apos;s {country.title} city and marina
-            discovery pages.
-          </p>
+          <p className="kicker">{text.kicker}</p>
+          <h1>{text.h1}</h1>
+          <p>{text.intro}</p>
           <div className="owner-country-actions">
             {addLinks.map((item) => (
               <Link key={item.href} href={item.href}>
@@ -221,21 +288,20 @@ export default async function OwnerCountryPage({ params }: Props) {
         <section className="owner-country-section" aria-labelledby="locations-title">
           <div className="owner-country-section-head">
             <h2 id="locations-title">{copy.cityMarinaLinks}</h2>
-            <p>{lang === "ru" ? "Используйте эти страницы направлений, чтобы привязать лодку к наиболее подходящей локации Sharmar." : lang === "me" ? "Koristite ove stranice destinacija kako biste povezali brod sa najrelevantnijom Sharmar lokacijom." : "Use these published destination pages to place your boat near the most relevant Sharmar location."}</p>
+            <p>{text.locationsText}</p>
           </div>
 
           <div className="location-grid">
             {cities.map((city) => (
               <Link key={city.slug} className="location-card" href={`/${lang}/city/${city.slug}`}>
-                <p className="kicker">{country.title}</p>
-                <h3>{city.title}</h3>
-                <p>{city.description}</p>
+                <p className="kicker">{countryName}</p>
+                <h3>{cityNameFor(city.slug, city.title, lang)}</h3>
                 <span>{lang === "ru" ? "Открыть город" : lang === "me" ? "Otvori grad" : "View city"}</span>
               </Link>
             ))}
             {marinas.map((marina) => (
               <Link key={marina.slug} className="location-card" href={`/${lang}/marina/${marina.slug}`}>
-                <p className="kicker">{marina.city}</p>
+                <p className="kicker">{cityNameFor(marina.city.toLowerCase().replace(/\s+/g, "-"), marina.city, lang)}</p>
                 <h3>{marina.title}</h3>
                 <p>{getMarinaDescription(marina, lang)}</p>
                 <span>{lang === "ru" ? "Открыть марину" : lang === "me" ? "Otvori marinu" : "View marina"}</span>
@@ -247,7 +313,7 @@ export default async function OwnerCountryPage({ params }: Props) {
         <section className="owner-country-section" aria-labelledby="benefits-title">
           <div className="owner-country-section-head">
             <h2 id="benefits-title">{copy.ownerBenefits}</h2>
-            <p>{lang === "ru" ? "Практичная инфраструктура привлечения владельцев для текущих географических страниц Sharmar." : lang === "me" ? "Praktična infrastruktura za uključivanje vlasnika kroz trenutne Sharmar geografske stranice." : "Practical owner acquisition infrastructure for current Sharmar geography pages."}</p>
+            <p>{text.benefitsText}</p>
           </div>
           <div className="benefit-grid">
             {benefits.map((benefit) => (
@@ -262,21 +328,15 @@ export default async function OwnerCountryPage({ params }: Props) {
           <div>
             <p className="kicker">{copy.addBoat}</p>
             <h2 id="add-title">{copy.startListing}</h2>
-            <p>
-              {lang === "ru"
-                ? "Выберите аренду или продажу, затем добавьте детали лодки, фотографии и локацию через существующие страницы Sharmar."
-                : lang === "me"
-                  ? "Izaberite najam ili prodaju, zatim dodajte detalje broda, fotografije i lokaciju kroz postojeće Sharmar stranice."
-                  : "Choose rental or sale, then add boat details, photos, and location information through existing Sharmar listing pages."}
-            </p>
+            <p>{text.addText}</p>
           </div>
-          <Link href={`/${lang}/list-your-boat`}>View onboarding</Link>
+          <Link href={`/${lang}/list-your-boat`}>{text.addLink}</Link>
         </section>
 
         <section className="owner-country-section" aria-labelledby="faq-title">
           <div className="owner-country-section-head">
             <h2 id="faq-title">{copy.faqTitle}</h2>
-            <p>{lang === "ru" ? `Ожидания владельцев перед размещением в ${country.title}.` : lang === "me" ? `Očekivanja vlasnika prije objave u ${country.title}.` : `Owner expectations for listing in ${country.title}.`}</p>
+            <p>{text.faqText}</p>
           </div>
           <div className="faq-grid">
             {faqItems.map((item) => (

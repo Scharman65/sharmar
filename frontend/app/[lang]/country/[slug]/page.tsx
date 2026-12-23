@@ -6,6 +6,7 @@ import { MARINAS, getMarinaDescription } from "@/data/marinas";
 import { RENTAL_TYPES } from "@/data/rental-types";
 import { isLang, LANGS, type Lang } from "@/i18n";
 import { absoluteSiteUrl, breadcrumbJsonLd, faqJsonLd, itemListJsonLd, webPageJsonLd, SITE_URL } from "@/lib/seo-jsonld";
+import { cityNameFor, countryInFor, countryNameFor, typeNamesFor } from "@/lib/geoNames";
 
 type Props = {
   params: Promise<{
@@ -41,70 +42,126 @@ function getCountryMarinas(countrySlug: string) {
 }
 
 
-function pageCopy(lang: Lang) {
+// Country texts per language. Only active countries (see data/geography.ts) are shown.
+const COUNTRY_TEXT: Record<string, Record<Lang, { description: string; seoTitle: string; seoDescription: string }>> = {
+  montenegro: {
+    en: {
+      description: "Boat and yacht rentals across Montenegro: Porto Montenegro, Budva, the Bay of Kotor and the rest of the coast.",
+      seoTitle: "Yacht and boat rentals in Montenegro | Sharmar",
+      seoDescription: "Motor yachts, catamarans and sailing boats for rent in Montenegro, by city and marina, with prices and free dates.",
+    },
+    ru: {
+      description: "Аренда лодок и яхт по всей Черногории: Порто Монтенегро, Будва, Бока-Которский залив и всё побережье.",
+      seoTitle: "Аренда яхт и лодок в Черногории | Sharmar",
+      seoDescription: "Моторные яхты, катамараны и парусные лодки в аренду в Черногории — по городам и маринам, с ценами и свободными датами.",
+    },
+    me: {
+      description: "Najam plovila i jahti širom Crne Gore: Porto Montenegro, Budva, Bokokotorski zaliv i cijela obala.",
+      seoTitle: "Najam jahti i plovila u Crnoj Gori | Sharmar",
+      seoDescription: "Motorne jahte, katamarani i jedrilice za najam u Crnoj Gori — po gradovima i marinama, sa cijenama i slobodnim terminima.",
+    },
+  },
+};
+
+function countryTexts(country: CountryDefinition, lang: Lang) {
+  return COUNTRY_TEXT[country.slug]?.[lang] ?? {
+    description: country.description,
+    seoTitle: country.seoTitle,
+    seoDescription: country.seoDescription,
+  };
+}
+
+function pageCopy(lang: Lang, where: string) {
   if (lang === "ru") {
     return {
       back: "Назад ко всем маринам",
-      kicker: "Направление страны",
-      exploreAll: "Открыть все марины",
-      listBoat: "Разместить лодку в",
-      citiesTitle: "Города в",
-      citiesText: "Статические страницы городов, связанные с направлениями марин Sharmar.",
+      kicker: "Направление",
+      h1: `Аренда яхт и марины ${where}`,
+      exploreAll: "Все марины",
+      listBoat: `Разместить лодку ${where}`,
+      citiesTitle: `Города ${where}`,
+      citiesText: "Выберите город, чтобы посмотреть его марины и лодки.",
       viewCity: "Открыть город",
-      marinasTitle: "Марины в",
-      marinasText: "Премиальные страницы марин, связанные с этим уровнем страны.",
+      marinasTitle: `Марины ${where}`,
+      marinasText: "Марины и точки отправления.",
       viewMarina: "Открыть марину",
-      rentalsTitle: "Страницы категорий аренды в",
-      rentalsText: "Изучите категории аренды, связанные с этим направлением.",
-      faqTitle: "Частые вопросы о",
-      faqText: "Информация о направлениях на основе опубликованных страниц городов и марин Sharmar.",
+      rentalsTitle: `Аренда по типу лодки ${where}`,
+      rentalsText: "Моторные яхты, катамараны и парусные лодки.",
+      faqTitle: "Частые вопросы",
+      faqText: "Коротко о направлениях, маринах и лодках.",
+      home: "Главная",
+      and: "и",
+      noCities: "пока нет городов",
+      noMarinas: "пока нет марин",
+      faq: (cities: string, marinas: string) => [
+        { question: `Какие направления есть ${where}?`, answer: `Города: ${cities}. Марины: ${marinas}.` },
+        { question: "Можно ли выбрать марину по городу?", answer: `Да. На странице каждого города (${cities}) собраны его марины и лодки.` },
+        { question: "Где смотреть цены и свободные даты?", answer: "На странице каждой лодки: там же календарь и отправка заявки." },
+      ],
     };
   }
 
   if (lang === "me") {
     return {
       back: "Nazad na sve marine",
-      kicker: "Destinacija države",
-      exploreAll: "Istraži sve marine",
-      listBoat: "Dodaj plovilo u",
-      citiesTitle: "Gradovi u",
-      citiesText: "Statične stranice gradova povezane sa marina destinacijama Sharmar-a.",
+      kicker: "Destinacija",
+      h1: `Najam jahti i marine ${where}`,
+      exploreAll: "Sve marine",
+      listBoat: `Objavite plovilo ${where}`,
+      citiesTitle: `Gradovi ${where}`,
+      citiesText: "Izaberite grad da vidite njegove marine i plovila.",
       viewCity: "Otvori grad",
-      marinasTitle: "Marine u",
-      marinasText: "Premium stranice marina povezane sa ovom državnom destinacijom.",
+      marinasTitle: `Marine ${where}`,
+      marinasText: "Marine i polazne tačke.",
       viewMarina: "Otvori marinu",
-      rentalsTitle: "Stranice kategorija najma u",
-      rentalsText: "Istražite kategorije najma povezane sa ovom destinacijom.",
-      faqTitle: "Česta pitanja o",
-      faqText: "Informacije o destinacijama zasnovane na objavljenim stranicama gradova i marina Sharmar-a.",
+      rentalsTitle: `Najam po tipu plovila ${where}`,
+      rentalsText: "Motorne jahte, katamarani i jedrilice.",
+      faqTitle: "Česta pitanja",
+      faqText: "Ukratko o destinacijama, marinama i plovilima.",
+      home: "Početna",
+      and: "i",
+      noCities: "još nema gradova",
+      noMarinas: "još nema marina",
+      faq: (cities: string, marinas: string) => [
+        { question: `Koje destinacije postoje ${where}?`, answer: `Gradovi: ${cities}. Marine: ${marinas}.` },
+        { question: "Mogu li birati marinu po gradu?", answer: `Da. Na stranici svakog grada (${cities}) su njegove marine i plovila.` },
+        { question: "Gdje su cijene i slobodni termini?", answer: "Na stranici svakog plovila: tamo su i kalendar i slanje zahtjeva." },
+      ],
     };
   }
 
   return {
-    back: "{copy.back}",
-    kicker: "{copy.kicker}",
-    exploreAll: "{copy.exploreAll}",
-    listBoat: "List a boat in",
-    citiesTitle: "Cities in",
-    citiesText: "{copy.citiesText}",
-    viewCity: "{copy.viewCity}",
-    marinasTitle: "Marinas in",
-    marinasText: "{copy.marinasText}",
-    viewMarina: "{copy.viewMarina}",
-    rentalsTitle: "Rental category pages in",
-    rentalsText: "{copy.rentalsText}",
-    faqTitle: "FAQs about",
-    faqText: "{copy.faqText}",
+    back: "Back to all marinas",
+    kicker: "Destination",
+    h1: `Yacht rentals and marinas ${where}`,
+    exploreAll: "All marinas",
+    listBoat: `List a boat ${where}`,
+    citiesTitle: `Cities ${where}`,
+    citiesText: "Choose a city to see its marinas and boats.",
+    viewCity: "View city",
+    marinasTitle: `Marinas ${where}`,
+    marinasText: "Marinas and departure points.",
+    viewMarina: "View marina",
+    rentalsTitle: `Rentals by boat type ${where}`,
+    rentalsText: "Motor yachts, catamarans and sailing boats.",
+    faqTitle: "FAQ",
+    faqText: "Short answers about destinations, marinas and boats.",
+    home: "Home",
+    and: "and",
+    noCities: "no cities yet",
+    noMarinas: "no marinas yet",
+    faq: (cities: string, marinas: string) => [
+      { question: `Which destinations are listed ${where}?`, answer: `Cities: ${cities}. Marinas: ${marinas}.` },
+      { question: "Can I choose a marina by city?", answer: `Yes. Each city page (${cities}) groups its marinas and boats.` },
+      { question: "Where are prices and free dates?", answer: "On each boat page, together with the calendar and the request form." },
+    ],
   };
 }
 
-
-function formatTitleList(items: string[], emptyText: string): string {
+function formatTitleList(items: string[], emptyText: string, and: string): string {
   if (items.length === 0) return emptyText;
   if (items.length === 1) return items[0];
-  if (items.length === 2) return `${items[0]} and ${items[1]}`;
-
-  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+  return `${items.slice(0, -1).join(", ")} ${and} ${items[items.length - 1]}`;
 }
 
 export function generateStaticParams() {
@@ -120,7 +177,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang: rawLang, slug } = await params;
   const lang: Lang = isLang(rawLang) ? rawLang : "en";
   const country = getCountry(slug);
-  const copy = pageCopy(lang);
 
   if (!country) {
     return {
@@ -129,10 +185,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const canonical = `${SITE_URL}${countryPath(lang, country.slug)}`;
+  const texts = countryTexts(country, lang);
 
   return {
-    title: country.seoTitle,
-    description: country.seoDescription,
+    title: texts.seoTitle,
+    description: texts.seoDescription,
     alternates: {
       canonical,
       languages: {
@@ -141,8 +198,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       },
     },
     openGraph: {
-      title: country.seoTitle,
-      description: country.seoDescription,
+      title: texts.seoTitle,
+      description: texts.seoDescription,
       url: canonical,
       siteName: "Sharmar",
       type: "website",
@@ -154,48 +211,41 @@ export default async function CountryPage({ params }: Props) {
   const { lang: rawLang, slug } = await params;
   const lang: Lang = isLang(rawLang) ? rawLang : "en";
   const country = getCountry(slug);
-  const copy = pageCopy(lang);
 
   if (!country) notFound();
+
+  const where = countryInFor(country.slug, country.title, lang);
+  const countryName = countryNameFor(country.slug, country.title, lang);
+  const texts = countryTexts(country, lang);
+  const copy = pageCopy(lang, where);
 
   const cities = getCountryCities(country.slug);
   const marinas = getCountryMarinas(country.slug);
   const countryUrl = absoluteSiteUrl(countryPath(lang, country.slug));
   const cityList = formatTitleList(
-    cities.map((city) => city.title),
-    `no city pages for ${country.title}`
+    cities.map((city) => cityNameFor(city.slug, city.title, lang)),
+    copy.noCities,
+    copy.and
   );
   const marinaList = formatTitleList(
     marinas.map((marina) => marina.title),
-    `no marina pages for ${country.title}`
+    copy.noMarinas,
+    copy.and
   );
-  const faqItems = [
-    {
-      question: `What yacht destinations are listed for ${country.title}?`,
-      answer: `This country page lists ${cityList} as city destinations in ${country.title}. It also links to marina pages including ${marinaList}, based on Sharmar's static destination data.`,
-    },
-    {
-      question: `Can I browse marinas by city in ${country.title}?`,
-      answer: `Yes. The city cards on this page connect to city pages for ${cityList}, where the related marina pages are grouped by destination.`,
-    },
-    {
-      question: "Does Sharmar show boats and marina pages separately?",
-      answer: "Yes. Sharmar keeps destination pages, marina pages, rental category pages, and individual boat pages separate so visitors can move from geography to marina details and then to boat listings when those listings are shown.",
-    },
-  ];
+  const faqItems = copy.faq(cityList, marinaList);
   const jsonLd = [
     webPageJsonLd({
       url: countryUrl,
-      name: country.seoTitle,
-      description: country.seoDescription,
+      name: texts.seoTitle,
+      description: texts.seoDescription,
     }),
     breadcrumbJsonLd([
-      { name: "Home", url: absoluteSiteUrl(`/${lang}`) },
-      { name: country.title, url: countryUrl },
+      { name: copy.home, url: absoluteSiteUrl(`/${lang}`) },
+      { name: countryName, url: countryUrl },
     ]),
     itemListJsonLd(
       cities.map((city) => ({
-        name: city.title,
+        name: cityNameFor(city.slug, city.title, lang),
         url: absoluteSiteUrl(`/${lang}/city/${city.slug}`),
       }))
     ),
@@ -218,26 +268,25 @@ export default async function CountryPage({ params }: Props) {
 
         <section className="geo-hero">
           <p className="kicker">{copy.kicker}</p>
-          <h1>{country.title} yacht rentals and marinas</h1>
-          <p>{country.description}</p>
+          <h1>{copy.h1}</h1>
+          <p>{texts.description}</p>
           <div className="geo-actions">
             <Link href={`/${lang}/marinas`}>{copy.exploreAll}</Link>
-            <Link href={`/${lang}/owners/${country.slug}`}>{copy.listBoat} {country.title}</Link>
+            <Link href={`/${lang}/owners/${country.slug}`}>{copy.listBoat}</Link>
           </div>
         </section>
 
         <section className="geo-section" aria-labelledby="country-cities-title">
           <div className="geo-section-head">
-            <h2 id="country-cities-title">{copy.citiesTitle} {country.title}</h2>
+            <h2 id="country-cities-title">{copy.citiesTitle}</h2>
             <p>{copy.citiesText}</p>
           </div>
 
           <div className="geo-grid">
             {cities.map((city) => (
               <Link key={city.slug} className="geo-card" href={`/${lang}/city/${city.slug}`}>
-                <p className="kicker">{country.title}</p>
-                <h3>{city.title}</h3>
-                <p>{city.description}</p>
+                <p className="kicker">{countryName}</p>
+                <h3>{cityNameFor(city.slug, city.title, lang)}</h3>
                 <span>{copy.viewCity}</span>
               </Link>
             ))}
@@ -246,14 +295,14 @@ export default async function CountryPage({ params }: Props) {
 
         <section className="geo-section" aria-labelledby="country-marinas-title">
           <div className="geo-section-head">
-            <h2 id="country-marinas-title">{copy.marinasTitle} {country.title}</h2>
+            <h2 id="country-marinas-title">{copy.marinasTitle}</h2>
             <p>{copy.marinasText}</p>
           </div>
 
           <div className="geo-grid">
             {marinas.map((marina) => (
               <Link key={marina.slug} className="geo-card" href={`/${lang}/marina/${marina.slug}`}>
-                <p className="kicker">{marina.city}</p>
+                <p className="kicker">{cityNameFor(marina.city.toLowerCase().replace(/\s+/g, "-"), marina.city, lang)}</p>
                 <h3>{marina.title}</h3>
                 <p>{getMarinaDescription(marina, lang)}</p>
                 <span>{copy.viewMarina}</span>
@@ -264,14 +313,14 @@ export default async function CountryPage({ params }: Props) {
 
         <section className="geo-section" aria-labelledby="country-rent-title">
           <div className="geo-section-head">
-            <h2 id="country-rent-title">{copy.rentalsTitle} {country.title}</h2>
+            <h2 id="country-rent-title">{copy.rentalsTitle}</h2>
             <p>{copy.rentalsText}</p>
           </div>
 
           <div className="rent-grid">
             {RENTAL_TYPES.map((rentalType) => (
               <Link key={rentalType.slug} href={`/${lang}/country/${country.slug}/rent/${rentalType.slug}`}>
-                {rentalType.pluralTitle}
+                {typeNamesFor(rentalType.slug, lang, { plural: rentalType.pluralTitle, seo: rentalType.seoLabel, lower: rentalType.descriptionLabel }).plural}
               </Link>
             ))}
           </div>
@@ -279,7 +328,7 @@ export default async function CountryPage({ params }: Props) {
 
         <section className="geo-section" aria-labelledby="country-faq-title">
           <div className="geo-section-head">
-            <h2 id="country-faq-title">{copy.faqTitle} {country.title}</h2>
+            <h2 id="country-faq-title">{copy.faqTitle}</h2>
             <p>{copy.faqText}</p>
           </div>
 

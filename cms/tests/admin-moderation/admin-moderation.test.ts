@@ -20,6 +20,8 @@ function fakeCms(params?: {
 	  publishedLocales?: string[];
 	  routeLatestStatus?: string;
 	  whatsappVerified?: boolean;
+	  boatTextRows?: Array<Record<string, unknown>>;
+	  routeTextRows?: Array<Record<string, unknown>>;
 	  whatsappNumber?: string | null;
 	  emailVerified?: boolean;
 	}) {
@@ -160,6 +162,14 @@ function fakeCms(params?: {
 	              ],
 	            };
 	          }
+
+          if (sql.includes("from public.boats where document_id")) {
+            return { rows: params?.boatTextRows ?? [] };
+          }
+
+          if (sql.includes("from public.experiences where document_id")) {
+            return { rows: params?.routeTextRows ?? [] };
+          }
 
           return { rows: [] };
         },
@@ -536,4 +546,28 @@ test("owner approval still needs a confirmed WhatsApp", async () => {
   });
   assert.equal(result.ok, false);
   assert.equal(result.body.code, "owner_whatsapp_not_verified");
+});
+
+// Translation guard (audit 23.12.2026): untranslated EN/ME text blocks publication with a readable code.
+test("unified publication is blocked while a translation is missing", async () => {
+  const setup = fakeCms({
+    boatTextRows: [
+      { locale: "ru", title: "Яхта", description: "Описание лодки." },
+      { locale: "en", title: "Yacht", description: "Описание лодки." },
+      { locale: "sr-Latn-ME", title: "Jahta", description: "Opis broda." },
+    ],
+    routeTextRows: [
+      { locale: "ru", title: "Будва", short_description: null },
+      { locale: "en", title: "Будва", short_description: null },
+      { locale: "sr-Latn-ME", title: "Budva", short_description: null },
+    ],
+  });
+  const result = await createAdminModerationService(setup.cms as never).moderate({
+    entityType: "boat", documentId: "boat-doc", action: "publish_logical_boat", actor: "a",
+  });
+  assert.equal(result.ok, false);
+  const blockers = (result.body as JsonObject).blockers as string[];
+  assert.ok(blockers.includes("boat_translation_needed:en"), JSON.stringify(blockers));
+  assert.ok(blockers.some((b) => b.startsWith("route_translation_needed:") && b.endsWith(":en")), JSON.stringify(blockers));
+  assert.equal(setup.calls.some((c) => c.name.includes(".publish")), false);
 });

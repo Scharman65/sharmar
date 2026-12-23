@@ -84,12 +84,12 @@ const COPY: Record<Lang, PageCopy> = {
         text: "Enter the vessel type, description, pricing fields, and relevant listing information.",
       },
       {
-        title: "Choose country / city / marina",
-        text: "Place the boat in the Mediterranean geography layer that best matches its home base.",
+        title: "Choose the marina",
+        text: "Choose the marina where the boat is based, so guests find it by destination.",
       },
       {
-        title: "Receive structured booking requests",
-        text: "Use Sharmar request infrastructure to receive organized inquiry details from potential guests.",
+        title: "Receive booking requests",
+        text: "Guest requests arrive with the date, route and number of guests, and a deadline to answer.",
       },
     ],
     faqItems: [
@@ -144,12 +144,12 @@ const COPY: Record<Lang, PageCopy> = {
         text: "Укажите тип судна, описание, цены и важные данные для объявления.",
       },
       {
-        title: "Выберите страну / город / марину",
-        text: "Разместите лодку в географии Средиземноморья, которая лучше всего соответствует её базе.",
+        title: "Выберите марину",
+        text: "Укажите марину, где стоит лодка, — так гости найдут её по направлению.",
       },
       {
-        title: "Получайте структурированные запросы",
-        text: "Используйте инфраструктуру Sharmar, чтобы получать организованные заявки от потенциальных гостей.",
+        title: "Получайте заявки",
+        text: "Заявка гостя приходит с датой, маршрутом, числом гостей и сроком ответа.",
       },
     ],
     faqItems: [
@@ -204,12 +204,12 @@ const COPY: Record<Lang, PageCopy> = {
         text: "Unesite tip plovila, opis, cijene i važne informacije za oglas.",
       },
       {
-        title: "Izaberite državu / grad / marinu",
-        text: "Postavite brod u mediteranski geografski sloj koji najbolje odgovara njegovoj bazi.",
+        title: "Izaberite marinu",
+        text: "Navedite marinu u kojoj je plovilo — tako će ga gosti pronaći po destinaciji.",
       },
       {
-        title: "Primajte strukturirane upite",
-        text: "Koristite Sharmar infrastrukturu za organizovane zahtjeve potencijalnih gostiju.",
+        title: "Primajte zahtjeve",
+        text: "Zahtjev gosta stiže sa datumom, rutom, brojem gostiju i rokom za odgovor.",
       },
     ],
     faqItems: [
