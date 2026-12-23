@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { bookingModeFromParam, formatRequestDate, requestModeCopy } from "@/lib/requestModeCopy";
+import { displayBoatTitle } from "@/lib/bookingReference";
 import { isLang, t, type Lang } from "@/i18n";
 import { MARKETPLACE_FEE_RATE } from "@/lib/pricing";
 import { formatPaymentAmount, paymentSplitCopy } from "@/lib/paymentSplit";
@@ -421,7 +422,7 @@ export default function RequestPage() {
   const copy = bookingMode === "request" ? { ...requestCopy(lang), ...requestModeCopy(lang) } : requestCopy(lang);
 
   const boatSlug = sp.get("slug") ?? "";
-  const boatTitle = sp.get("title") ?? boatSlug;
+  const boatTitle = displayBoatTitle(sp.get("title") ?? boatSlug);
   const boatDocumentId = sp.get("boatDocumentId") ?? sp.get("documentId") ?? "";
 
   const experienceIdFromUrl = Number(sp.get("experienceId"));

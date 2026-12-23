@@ -418,7 +418,7 @@ export default function PaymentPage() {
     : paymentCtaLabel(lang, 0, intent?.pricing?.currency || intent?.currency || 'EUR');
 
   const tripRows = [
-    { label: copy.boat, value: textValue(intent?.booking_request?.boat?.title) || textValue(intent?.booking_request?.boat?.slug) },
+    { label: copy.boat, value: displayBoatTitle(textValue(intent?.booking_request?.boat?.title) || textValue(intent?.booking_request?.boat?.slug)) },
     { label: copy.route, value: textValue(intent?.booking_request?.experience?.title) || textValue(intent?.booking_request?.experience?.slug) },
     { label: copy.date, value: formatDate(lang, intent?.booking_request?.start_datetime) },
     { label: copy.time, value: formatTimeRange(lang, intent?.booking_request?.start_datetime, intent?.booking_request?.end_datetime) },

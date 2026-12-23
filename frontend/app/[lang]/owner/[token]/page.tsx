@@ -5,7 +5,7 @@ import { isLang, type Lang } from "@/i18n";
 import { formatPaymentAmount } from "@/lib/paymentSplit";
 import { resolvePublicTokenFromOwnerToken } from "@/lib/auth/ownerBookingAccess";
 import { canOwnerSeeGuestContacts } from "@/lib/bookingContactPolicy";
-import { bookingReference } from "@/lib/bookingReference";
+import { bookingReference, displayBoatTitle } from "@/lib/bookingReference";
 import { bookingTimeZone, formatBookingDateTime, formatBookingRange } from "@/lib/bookingTime";
 
 type Props = {
@@ -243,7 +243,7 @@ export default async function OwnerPage({ params }: Props) {
   const br = statusData?.booking_request ?? null;
   const c = copy(lang);
   const currency = br?.currency || br?.experience?.currency || "EUR";
-  const boatTitle = textValue(br?.boat?.title) || textValue(br?.boat?.slug);
+  const boatTitle = displayBoatTitle(textValue(br?.boat?.title) || textValue(br?.boat?.slug));
   const routeTitle = textValue(br?.experience?.title) || textValue(br?.experience?.slug);
   const feeNote = statusData?.payment && isPaidPayment(paymentStatus)
     ? c.paidNote

@@ -25,6 +25,24 @@ export function hoursText(value: unknown, lang: string): string {
   return `${n} ${normalizeLang(lang) === "ru" ? "ч" : "h"}`;
 }
 
+// Route length: "6 ч" / "6 h"; a missing or unreadable value is a dash, not "nullh" or "1 h".
+export function routeHoursText(value: unknown, lang: string): string {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+  if (!Number.isFinite(n) || n <= 0) return "—";
+  return `${n} ${normalizeLang(lang) === "ru" ? "ч" : "h"}`;
+}
+
+// Route prices in the owner cabinet: what the owner gets and what the guest sees (+ Sharmar fee).
+const ROUTE_PRICE: Record<"own" | "guest" | "ownPlaceholder", Record<Lang, string>> = {
+  own: { ru: "Ваша цена", me: "Vaša cijena", en: "Your price" },
+  guest: { ru: "Цена для гостя", me: "Cijena za gosta", en: "Guest price" },
+  ownPlaceholder: { ru: "Ваша цена, EUR", me: "Vaša cijena, EUR", en: "Your price, EUR" },
+};
+
+export function routePriceLabel(kind: "own" | "guest" | "ownPlaceholder", lang: string): string {
+  return ROUTE_PRICE[kind][normalizeLang(lang)];
+}
+
 // "25 июл. 2026 г., 23:21" from "2026-07-25T21:21:01.211Z"; unreadable values stay as they are.
 export function ownerDateTimeText(value: unknown, lang: string, timeZone = OWNER_BLACKOUT_TIME_ZONE): string {
   const text = typeof value === "string" ? value : "";

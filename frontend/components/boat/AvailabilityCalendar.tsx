@@ -18,6 +18,7 @@ import {
 } from "@/lib/bookingCalendar";
 import type { Lang } from "@/i18n";
 import type { Boat } from "@/lib/strapi";
+import { displayBoatTitle } from "@/lib/bookingReference";
 import {
   buildBookingRequestParams,
   buildBookingSelectionSummary,
@@ -441,7 +442,7 @@ export function AvailabilityCalendar({
           lang,
           boatId: boat.id,
           boatSlug: slug,
-          boatTitle: boat.title ?? slug,
+          boatTitle: displayBoatTitle(boat.title ?? slug),
           boatDocumentId: boat.documentId,
           route: selectedRoute,
           slotRange,
@@ -659,7 +660,7 @@ export function AvailabilityCalendar({
                 </label>
 
                 <div className="summary-lines">
-                  <div><span>{copy.boat}</span><b>{boat.title ?? slug}</b></div>
+                  <div><span>{copy.boat}</span><b>{displayBoatTitle(boat.title ?? slug)}</b></div>
                   <div><span>{copy.route}</span><b>{selectionSummary?.routeTitle ?? "-"}</b></div>
                   <div><span>{copy.date}</span><b>{selectedDateLabel ?? "-"}</b></div>
                   <div><span>{copy.start}</span><b>{selectedStartLabel ?? "-"}</b></div>

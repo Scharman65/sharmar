@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { hoursText, listingTypeLabel, ownerDateTimeText, priceText } from "./ownerDashboardLabels.ts";
+import { hoursText, listingTypeLabel, ownerDateTimeText, priceText, routeHoursText, routePriceLabel } from "./ownerDashboardLabels.ts";
 
 // Owner cabinet wording found on staging 23.12.2026: "rent", "8 h", a raw ISO timestamp,
 // "Бронирование: Бронирование включено", "Цена/час: — EUR", and a closed-time error that stayed
@@ -49,4 +49,26 @@ test("editing the closed-time form clears the previous error", () => {
   assert.match(dashboard, /const clearBlackoutError = \(boatId: number\) =>/);
   // Every field of the form (two dates, two times, reason) clears it before updating its value.
   assert.equal((dashboard.match(/clearBlackoutError\(Number\(boat\.id\)\);\s*setBlackoutForm\(/g) || []).length, 5);
+});
+
+// Found on staging 23.12.2026: the route list showed "6h" and "Цена owner" in the Russian cabinet,
+// and the owner page and booking summaries showed "Beneteau oceanis 46." with the owner's trailing dot.
+test("route length and prices are in the owner's language", () => {
+  assert.equal(routeHoursText(6, "ru"), "6 ч");
+  assert.equal(routeHoursText("8", "me"), "8 h");
+  assert.equal(routeHoursText(null, "ru"), "—");
+  assert.equal(routeHoursText("", "ru"), "—");
+  assert.equal(routePriceLabel("own", "ru"), "Ваша цена");
+  assert.equal(routePriceLabel("guest", "ru"), "Цена для гостя");
+  assert.equal(routePriceLabel("ownPlaceholder", "en"), "Your price, EUR");
+  assert.doesNotMatch(dashboard, /Цена owner|Owner price|\}h ·/);
+  assert.match(dashboard, /routeHoursText\(experience\.duration_hours, lang\)/);
+});
+
+test("booking summaries show the boat title without the owner's trailing dot", () => {
+  const read = (...p: string[]) => readFileSync(join(root, ...p), "utf8");
+  assert.match(read("app", "[lang]", "owner", "[token]", "page.tsx"), /displayBoatTitle\(textValue\(br\?\.boat\?\.title\)/);
+  assert.match(read("app", "[lang]", "request", "page.tsx"), /displayBoatTitle\(sp\.get\("title"\)/);
+  assert.match(read("components", "boat", "AvailabilityCalendar.tsx"), /<b>\{displayBoatTitle\(boat\.title \?\? slug\)\}<\/b>/);
+  assert.match(read("app", "[lang]", "payments", "[public_token]", "page.tsx"), /displayBoatTitle\(textValue\(intent/);
 });

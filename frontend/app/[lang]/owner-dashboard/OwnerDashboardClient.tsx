@@ -7,7 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { MARKETPLACE_FEE_RATE, applyMarketplaceFee } from "@/lib/pricing";
 import { OwnerAvailabilityCalendar } from "@/components/owner/OwnerAvailabilityCalendar";
 import { blackoutErrorText, blackoutReasonText, formatBlackoutRange, OWNER_BLACKOUT_TIME_ZONE } from "@/lib/ownerBlackouts";
-import { hoursText, listingTypeLabel, ownerDateTimeText, priceText } from "@/lib/ownerDashboardLabels";
+import { hoursText, listingTypeLabel, ownerDateTimeText, priceText, routeHoursText, routePriceLabel } from "@/lib/ownerDashboardLabels";
 import { OwnerContactVerificationPanel } from "@/components/owner/OwnerContactVerificationPanel";
 import { OwnerPushCard } from "@/components/owner/OwnerPushCard";
 import {
@@ -3025,10 +3025,10 @@ useEffect(() => {
                                             <span className="pill">{experience.publishedAt ? copy.routePublished : copy.routeDraft}</span>
                                           </div>
                                           {!experience.publishedAt ? <p className="kicker" style={{ margin: "6px 0 0" }}>{copy.routeHiddenUntilReview}</p> : null}
-                                          <p className="kicker" style={{ margin: "6px 0 0" }}>{experience.duration_hours ?? "—"}h · {experience.short_description || "—"}</p>
+                                          <p className="kicker" style={{ margin: "6px 0 0" }}>{routeHoursText(experience.duration_hours, lang)} · {experience.short_description || "—"}</p>
                                           <p className="kicker" style={{ margin: "6px 0 0" }}>
-                                            {lang === "ru" ? "Цена owner" : lang === "me" ? "Cijena vlasnika" : "Owner price"}: {formatOwnerExperiencePrice(ownerPrice)}{" · "}
-                                            {lang === "ru" ? "Цена клиента" : lang === "me" ? "Cijena za klijenta" : "Client price"} (+{Math.round(MARKETPLACE_FEE_RATE * 100)}%): {formatOwnerExperiencePrice(customerPrice)}
+                                            {routePriceLabel("own", lang)}: {formatOwnerExperiencePrice(ownerPrice)}{" · "}
+                                            {routePriceLabel("guest", lang)} (+{Math.round(MARKETPLACE_FEE_RATE * 100)}%): {formatOwnerExperiencePrice(customerPrice)}
                                           </p>
                                         </>
                                       )}
@@ -3112,7 +3112,7 @@ useEffect(() => {
                                     type="number"
                                     min="1"
                                     step="1"
-                                    placeholder={lang === "ru" ? "Цена owner EUR" : lang === "me" ? "Cijena vlasnika EUR" : "Owner price EUR"}
+                                    placeholder={routePriceLabel("ownPlaceholder", lang)}
                                     value={(experienceForm[Number(boat.id)] || defaultExperienceForm()).price}
                                     onChange={(e) => {
                                       const boatId = Number(boat.id);
