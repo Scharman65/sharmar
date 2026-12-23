@@ -1520,6 +1520,7 @@ async function moderateOwner(
         "verification_status",
         "email_verified",
         "whatsapp_verified",
+        "whatsapp_number",
         "documents_uploaded_at",
         "verified_at",
         "rejected_at",
@@ -1541,6 +1542,11 @@ async function moderateOwner(
     asString(profile.verification_status) || "new";
   const comment = cleanComment(input.comment);
   const actor = cleanActor(input.actor);
+
+  if (input.action === "confirm_whatsapp") {
+    return confirmOwnerWhatsAppByAdmin(cms, { profileId, profile, currentStatus, comment, actor });
+  }
+
   const transition = planOwnerModerationTransition({
     currentStatus,
     action: input.action,
@@ -1665,6 +1671,65 @@ async function moderateOwner(
       verificationStatus: transition.nextStatus,
       comment: comment || null,
       reviewedAt: now,
+      reviewedBy: actor,
+    },
+  };
+}
+
+// WhatsApp, free stage (decision 23.12.2026): while no code service (Twilio Verify) is configured, the admin
+// confirms the owner's number after talking to them in WhatsApp or by phone. A comment saying how is
+// required, and the confirmation is journaled like every moderation action.
+async function confirmOwnerWhatsAppByAdmin(
+  cms: StrapiLike,
+  input: { profileId: number; profile: JsonObject; currentStatus: string; comment: string; actor: string }
+) {
+  const { profileId, profile, currentStatus, comment, actor } = input;
+  if (!comment) {
+    return { ok: false, status: 400, body: { ok: false, code: "comment_required" } };
+  }
+  if (asBoolean(profile.whatsapp_verified) === true) {
+    return { ok: false, status: 409, body: { ok: false, code: "whatsapp_already_verified" } };
+  }
+  if (!asString(profile.whatsapp_number)) {
+    return { ok: false, status: 409, body: { ok: false, code: "owner_whatsapp_missing" } };
+  }
+  if (currentStatus === "blocked") {
+    return { ok: false, status: 409, body: { ok: false, code: "transition_not_allowed" } };
+  }
+  const nextStatus =
+    (currentStatus === "new" || currentStatus === "email_verified") && asBoolean(profile.email_verified) === true
+      ? "whatsapp_verified"
+      : currentStatus;
+
+  await cms.db.transaction(async () => {
+    await cms.db.query("api::owner-profile.owner-profile").update({
+      where: { id: profileId },
+      data: { whatsapp_verified: true, verification_status: nextStatus },
+    });
+    await createAuditEvent(cms, {
+      entityType: "owner_profile",
+      entityId: profileId,
+      action: "confirm_whatsapp",
+      previousStatus: currentStatus,
+      newStatus: nextStatus,
+      comment,
+      actor,
+      metadata: { method: "admin" },
+    });
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    body: {
+      ok: true,
+      entityType: "owner_profile",
+      profileId,
+      action: "confirm_whatsapp",
+      previousStatus: currentStatus,
+      verificationStatus: nextStatus,
+      whatsappVerified: true,
+      comment,
       reviewedBy: actor,
     },
   };

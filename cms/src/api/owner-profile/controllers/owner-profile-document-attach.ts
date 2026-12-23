@@ -120,10 +120,15 @@ export default {
           order: 1,
         });
 
+        // A document moves the owner forward only from the early steps. An approved, rejected, blocked
+        // or under-review owner keeps their status (audit 23.12.2026: a blocked owner could unblock
+        // themselves by uploading any file, and an approved owner lost approval by updating a passport).
         await trx("owner_profiles")
           .where({ id: ownerProfile.id })
           .update({
-            verification_status: "documents_uploaded",
+            verification_status: trx.raw(
+              "case when coalesce(verification_status, 'new') in ('new', 'email_verified', 'whatsapp_verified', 'documents_uploaded') then 'documents_uploaded' else verification_status end"
+            ),
             documents_uploaded_at: trx.raw("coalesce(documents_uploaded_at, now())"),
             updated_at: trx.fn.now(),
           });
@@ -142,7 +147,9 @@ export default {
           mime: file.mime,
           size: file.size,
         },
-        verification_status: "documents_uploaded",
+        verification_status:
+          (await knex("owner_profiles").where({ id: ownerProfile.id }).first("verification_status"))?.verification_status ??
+          "documents_uploaded",
       };
     } catch (e) {
       strapi.log.error(`OWNER_PROFILE_DOCUMENT_ATTACH_ERROR ${e instanceof Error ? e.message : String(e)}`);

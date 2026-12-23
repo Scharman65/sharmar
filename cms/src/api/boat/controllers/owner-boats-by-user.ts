@@ -116,13 +116,10 @@ export default {
             group by frm.file_id
           ) image_files
         ) images on true
+        -- Every non-archived boat of the owner (audit 23.12.2026): titles with "test"/"draft" (e.g. the
+        -- Contest yacht brand) and drafts untouched for 30 days used to vanish, and the owner then got
+        -- "no access" to their own boat in the cabinet, the calendar and "submit for review".
         where rn = 1
-          and (
-            boats.published_at is not null
-            or boats.updated_at >= now() - interval '30 days'
-          )
-          and lower(coalesce(boats.title,'')) not like '%test%'
-          and lower(coalesce(boats.title,'')) not like '%draft%'
         order by
           boats.published_at desc nulls last,
           boats.updated_at desc,

@@ -1,5 +1,6 @@
 import { getOwnerInternalToken } from "@/lib/auth/ownerInternalAuth";
 import { NextRequest, NextResponse } from "next/server";
+import { ownerCanSubmitForReview, ownerWhatsAppVerificationReady } from "@/lib/security/ownerContactVerification";
 
 import {
   asString,
@@ -18,11 +19,10 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuthenticatedOwner(req);
   if (!auth.ok) return auth.response;
 
-  if (auth.auth.ownerProfile?.email_verified !== true) {
-    return jsonError("owner_email_not_verified", 409);
-  }
-  if (auth.auth.ownerProfile?.whatsapp_verified !== true) {
-    return jsonError("owner_whatsapp_not_verified", 409);
+  // owner_email_not_verified / owner_whatsapp_not_verified: see ownerCanSubmitForReview.
+  const contacts = ownerCanSubmitForReview(auth.auth.ownerProfile, ownerWhatsAppVerificationReady());
+  if (!contacts.ok) {
+    return jsonError(contacts.code, 409);
   }
 
   const contentType = req.headers.get("content-type") || "";

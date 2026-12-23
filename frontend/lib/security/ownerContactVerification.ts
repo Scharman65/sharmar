@@ -255,6 +255,21 @@ export function ownerWhatsAppVerificationReady(env: NodeJS.ProcessEnv = process.
   return twilioVerifyConfig(env) !== null;
 }
 
+// WhatsApp, free stage (decision 23.12.2026). With a code service configured, the owner confirms the number
+// with a code before sending a boat to review. Without one, the Sharmar admin confirms the number in
+// WhatsApp during the review, so the owner may submit with email confirmed; owner approval in the CMS still
+// requires a confirmed WhatsApp.
+export function ownerCanSubmitForReview(
+  profile: OwnerContactVerificationProfile | null | undefined,
+  whatsappCodeAvailable: boolean
+): { ok: true } | { ok: false; code: "owner_email_not_verified" | "owner_whatsapp_not_verified" } {
+  if (profile?.email_verified !== true) return { ok: false, code: "owner_email_not_verified" };
+  if (profile?.whatsapp_verified !== true && whatsappCodeAvailable) {
+    return { ok: false, code: "owner_whatsapp_not_verified" };
+  }
+  return { ok: true };
+}
+
 async function twilioVerifyRequest(input: {
   path: "Verifications" | "VerificationCheck";
   body: URLSearchParams;

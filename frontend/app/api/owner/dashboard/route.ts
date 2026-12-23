@@ -1,5 +1,6 @@
 import { getOwnerInternalToken } from "@/lib/auth/ownerInternalAuth";
 import { NextRequest, NextResponse } from "next/server";
+import { ownerWhatsAppVerificationReady } from "@/lib/security/ownerContactVerification";
 import {
   getAuthenticatedOwner as getFreshOwnerAuth,
   ownerMustChangePassword,
@@ -516,6 +517,7 @@ export async function GET(req: NextRequest) {
       },
       ownerProfile,
       ownerDocumentStatus: buildOwnerDocumentStatus(ownerProfile),
+      whatsappCodeAvailable: ownerWhatsAppVerificationReady(),
       boats: ownerBoats,
       activeBookings,
       activeHolds,

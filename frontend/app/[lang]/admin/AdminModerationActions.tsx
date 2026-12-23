@@ -12,6 +12,8 @@ type Props = {
   documentId?: string | null;
   profileId?: number | null;
   status?: string | null;
+  /** Owners only: false shows "WhatsApp number confirmed" (admin confirmation while no code service runs). */
+  whatsappVerified?: boolean | null;
   onComplete?: () => void | Promise<void>;
 };
 
@@ -189,6 +191,7 @@ const copy = {
       archive: "Архивировать",
       unpublish: "Снять с публикации",
       block: "Заблокировать",
+      confirm_whatsapp: "Номер WhatsApp подтверждён",
     },
     experienceActions: {
       start_review: "Отправить на дополнительную проверку",
@@ -231,6 +234,10 @@ const copy = {
       experience_boat_required: "Маршрут не связан с лодкой.",
       linked_boat_not_published: "Сначала нужно опубликовать связанную лодку.",
       experience_not_approved: "Сначала нужно подтвердить маршрут.",
+      owner_email_not_verified: "Владелец ещё не подтвердил email.",
+      owner_whatsapp_not_verified: "Сначала подтвердите номер WhatsApp владельца (кнопка «Номер WhatsApp подтверждён»).",
+      whatsapp_already_verified: "Номер WhatsApp уже подтверждён.",
+      owner_whatsapp_missing: "У владельца не указан номер WhatsApp.",
     },
   },
   en: {
@@ -243,6 +250,7 @@ const copy = {
       archive: "Archive",
       unpublish: "Unpublish",
       block: "Block",
+      confirm_whatsapp: "WhatsApp number confirmed",
     },
     experienceActions: {
       start_review: "Send for extra review",
@@ -285,6 +293,10 @@ const copy = {
       experience_boat_required: "Route is not linked to a boat.",
       linked_boat_not_published: "Publish the linked boat first.",
       experience_not_approved: "Approve the route first.",
+      owner_email_not_verified: "The owner has not verified their email yet.",
+      owner_whatsapp_not_verified: "Confirm the owner's WhatsApp number first (button “WhatsApp number confirmed”).",
+      whatsapp_already_verified: "The WhatsApp number is already confirmed.",
+      owner_whatsapp_missing: "The owner has no WhatsApp number.",
     },
   },
   me: {
@@ -297,6 +309,7 @@ const copy = {
       archive: "Arhiviraj",
       unpublish: "Povuci objavu",
       block: "Blokiraj",
+      confirm_whatsapp: "WhatsApp broj potvrđen",
     },
     experienceActions: {
       start_review: "Pošalji na dodatnu provjeru",
@@ -339,6 +352,10 @@ const copy = {
       experience_boat_required: "Ruta nije povezana sa plovilom.",
       linked_boat_not_published: "Prvo objavite povezano plovilo.",
       experience_not_approved: "Prvo potvrdite rutu.",
+      owner_email_not_verified: "Vlasnik još nije potvrdio email.",
+      owner_whatsapp_not_verified: "Prvo potvrdite WhatsApp broj vlasnika (dugme „WhatsApp broj potvrđen“).",
+      whatsapp_already_verified: "WhatsApp broj je već potvrđen.",
+      owner_whatsapp_missing: "Vlasnik nema WhatsApp broj.",
     },
   },
 } satisfies Record<Lang, {
@@ -370,6 +387,7 @@ export default function AdminModerationActions({
   documentId,
   profileId,
   status,
+  whatsappVerified,
   onComplete,
 }: Props) {
   const ui = copy[lang];
@@ -386,8 +404,12 @@ export default function AdminModerationActions({
 
     if (entityType === "boat") return BOAT_ACTIONS[normalized] || [];
     if (entityType === "experience") return EXPERIENCE_ACTIONS[normalized] || [];
-    return OWNER_ACTIONS[normalized] || [];
-  }, [entityType, status]);
+    const ownerActions = OWNER_ACTIONS[normalized] || [];
+    // The comment records how the number was checked, e.g. "WhatsApp chat 23.12, number is his".
+    return whatsappVerified === false && normalized !== "blocked"
+      ? [{ id: "confirm_whatsapp", needsComment: true }, ...ownerActions]
+      : ownerActions;
+  }, [entityType, status, whatsappVerified]);
 
   async function runAction(action: ActionDefinition) {
     setMessage(null);

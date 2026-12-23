@@ -11,6 +11,7 @@ import {
   strapiLocaleFromLang,
   type LogicalBoat,
 } from "@/lib/adminUnifiedBoatWorkflow";
+import { ownerWhatsAppConfirmLink } from "@/lib/adminOwnerWhatsApp";
 import AdminBoatControlCenter from "./AdminBoatControlCenter";
 import AdminCrudManager from "./AdminCrudManager";
 import AdminModerationActions from "./AdminModerationActions";
@@ -103,6 +104,12 @@ const copy = {
       email: "Email",
       phone: "Телефон / WhatsApp",
       registered: "Дата регистрации",
+      emailVerified: "Email подтверждён",
+      whatsapp: "WhatsApp",
+      contactConfirmed: "подтверждён",
+      contactNotConfirmed: "не подтверждён",
+      writeWhatsApp: "Написать в WhatsApp",
+      whatsappConfirmHint: "Напишите владельцу, дождитесь ответа с этого номера, затем нажмите «Номер WhatsApp подтверждён» и укажите в комментарии, как проверили.",
       language: "Язык",
       status: "Статус",
       passport: "Паспорт",
@@ -237,6 +244,12 @@ const copy = {
       email: "Email",
       phone: "Phone / WhatsApp",
       registered: "Registration date",
+      emailVerified: "Email verified",
+      whatsapp: "WhatsApp",
+      contactConfirmed: "confirmed",
+      contactNotConfirmed: "not confirmed",
+      writeWhatsApp: "Write in WhatsApp",
+      whatsappConfirmHint: "Message the owner, wait for a reply from this number, then press “WhatsApp number confirmed” and write in the comment how you checked.",
       language: "Language",
       status: "Status",
       passport: "Passport document",
@@ -371,6 +384,12 @@ const copy = {
       email: "Email",
       phone: "Telefon / WhatsApp",
       registered: "Datum registracije",
+      emailVerified: "Email potvrđen",
+      whatsapp: "WhatsApp",
+      contactConfirmed: "potvrđen",
+      contactNotConfirmed: "nije potvrđen",
+      writeWhatsApp: "Piši na WhatsApp",
+      whatsappConfirmHint: "Pišite vlasniku, sačekajte odgovor sa ovog broja, zatim pritisnite „WhatsApp broj potvrđen“ i u komentaru navedite kako ste provjerili.",
       language: "Jezik",
       status: "Status",
       passport: "Pasoš",
@@ -1083,14 +1102,37 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
                       <dl className="admin-fields">
                         <div><dt>{ui.labels.registered}</dt><dd>{display(owner.created_at, lang)}</dd></div>
                         <div><dt>{ui.labels.language}</dt><dd>{display(owner.preferred_language, lang)}</dd></div>
+                        <div>
+                          <dt>{ui.labels.emailVerified}</dt>
+                          <dd>{owner.email_verified === true ? `✅ ${ui.labels.contactConfirmed}` : `⏳ ${ui.labels.contactNotConfirmed}`}</dd>
+                        </div>
+                        <div>
+                          <dt>{ui.labels.whatsapp}</dt>
+                          <dd>
+                            {owner.whatsapp_verified === true ? `✅ ${ui.labels.contactConfirmed}` : `⏳ ${ui.labels.contactNotConfirmed}`}
+                            {owner.whatsapp_number ? ` · ${display(owner.whatsapp_number, lang)}` : ""}
+                          </dd>
+                        </div>
                         <div><dt>{ui.labels.notes}</dt><dd>{display(owner.notes, lang)}</dd></div>
                         <div><dt>{ui.labels.rejectionReason}</dt><dd>{display(owner.rejection_reason, lang)}</dd></div>
                       </dl>
+                      {owner.whatsapp_verified !== true && owner.verification_status !== "blocked" ? (() => {
+                        const link = ownerWhatsAppConfirmLink(owner.whatsapp_number, owner.preferred_language);
+                        return link ? (
+                          <p className="admin-muted">
+                            <a className="button secondary" href={link} target="_blank" rel="noopener noreferrer">
+                              {ui.labels.writeWhatsApp}
+                            </a>{" "}
+                            {ui.labels.whatsappConfirmHint}
+                          </p>
+                        ) : null;
+                      })() : null}
                       <AdminModerationActions
                         lang={lang}
                         entityType="owner_profile"
                         profileId={asNumber(owner.profile_id ?? owner.id) ?? undefined}
                         status={asText(owner.verification_status)}
+                        whatsappVerified={owner.whatsapp_verified === true ? true : owner.whatsapp_verified === false ? false : null}
                         onComplete={loadDashboard}
                       />
                     </article>

@@ -10,6 +10,8 @@ type Props = {
     whatsapp_verified?: boolean | null;
     whatsapp_number?: string | null;
   };
+  /** false: no code service is configured; the Sharmar admin confirms the number in WhatsApp instead. */
+  whatsappCodeAvailable?: boolean;
   onVerified: () => Promise<void>;
 };
 
@@ -17,6 +19,8 @@ function copy(lang: string) {
   if (lang === "ru") {
     return {
       required: "Для отправки лодки на проверку обязательно подтвердите email и WhatsApp.",
+      requiredEmailOnly: "Для отправки лодки на проверку подтвердите email. WhatsApp подтвердит администратор.",
+      adminWillMessage: "Администратор Sharmar напишет вам в WhatsApp на этот номер, чтобы подтвердить его. Это нужно до одобрения профиля.",
       email: "Email",
       whatsapp: "WhatsApp",
       verified: "подтверждён",
@@ -38,6 +42,8 @@ function copy(lang: string) {
   if (lang === "me") {
     return {
       required: "Prije slanja plovila na provjeru morate potvrditi email i WhatsApp.",
+      requiredEmailOnly: "Da biste poslali brod na provjeru, potvrdite email. WhatsApp će potvrditi administrator.",
+      adminWillMessage: "Administrator Sharmar će vam pisati na WhatsApp na ovaj broj da ga potvrdi. To je potrebno prije odobrenja profila.",
       email: "Email",
       whatsapp: "WhatsApp",
       verified: "potvrđen",
@@ -58,6 +64,8 @@ function copy(lang: string) {
   }
   return {
     required: "Verify both email and WhatsApp before submitting a boat for review.",
+    requiredEmailOnly: "To send a boat for review, verify your email. The Sharmar admin will confirm your WhatsApp.",
+    adminWillMessage: "The Sharmar admin will message you on WhatsApp at this number to confirm it. This is needed before your profile is approved.",
     email: "Email",
     whatsapp: "WhatsApp",
     verified: "verified",
@@ -104,6 +112,7 @@ export function OwnerContactVerificationPanel({
   lang,
   ownerEmail,
   profile,
+  whatsappCodeAvailable = true,
   onVerified,
 }: Props) {
   const ui = copy(lang);
@@ -202,8 +211,10 @@ export function OwnerContactVerificationPanel({
           : "rgba(234,179,8,0.08)",
       }}
     >
-      {!emailVerified || !whatsappVerified ? (
-        <p style={{ margin: "0 0 12px", fontWeight: 700 }}>{ui.required}</p>
+      {!emailVerified || (!whatsappVerified && whatsappCodeAvailable) ? (
+        <p style={{ margin: "0 0 12px", fontWeight: 700 }}>
+          {whatsappCodeAvailable ? ui.required : ui.requiredEmailOnly}
+        </p>
       ) : null}
 
       <div style={{ display: "grid", gap: 14 }}>
@@ -232,7 +243,10 @@ export function OwnerContactVerificationPanel({
             {ui.whatsapp}: {whatsappVerified ? `✅ ${ui.verified}` : `⏳ ${ui.pending}`}
             {profile.whatsapp_number ? ` · ${profile.whatsapp_number}` : ""}
           </div>
-          {!whatsappVerified ? (
+          {!whatsappVerified && !whatsappCodeAvailable ? (
+            <p className="kicker" style={{ margin: "8px 0 0" }}>{ui.adminWillMessage}</p>
+          ) : null}
+          {!whatsappVerified && whatsappCodeAvailable ? (
             <>
               <button
                 className="button secondary"

@@ -19,6 +19,9 @@ function fakeCms(params?: {
 	  publishFailure?: boolean;
 	  publishedLocales?: string[];
 	  routeLatestStatus?: string;
+	  whatsappVerified?: boolean;
+	  whatsappNumber?: string | null;
+	  emailVerified?: boolean;
 	}) {
 	  const calls: Array<{ name: string; payload: unknown }> = [];
 	  const locales = params?.locales ?? ["ru", "en", "sr-Latn-ME"];
@@ -34,6 +37,7 @@ function fakeCms(params?: {
 	    moderation_status: params?.publishedLocales?.includes(locale) ? "published" : params?.boatStatus ?? "submitted",
 	    owner_user_id: 10,
 	    created_by_id: 10,
+	    capacity: 10,
 	    home_marina: params?.boatMissingMarina
 	      ? null
 	      : { id: 30, documentId: "marina-doc", name: "Porto Montenegro" },
@@ -49,6 +53,7 @@ function fakeCms(params?: {
 	        title: params?.routeIncomplete && locale === "en" ? "" : `Petrovac ${locale}`,
 	        slug: `petrovac-${locale}`,
 	        duration_hours: 6,
+	        max_guests: 8,
 	        price: 500,
 	        currency: "EUR",
 	        is_active: false,
@@ -59,6 +64,10 @@ function fakeCms(params?: {
   const ownerProfile = {
     id: 20,
     verification_status: params?.ownerStatus ?? "approved",
+    // Owner approval needs a verified e-mail and WhatsApp (rule added after these tests were written).
+    email_verified: params?.emailVerified ?? true,
+    whatsapp_verified: params?.whatsappVerified ?? true,
+    whatsapp_number: params?.whatsappNumber === undefined ? "+38267000001" : params.whatsappNumber,
     documents_uploaded_at: "2026-07-01T00:00:00.000Z",
     verified_at: null,
     rejected_at: null,
@@ -216,77 +225,58 @@ test("start review updates every locale and writes an audit event", async () => 
 });
 
 test("publish requires approved owner, three locales and media", async () => {
-  const missingLocale = fakeCms({
-    boatStatus: "approved",
-    locales: ["ru", "en"],
-  });
-
-  let result = await createAdminModerationService(
-    missingLocale.cms as never
-  ).moderate({
+  // Publishing one locale of a boat is refused: boats are published only together with all
+  // locales and their routes (publish_logical_boat).
+  let result = await createAdminModerationService(fakeCms({ boatStatus: "approved" }).cms as never).moderate({
     entityType: "boat",
     documentId: "boat-doc",
     action: "publish",
     actor: "runtime-admin",
   });
-
   assert.equal(result.ok, false);
-  assert.equal(result.body.code, "required_locales_missing");
+  assert.equal(result.body.code, "unified_publication_required");
 
-  const missingMedia = fakeCms({
-    boatStatus: "approved",
-    mediaCount: 0,
-  });
-
-  result = await createAdminModerationService(
-    missingMedia.cms as never
-  ).moderate({
+  const missingLocale = fakeCms({ boatStatus: "approved", locales: ["ru", "en"] });
+  result = await createAdminModerationService(missingLocale.cms as never).moderate({
     entityType: "boat",
     documentId: "boat-doc",
-    action: "publish",
+    action: "publish_logical_boat",
     actor: "runtime-admin",
   });
-
   assert.equal(result.ok, false);
-  assert.equal(result.body.code, "boat_media_required");
+  assert.equal(result.body.code, "unified_publication_blocked");
+  assert.ok((result.body.blockers as string[]).includes("required_boat_locales_missing"));
+  assert.equal(missingLocale.calls.some((call) => call.name.endsWith("documents.publish")), false);
 
-  const ready = fakeCms({
-    boatStatus: "approved",
-  });
-
-  result = await createAdminModerationService(
-    ready.cms as never
-  ).moderate({
+  const missingMedia = fakeCms({ boatStatus: "approved", mediaCount: 0 });
+  result = await createAdminModerationService(missingMedia.cms as never).moderate({
     entityType: "boat",
     documentId: "boat-doc",
-    action: "publish",
+    action: "publish_logical_boat",
     actor: "runtime-admin",
   });
+  assert.equal(result.ok, false);
+  assert.ok((result.body.blockers as string[]).includes("boat_media_required"));
 
+  const notApprovedOwner = fakeCms({ boatStatus: "approved", ownerStatus: "under_review" });
+  result = await createAdminModerationService(notApprovedOwner.cms as never).moderate({
+    entityType: "boat",
+    documentId: "boat-doc",
+    action: "publish_logical_boat",
+    actor: "runtime-admin",
+  });
+  assert.equal(result.ok, false);
+  assert.ok((result.body.blockers as string[]).includes("owner_not_approved"));
+
+  const ready = fakeCms({ boatStatus: "approved" });
+  result = await createAdminModerationService(ready.cms as never).moderate({
+    entityType: "boat",
+    documentId: "boat-doc",
+    action: "publish_logical_boat",
+    actor: "runtime-admin",
+  });
   assert.equal(result.ok, true);
-  assert.equal(
-    ready.calls.filter((call) =>
-      call.name.endsWith("documents.publish")
-    ).length,
-    3
-  );
-
-  const updateIndexes = ready.calls
-    .map((call, index) =>
-      call.name.endsWith("documents.update") ? index : -1
-    )
-    .filter((index) => index >= 0);
-  const publishIndexes = ready.calls
-    .map((call, index) =>
-      call.name.endsWith("documents.publish") ? index : -1
-    )
-    .filter((index) => index >= 0);
-
-  assert.equal(updateIndexes.length, 3);
-  assert.equal(publishIndexes.length, 3);
-  assert.ok(
-    Math.max(...updateIndexes) < Math.min(...publishIndexes)
-  );
+  assert.equal(ready.calls.filter((call) => call.name === "api::boat.boat.documents.publish").length, 3);
 });
 
 test("owner approval requires at least one uploaded document", async () => {
@@ -490,4 +480,60 @@ test("unified boat publication compensates and reports failure on partial publis
   assert.equal(result.ok, false);
   assert.equal(result.body.code, "unified_publication_failed");
   assert.equal(setup.calls.some((call) => call.name.endsWith("documents.unpublish")), true);
+});
+
+// WhatsApp free stage (decision 23.12.2026): the admin confirms the number when no code service is set up.
+test("admin confirms an owner's WhatsApp with a comment; it is journaled and moves the status forward", async () => {
+  const setup = fakeCms({ ownerStatus: "email_verified", whatsappVerified: false });
+  const service = createAdminModerationService(setup.cms as never);
+
+  let result = await service.moderate({ entityType: "owner_profile", profileId: 20, action: "confirm_whatsapp", actor: "runtime-admin" });
+  assert.equal(result.ok, false);
+  assert.equal(result.body.code, "comment_required");
+
+  result = await service.moderate({
+    entityType: "owner_profile",
+    profileId: 20,
+    action: "confirm_whatsapp",
+    comment: "Переписка в WhatsApp 23.12, номер его",
+    actor: "runtime-admin",
+  });
+  assert.equal(result.ok, true);
+  assert.equal((result.body as JsonObject).verificationStatus, "whatsapp_verified");
+  const update = setup.calls.find((c) => c.name === "api::owner-profile.owner-profile.update");
+  assert.deepEqual((update!.payload as JsonObject).data, { whatsapp_verified: true, verification_status: "whatsapp_verified" });
+  const audit = setup.calls.find((c) => c.name === "api::moderation-event.moderation-event.create");
+  assert.ok(audit, "journaled");
+});
+
+test("admin WhatsApp confirmation keeps later statuses and refuses verified, missing or blocked", async () => {
+  let setup = fakeCms({ ownerStatus: "documents_uploaded", whatsappVerified: false });
+  let result = await createAdminModerationService(setup.cms as never).moderate({
+    entityType: "owner_profile", profileId: 20, action: "confirm_whatsapp", comment: "Позвонил", actor: "a",
+  });
+  assert.equal(result.ok, true);
+  assert.equal((result.body as JsonObject).verificationStatus, "documents_uploaded");
+
+  for (const [params, code] of [
+    [{ ownerStatus: "email_verified", whatsappVerified: true }, "whatsapp_already_verified"],
+    [{ ownerStatus: "email_verified", whatsappVerified: false, whatsappNumber: null }, "owner_whatsapp_missing"],
+    [{ ownerStatus: "blocked", whatsappVerified: false }, "transition_not_allowed"],
+  ] as const) {
+    setup = fakeCms(params as never);
+    result = await createAdminModerationService(setup.cms as never).moderate({
+      entityType: "owner_profile", profileId: 20, action: "confirm_whatsapp", comment: "Позвонил", actor: "a",
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.body.code, code);
+    assert.equal(setup.calls.some((c) => c.name.endsWith(".update")), false);
+  }
+});
+
+test("owner approval still needs a confirmed WhatsApp", async () => {
+  const setup = fakeCms({ ownerStatus: "under_review", whatsappVerified: false });
+  const result = await createAdminModerationService(setup.cms as never).moderate({
+    entityType: "owner_profile", profileId: 20, action: "approve", actor: "a",
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.body.code, "owner_whatsapp_not_verified");
 });

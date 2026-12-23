@@ -770,6 +770,7 @@ type ApiPayload = {
   };
   ownerProfile?: OwnerProfile | null;
   ownerDocumentStatus?: OwnerDocumentStatus;
+  whatsappCodeAvailable?: boolean;
   boats?: OwnerBoat[];
   activeBookings?: OccupancyItem[];
   activeHolds?: OccupancyItem[];
@@ -1928,9 +1929,11 @@ const boats = useMemo(() => data?.boats ?? [], [data]);
   const activeBookingsCount = Array.isArray(data?.activeBookings) ? data.activeBookings.length : 0;
   const activeHoldsCount = Array.isArray(data?.activeHolds) ? data.activeHolds.length : 0;
   const recentActivityCount = Array.isArray(data?.recentActivity) ? data.recentActivity.length : 0;
+  // Without a WhatsApp code service the admin confirms the number during review (see ownerCanSubmitForReview).
+  const whatsappByAdmin = data?.whatsappCodeAvailable === false;
   const contactsVerified =
     data?.ownerProfile?.email_verified === true &&
-    data?.ownerProfile?.whatsapp_verified === true;
+    (data?.ownerProfile?.whatsapp_verified === true || whatsappByAdmin);
   const upcomingBookingsCount = ownerCalendarEvents.filter(
     (event) => event.displayType === "confirmed" && isUpcomingCalendarEvent(event)
   ).length;
@@ -2191,6 +2194,7 @@ useEffect(() => {
               lang={lang}
               ownerEmail={data.owner?.email}
               profile={data.ownerProfile}
+              whatsappCodeAvailable={data.whatsappCodeAvailable !== false}
               onVerified={refreshDashboard}
             />
           </div>
@@ -2631,11 +2635,17 @@ useEffect(() => {
                       <div id={boatSetupAnchor(boat, "submit-review")} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
                         {!contactsVerified ? (
                           <p className="kicker" style={{ margin: 0, color: "#b45309", flexBasis: "100%" }}>
-                            {lang === "ru"
-                              ? "Сначала подтвердите email и WhatsApp."
-                              : lang === "me"
-                                ? "Prvo potvrdite email i WhatsApp."
-                                : "Verify email and WhatsApp first."}
+                            {whatsappByAdmin
+                              ? lang === "ru"
+                                ? "Сначала подтвердите email."
+                                : lang === "me"
+                                  ? "Prvo potvrdite email."
+                                  : "Verify your email first."
+                              : lang === "ru"
+                                ? "Сначала подтвердите email и WhatsApp."
+                                : lang === "me"
+                                  ? "Prvo potvrdite email i WhatsApp."
+                                  : "Verify email and WhatsApp first."}
                           </p>
                         ) : null}
                         <form
