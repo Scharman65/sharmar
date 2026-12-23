@@ -10,6 +10,7 @@ import {
   tripFeeText,
   tripStateText,
   tripTexts,
+  tripWhenText,
   type TripView,
 } from "./tripConfirmation";
 
@@ -85,4 +86,18 @@ test("the page is not indexed and hides the link from other sites", () => {
   const route = readFileSync(new URL("../app/api/trip/[token]/route.ts", import.meta.url), "utf8");
   assert.match(route, /ownerInternalHeader\(\)/);
   assert.match(route, /\/api\/trip-confirmations\/\$\{encodeURIComponent\(token\)\}\/respond/);
+});
+
+test("the page shows the time like the e-mails: Montenegro time in words", () => {
+  const s = "2026-12-24T09:00:00.000Z";
+  const e = "2026-12-24T15:00:00.000Z";
+  assert.match(tripWhenText(s, e, "ru"), /^четверг, 24 декабря 2026 г\., 10:00–16:00 \(время Черногории\)$/);
+  assert.equal(tripWhenText(s, e, "en"), "Thursday, 24 December 2026, 10:00–16:00 (Montenegro time)");
+  assert.match(tripWhenText(s, e, "me"), /24\. decembar 2026\..*10:00–16:00 \(crnogorsko vrijeme\)$/);
+  // Summer time: UTC+2.
+  assert.match(tripWhenText("2027-07-01T08:00:00Z", "2027-07-01T12:00:00Z", "en"), /10:00–14:00 \(Montenegro time\)$/);
+  assert.equal(tripWhenText("bad", e, "ru"), "");
+  const page = readFileSync(new URL("../app/[lang]/trip/[token]/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /tripWhenText\(view\.trip_start_utc, view\.trip_end_utc, lang\)/);
+  assert.doesNotMatch(page, /formatBookingRange/);
 });

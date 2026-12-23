@@ -2,8 +2,7 @@
 import type { Metadata } from "next";
 import { isLang, type Lang } from "@/i18n";
 import { ownerInternalHeader } from "@/lib/auth/ownerInternalAuth";
-import { formatBookingRange } from "@/lib/bookingTime";
-import { isTripView, TRIP_TOKEN_PATTERN, tripTexts, type TripView } from "@/lib/tripConfirmation";
+import { isTripView, TRIP_TOKEN_PATTERN, tripTexts, tripWhenText, type TripView } from "@/lib/tripConfirmation";
 import TripActions from "./TripActions";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +58,7 @@ export default async function TripPage({ params }: Props) {
       <h1 style={{ fontSize: 26, marginBottom: 16 }}>{view.role === "owner" ? t.titleOwner : t.titleGuest}</h1>
       <section style={{ padding: 16, borderRadius: 12, border: "1px solid rgba(255,255,255,0.14)", background: "rgba(255,255,255,0.04)" }}>
         {row(t.boat, view.boat_title)}
-        {row(t.when, formatBookingRange(view.trip_start_utc, view.trip_end_utc, lang))}
+        {row(t.when, tripWhenText(view.trip_start_utc, view.trip_end_utc, lang))}
         {row(t.where, view.location_name)}
         {row(t.ref, view.reference)}
       </section>

@@ -175,6 +175,28 @@ export function tripStateText(view: TripView, lang: Lang | string): string | nul
   return null;
 }
 
+const TRIP_TIME_ZONE = "Europe/Podgorica";
+const TRIP_LOCALE: Record<string, string> = { en: "en-GB", ru: "ru-RU", me: "sr-Latn-ME" };
+const TRIP_ZONE_LABEL: Record<string, string> = { en: "Montenegro time", ru: "время Черногории", me: "crnogorsko vrijeme" };
+
+// Same wording as the reminder e-mails: "четверг, 24 декабря 2026 г., 10:00–16:00 (время Черногории)".
+export function tripWhenText(startIso: string, endIso: string, lang: Lang | string): string {
+  const l = lang === "ru" || lang === "me" ? lang : "en";
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return "";
+  const day = new Intl.DateTimeFormat(TRIP_LOCALE[l], {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: TRIP_TIME_ZONE,
+  }).format(start);
+  const time = (d: Date) =>
+    new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TRIP_TIME_ZONE }).format(d);
+  return `${day}, ${time(start)}–${time(end)} (${TRIP_ZONE_LABEL[l]})`;
+}
+
 export function tripFeeText(view: TripView): string | null {
   return typeof view.fee_amount === "number" && Number.isFinite(view.fee_amount) && view.fee_amount > 0
     ? `${view.fee_amount} ${view.currency || "EUR"}`

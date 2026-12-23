@@ -64,7 +64,8 @@ export default factories.createCoreController("api::boat.boat", ({ strapi }) => 
         b.owner_viber as owner_viber,
         u.confirmed as owner_confirmed,
         u.blocked as owner_blocked,
-        op.verification_status as owner_verification_status
+        op.verification_status as owner_verification_status,
+        op.preferred_language as owner_language
       from public.boats b
       left join public.up_users u
         on u.id = coalesce(b.owner_user_id, b.created_by_id)
@@ -123,6 +124,7 @@ export default factories.createCoreController("api::boat.boat", ({ strapi }) => 
         owner_phone: row.owner_phone || null,
         owner_whatsapp: row.owner_whatsapp || null,
         owner_viber: row.owner_viber || null,
+        owner_language: ["en", "ru", "me"].includes(String(row.owner_language || "")) ? row.owner_language : null,
         notifications_allowed: true,
       },
     };

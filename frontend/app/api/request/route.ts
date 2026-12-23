@@ -455,6 +455,8 @@ type OwnerContact = {
   owner_phone: string | null;
   owner_whatsapp: string | null;
   owner_viber: string | null;
+  // The owner's own language (owner profile); owner e-mails and the owner page use it.
+  owner_language: "en" | "ru" | "me" | null;
   notifications_allowed?: boolean;
 };
 
@@ -472,8 +474,8 @@ function detectLangFromRequest(req: Request): "en" | "ru" | "me" {
   return "en";
 }
 
-function buildOwnerUrl(req: Request, token: string): string {
-  const lang = detectLangFromRequest(req);
+function buildOwnerUrl(req: Request, token: string, ownerLang?: "en" | "ru" | "me" | null): string {
+  const lang = ownerLang ?? detectLangFromRequest(req);
   const origin = new URL(req.url).origin;
   return `${origin}/${lang}/owner/${encodeURIComponent(token)}`;
 }
@@ -495,8 +497,10 @@ async function getOwnerContactBySlug(slug: string): Promise<OwnerContact | null>
   const owner_whatsapp = typeof data.owner_whatsapp === "string" && data.owner_whatsapp.trim().length ? data.owner_whatsapp.trim() : null;
   const owner_viber = typeof data.owner_viber === "string" && data.owner_viber.trim().length ? data.owner_viber.trim() : null;
   const notifications_allowed = data.notifications_allowed === true;
+  const owner_language =
+    data.owner_language === "en" || data.owner_language === "ru" || data.owner_language === "me" ? data.owner_language : null;
 
-  return { owner_email, owner_phone, owner_whatsapp, owner_viber, notifications_allowed };
+  return { owner_email, owner_phone, owner_whatsapp, owner_viber, owner_language, notifications_allowed };
 }
 
 async function claimNotificationDelivery(input: {
@@ -730,8 +734,6 @@ export async function POST(req: Request) {
     const bookingMode: "instant" | "request" = created.booking_mode === "instant" ? "instant" : "request";
     const ownerResponseDueAt = typeof created.owner_response_due_at === "string" ? created.owner_response_due_at : null;
     const paymentDueAt = typeof created.payment_due_at === "string" ? created.payment_due_at : null;
-    const ownerUrl = buildOwnerUrl(req, ownerToken);
-
     let ownerContact: OwnerContact | null = null;
     let ownerNotificationResults: NotificationResult[] = [];
 
@@ -740,6 +742,10 @@ export async function POST(req: Request) {
     } catch (e) {
       console.error("OWNER_CONTACT_LOOKUP_FAILED", e);
     }
+
+    // The owner reads in their own language (owner profile), not the guest's; unknown → English.
+    const ownerLocale = ownerContact?.owner_language ?? "en";
+    const ownerUrl = buildOwnerUrl(req, ownerToken, ownerContact?.owner_language ?? null);
 
     if (
       id > 0 &&
@@ -784,7 +790,7 @@ export async function POST(req: Request) {
         ownerNotificationResults = await notifyOwnerOfBookingRequest({
           requestId: id,
           publicToken,
-          locale: emailLocale,
+          locale: ownerLocale,
           boatTitle: p.boatTitle || p.boatSlug,
           boatSlug: p.boatSlug,
           ownerUrl,

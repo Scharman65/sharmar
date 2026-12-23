@@ -21,7 +21,7 @@ test("owner actions require owner rights and a same-origin request", () => {
 test("booking request issues a separate secret owner token and never returns the owner link", () => {
   const src = read(root, "app/api/request/route.ts");
   assert.match(src, /owner_token_hash: ownerTokenHash/);
-  assert.match(src, /buildOwnerUrl\(req, ownerToken\)/);
+  assert.match(src, /buildOwnerUrl\(req, ownerToken[,)]/);
   assert.doesNotMatch(src, /buildOwnerUrl\(req, publicToken\)/);
   assert.doesNotMatch(src, /token: publicToken,\n\s*ownerUrl,/);
 });
