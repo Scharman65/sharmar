@@ -680,12 +680,13 @@ function incompleteExperiencePublishLocales(rows: ExperienceRow[]): Locale[] {
 function experienceGuestCapacityBlocker(
   rows: ExperienceRow[]
 ): string | null {
+  // A route without its own guest limit takes the boat's capacity (decision 23.12.2026): older routes had no
+  // limit and blocked publication. A limit that is set must be a whole number of at least 1.
   if (
     rows.some(
       (row) =>
-        row.max_guests === null ||
-        !Number.isInteger(row.max_guests) ||
-        row.max_guests < 1
+        row.max_guests !== null &&
+        (!Number.isInteger(row.max_guests) || row.max_guests < 1)
     )
   ) {
     return "route_max_guests_required";

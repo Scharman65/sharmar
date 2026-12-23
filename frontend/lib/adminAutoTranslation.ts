@@ -134,3 +134,13 @@ export function runErrorText(code: string, lang: AutoLang): string {
   if (t.errors[code]) return t.errors[code];
   return t.failed(code, 1);
 }
+
+/** Translation problems to show among the boat card's blockers (empty when translated or never translated). */
+export function translationProblemLines(job: TranslationJob | null, lang: AutoLang, routeTitle: (id: string) => string | null): string[] {
+  if (!job) return [];
+  // "needs_source" (older boat in several languages) is not a problem by itself: the publication check still
+  // catches untranslated text, and the translation block explains how to translate again.
+  if (job.status === "failed") return [T[lang].failed(job.lastError || "error", job.attempts)];
+  if (job.status === "needs_review") return warningLines(job, lang, routeTitle);
+  return [];
+}

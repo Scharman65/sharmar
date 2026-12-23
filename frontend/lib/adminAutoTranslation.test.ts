@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { runErrorText, statusLine, warningLines, type TranslationJob } from "./adminAutoTranslation";
+import { runErrorText, statusLine, translationProblemLines, warningLines, type TranslationJob } from "./adminAutoTranslation";
 
 const when = (iso: string | null) => (iso ? "23.12 22:10" : "—");
 const job = (patch: Partial<TranslationJob>): TranslationJob => ({
@@ -43,4 +43,15 @@ test("warnings name the route", () => {
     "Маршрут «Петровац» не переведён: ME.",
   ]);
   assert.equal(runErrorText("translation_busy", "ru"), "Перевод уже идёт, подождите минуту.");
+});
+
+test("only failed or untranslated jobs become card blockers", () => {
+  const title = () => null;
+  assert.deepEqual(translationProblemLines(null, "ru", title), []);
+  assert.deepEqual(translationProblemLines(job({}), "ru", title), []);
+  assert.deepEqual(translationProblemLines(job({ status: "needs_source", sourceLocale: null }), "ru", title), []);
+  assert.equal(translationProblemLines(job({ status: "failed", lastError: "openai_timeout", attempts: 3 }), "ru", title).length, 1);
+  assert.deepEqual(translationProblemLines(job({ status: "needs_review", warnings: ["boat_translation_needed:en"] }), "en", title), [
+    "The boat is not translated: EN. Open Translations and translate again.",
+  ]);
 });

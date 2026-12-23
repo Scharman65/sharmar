@@ -21,6 +21,7 @@ function fakeCms(params?: {
 	  routeLatestStatus?: string;
 	  whatsappVerified?: boolean;
 	  boatTextRows?: Array<Record<string, unknown>>;
+	  routeMaxGuests?: number | null;
 	  routeTextRows?: Array<Record<string, unknown>>;
 	  whatsappNumber?: string | null;
 	  emailVerified?: boolean;
@@ -55,7 +56,7 @@ function fakeCms(params?: {
 	        title: params?.routeIncomplete && locale === "en" ? "" : `Petrovac ${locale}`,
 	        slug: `petrovac-${locale}`,
 	        duration_hours: 6,
-	        max_guests: 8,
+	        max_guests: params?.routeMaxGuests === undefined ? 8 : params.routeMaxGuests,
 	        price: 500,
 	        currency: "EUR",
 	        is_active: false,
@@ -570,4 +571,20 @@ test("unified publication is blocked while a translation is missing", async () =
   assert.ok(blockers.includes("boat_translation_needed:en"), JSON.stringify(blockers));
   assert.ok(blockers.some((b) => b.startsWith("route_translation_needed:") && b.endsWith(":en")), JSON.stringify(blockers));
   assert.equal(setup.calls.some((c) => c.name.includes(".publish")), false);
+});
+
+// A route without its own guest limit uses the boat's capacity (decision 23.12.2026); a wrong limit still blocks.
+test("route without a guest limit publishes; a zero limit still blocks", async () => {
+  let setup = fakeCms({ routeMaxGuests: null });
+  let result = await createAdminModerationService(setup.cms as never).moderate({
+    entityType: "boat", documentId: "boat-doc", action: "publish_logical_boat", actor: "a",
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.body));
+
+  setup = fakeCms({ routeMaxGuests: 0 });
+  result = await createAdminModerationService(setup.cms as never).moderate({
+    entityType: "boat", documentId: "boat-doc", action: "publish_logical_boat", actor: "a",
+  });
+  assert.equal(result.ok, false);
+  assert.ok(((result.body as JsonObject).blockers as string[]).some((b) => b.startsWith("route_max_guests_required:")));
 });

@@ -25,7 +25,8 @@ import {
 } from "@/lib/adminMarketplaceControlCenter";
 import AdminCrudManager from "./AdminCrudManager";
 import AdminAutoTranslation from "./AdminAutoTranslation";
-import type { TranslationJob } from "@/lib/adminAutoTranslation";
+import { translationProblemLines, type TranslationJob } from "@/lib/adminAutoTranslation";
+import { vesselTypeLabel } from "@/lib/boatClassification";
 import { bookingReference } from "@/lib/bookingReference";
 import { bookingStatusLabel } from "@/lib/bookingStatusLabels";
 import { ownerDateTimeText } from "@/lib/ownerDashboardLabels";
@@ -477,6 +478,28 @@ const moderationStatusLabels: Record<Lang, Record<string, string>> = {
 };
 
 const noBlockers = { ru: "Нет блокеров", en: "No blockers", me: "Nema blokera" } satisfies Record<Lang, string>;
+
+const guestsWord = { ru: "гостей", en: "guests", me: "gostiju" } satisfies Record<Lang, string>;
+
+// Owner verification statuses (the boat labels said "Ready to publish" for an approved owner).
+const ownerStatusLabels: Record<Lang, Record<string, string>> = {
+  ru: { new: "Новый", email_verified: "Email подтверждён", whatsapp_verified: "WhatsApp подтверждён", documents_uploaded: "Документы загружены", under_review: "На проверке", approved: "Одобрен", rejected: "Отклонён", blocked: "Заблокирован" },
+  en: { new: "New", email_verified: "Email verified", whatsapp_verified: "WhatsApp verified", documents_uploaded: "Documents uploaded", under_review: "Under review", approved: "Approved", rejected: "Rejected", blocked: "Blocked" },
+  me: { new: "Novi", email_verified: "Email potvrđen", whatsapp_verified: "WhatsApp potvrđen", documents_uploaded: "Dokumenti postavljeni", under_review: "U provjeri", approved: "Odobren", rejected: "Odbijen", blocked: "Blokiran" },
+};
+
+function ownerStatusLabel(value: unknown, lang: Lang): string {
+  const status = asText(value);
+  return ownerStatusLabels[lang][status] ?? (status || missing[lang]);
+}
+
+// Refund markers only make sense once money was paid (or a refund was already marked).
+const PAID_REQUEST_STATUSES = new Set(["paid_pending_owner", "confirmed", "completed", "paid_conflict", "paid_needs_review"]);
+function refundRelevant(request: JsonRecord): boolean {
+  if (externalRefundStatus(request) !== "none") return true;
+  if (PAID_REQUEST_STATUSES.has(asText(request.status))) return true;
+  return asText(request.cancellation_reason).includes("after_payment");
+}
 
 function moderationStatusLabel(value: unknown, lang: Lang): string {
   const status = asText(value);
@@ -950,7 +973,15 @@ export default function AdminBoatControlCenter({
                       ) : <p className="admin-muted">{ui.photos}: {missing[lang]}</p>}
 
                       <dl className="admin-fields compact">
-                        <div><dt>{ui.characteristics}</dt><dd>{display(primary.boat_type, lang)} · {display(primary.capacity, lang)} · {display(primary.year, lang)}</dd></div>
+                        <div>
+                          <dt>{ui.characteristics}</dt>
+                          <dd>
+                            {vesselTypeLabel(primary.vesselType ?? primary.boat_type, lang)}
+                            {" · "}
+                            {asNumber(primary.capacity) !== null ? `${asNumber(primary.capacity)} ${guestsWord[lang]}` : missing[lang]}
+                            {asNumber(primary.year) !== null ? ` · ${asNumber(primary.year)}` : ""}
+                          </dd>
+                        </div>
                         <div><dt>{ui.marina}</dt><dd>{display(row.marinaName, lang)}</dd></div>
                         <div><dt>{ui.bookings}</dt><dd>{rowBookingPreviewComplete ? counters.requests : "—"}</dd></div>
                         <div><dt>{ui.paidAmount}</dt><dd>{rowFinancialPreviewComplete ? amountLines(row.financialByCurrency, "bookingPaid") || missing[lang] : "—"}</dd></div>
@@ -960,11 +991,19 @@ export default function AdminBoatControlCenter({
 
                       <section>
                         <h4>{ui.blockers}</h4>
-                        {row.dataQualityIssues.length ? (
-                          <ul>{row.dataQualityIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
-                        ) : (
-                          <p className="admin-success">{noBlockers[lang]}</p>
-                        )}
+                        {(() => {
+                          const job = translationJobs[boat.documentId] ?? null;
+                          const translationIssues = translationProblemLines(job, lang, (routeDocumentId) => {
+                            const route = boat.routes.find((item) => item.documentId === routeDocumentId);
+                            return route ? asText(route.primary.title) || null : null;
+                          });
+                          const issues = [...row.dataQualityIssues, ...translationIssues];
+                          return issues.length ? (
+                            <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
+                          ) : (
+                            <p className="admin-success">{noBlockers[lang]}</p>
+                          );
+                        })()}
                       </section>
 
                       <section className="locale-grid" aria-label={ui.locales}>
@@ -1055,6 +1094,7 @@ export default function AdminBoatControlCenter({
                                 {" · "}{display(request.experience_title, lang)}
                                 {" · "}{ownerDateTimeText(String(request.created_at ?? request.createdAt ?? ""), lang)}
                                 {" · "}{adminMoney(asNumber(request.customer_total_amount), asText(request.currency) || "EUR")}
+                                {refundRelevant(request) ? (
                                 <div className={`external-marker ${externalRefundStatus(request)}`}>
                                   <span>
                                     {externalRefundStatus(request) === "required"
@@ -1080,6 +1120,7 @@ export default function AdminBoatControlCenter({
                                     ))}
                                   </div>
                                 </div>
+                                ) : null}
                               </li>
                             ))}
                           </ul>
@@ -1094,7 +1135,7 @@ export default function AdminBoatControlCenter({
                           <div><dt>{ui.phone}</dt><dd>{display(contact.phone, lang)}</dd></div>
                           <div><dt>{ui.whatsapp}</dt><dd>{display(contact.whatsapp, lang)}</dd></div>
                           <div><dt>{ui.viber}</dt><dd>{display(contact.viber, lang)}</dd></div>
-                          <div><dt>{ui.ownerStatus}</dt><dd><span className="status-badge">{moderationStatusLabel(contact.status, lang)}</span></dd></div>
+                          <div><dt>{ui.ownerStatus}</dt><dd><span className="status-badge">{ownerStatusLabel(contact.status, lang)}</span></dd></div>
                         </dl>
                       </section>
 

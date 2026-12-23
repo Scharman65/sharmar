@@ -17,6 +17,7 @@ import AdminBoatControlCenter from "./AdminBoatControlCenter";
 import AdminCrudManager from "./AdminCrudManager";
 import AdminModerationActions from "./AdminModerationActions";
 import AdminBookingsSection from "./AdminBookingsSection";
+import AdminTranslationsSection from "./AdminTranslationsSection";
 
 type Section = "overview" | "bookings" | "owners" | "documents" | "boats" | "routes" | "media" | "translations" | "events";
 type JsonRecord = Record<string, unknown>;
@@ -1225,7 +1226,6 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
                     const missingFields = Array.from(
                       new Set(route.rows.flatMap((row) => textArray(row.missing_required_fields)))
                     ).filter((field) => !(hasBoat && field.trim().toLowerCase() === "boat"));
-                    const maxGuestsMissing = asNumber(primary.max_guests) === null;
                     const history = routeEvents(primary, events);
 
                     return (
@@ -1254,12 +1254,11 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
                           </p>
                         ) : null}
 
-                        {!hasBoat || maxGuestsMissing || missingFields.length ? (
+                        {!hasBoat || missingFields.length ? (
                           <div className="admin-warning">
                             <strong>{ui.labels.blockers}</strong>
                             <ul>
                               {!hasBoat ? <li>{ui.routeNotAssigned}</li> : null}
-                              {maxGuestsMissing ? <li>{ui.labels.maxGuests}</li> : null}
                               {missingFields.map((field) => <li key={field}>{field}</li>)}
                             </ul>
                           </div>
@@ -1270,7 +1269,18 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
                           <div><dt>{ui.labels.linkedBoat}</dt><dd>{hasBoat ? display(primary.boatTitle, lang) : ui.routeNotAssigned}</dd></div>
                           <div><dt>{ui.labels.duration}</dt><dd>{display(primary.duration_hours, lang)}</dd></div>
                           <div><dt>{ui.labels.price}</dt><dd>{routePrice(primary, lang)}</dd></div>
-                          <div><dt>{ui.labels.maxGuests}</dt><dd>{display(primary.max_guests, lang)}</dd></div>
+                          <div>
+                            <dt>{ui.labels.maxGuests}</dt>
+                            <dd>
+                              {asNumber(primary.max_guests) !== null
+                                ? display(primary.max_guests, lang)
+                                : lang === "ru"
+                                  ? "по вместимости лодки"
+                                  : lang === "me"
+                                    ? "prema kapacitetu plovila"
+                                    : "boat capacity"}
+                            </dd>
+                          </div>
                           <div><dt>{ui.labels.status}</dt><dd>{statusLabel(lang, primary.moderation_status)}</dd></div>
                         </dl>
 
@@ -1330,23 +1340,7 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
               ) : null}
 
               {active === "translations" ? (
-                <section className="admin-list">
-                  {boats.map((boat, index) => (
-                    <article className="admin-card" key={`tr-${display(boat.documentId ?? boat.id, lang)}-${index}`}>
-                      <div className="admin-row">
-                        <div>
-                          <h2>{display(boat.title, lang)}</h2>
-                          <p>{ui.labels.translationCompleteness}: {Boolean(asText(boat.title) && asText(boat.slug)) ? "✓" : "—"}</p>
-                        </div>
-                        {asText(boat.documentId) ? (
-                          <a href={`/${lang}/admin/translations/preview?boatDocumentId=${encodeURIComponent(asText(boat.documentId))}`}>
-                            {ui.actions.preview}
-                          </a>
-                        ) : null}
-                      </div>
-                    </article>
-                  ))}
-                </section>
+                <AdminTranslationsSection lang={lang} logicalBoats={logicalBoats} onRefresh={loadDashboard} />
               ) : null}
 
               {active === "events" ? (
