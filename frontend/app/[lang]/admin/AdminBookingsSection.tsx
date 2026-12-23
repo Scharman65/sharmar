@@ -32,6 +32,8 @@ type Props = { lang: Lang; canAct: boolean };
 const T = {
   ru: {
     title: "Заявки и брони",
+    statusLabel: "Статус",
+    boatLabel: "Лодка и маршрут",
     intro: "Все заявки гостей. Красным — то, что требует действия админа сейчас. Время — Черногория.",
     search: "SH-номер, имя, email или телефон гостя",
     find: "Найти",
@@ -90,6 +92,8 @@ const T = {
   },
   en: {
     title: "Requests and bookings",
+    statusLabel: "Status",
+    boatLabel: "Boat and route",
     intro: "All guest requests. Red means the admin should act now. Times are Montenegro time.",
     search: "SH number, guest name, e-mail or phone",
     find: "Search",
@@ -148,6 +152,8 @@ const T = {
   },
   me: {
     title: "Zahtjevi i rezervacije",
+    statusLabel: "Status",
+    boatLabel: "Plovilo i ruta",
     intro: "Svi zahtjevi gostiju. Crveno — ono što admin treba da uradi sada. Vrijeme je crnogorsko.",
     search: "SH broj, ime, email ili telefon gosta",
     find: "Traži",
@@ -647,11 +653,13 @@ function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSub
       <section>
         <h4>{t.trip}</h4>
         <dl>
-          <dt>{bookingStatusLabel(lang, d.status)}</dt>
+          <dt>{t.statusLabel}</dt>
           <dd>
-            {[d.boatTitle, d.routeTitle].filter(Boolean).join(" · ") || "—"}
+            {bookingStatusLabel(lang, d.status)}
             {d.bookingMode ? ` · ${t.mode[d.bookingMode] ?? d.bookingMode}` : ""}
           </dd>
+          <dt>{t.boatLabel}</dt>
+          <dd>{[d.boatTitle, d.routeTitle].filter(Boolean).join(" · ") || "—"}</dd>
           <dt>{t.trip}</dt>
           <dd>{adminTripRange(d.tripStart, d.tripEnd, lang)}</dd>
           <dt>{t.created}</dt>
@@ -882,9 +890,13 @@ function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSub
       <style jsx>{`
         .grid {
           display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-          gap: 14px 22px;
+          grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+          gap: 18px 28px;
           color: #f6f3ed;
+        }
+        .grid > section {
+          min-width: 0;
+          overflow-wrap: anywhere;
         }
         .wide {
           grid-column: 1 / -1;
@@ -895,15 +907,15 @@ function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSub
         }
         dl {
           display: grid;
-          grid-template-columns: max-content 1fr;
-          gap: 4px 12px;
+          gap: 2px;
           margin: 0 0 10px;
         }
         dt {
           color: rgba(246, 243, 237, 0.62);
+          font-size: 13px;
         }
         dd {
-          margin: 0;
+          margin: 0 0 8px;
         }
         p {
           margin: 0 0 10px;
