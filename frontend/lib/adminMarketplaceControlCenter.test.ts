@@ -646,3 +646,40 @@ test("payment record React keys include row ids for duplicate provider intents",
     ),
   );
 });
+
+// Found on staging 23.12.2026: the Boats section always said "booking preview incomplete" because the
+// cockpit never passed the CMS completeness flags down, and ADR-0003 statuses were not recognised.
+test("the cockpit passes the CMS completeness flags to the boat control center", () => {
+  assert.match(cockpit, /collectionCompleteness\?: JsonRecord \| null;/);
+  assert.match(cockpit, /collectionCompleteness=\{data\?\.collectionCompleteness \?\? null\}/);
+});
+
+test("ADR-0003 request statuses are counted and coloured", () => {
+  const view = buildAdminMarketplaceControlCenter(
+    [logicalBoat("boat-a"), logicalBoat("boat-b"), logicalBoat("boat-c")],
+    [
+      booking(1, "boat-a", "pending_owner", "2026-08-20T00:00:00.000Z"),
+      booking(2, "boat-a", "approved_awaiting_payment", "2026-08-20T00:00:00.000Z"),
+      booking(3, "boat-b", "owner_expired", "2026-08-20T00:00:00.000Z"),
+      booking(4, "boat-b", "payment_expired", "2026-08-20T00:00:00.000Z"),
+      booking(5, "boat-c", "paid_conflict", "2026-08-20T00:00:00.000Z"),
+    ],
+    [],
+    { now, period: 7, previewCompleteness: { bookingRequests: true, payments: true } },
+  );
+  const byId = Object.fromEntries(view.boatRows.map((r) => [r.documentId, r]));
+  assert.equal(byId["boat-a"].counters.awaitingOwner, 1);
+  assert.equal(byId["boat-a"].counters.pendingPayment, 1);
+  assert.equal(byId["boat-a"].bookingHealth, "yellow");
+  assert.equal(byId["boat-b"].counters.cancelled, 2);
+  assert.equal(byId["boat-b"].bookingHealth, "red");
+  assert.equal(byId["boat-c"].bookingHealth, "red");
+  assert.equal(view.counters.awaitingOwner, 1);
+});
+
+test("latest requests show the SH number and a Russian status, not raw codes", () => {
+  assert.match(boatComponent, /bookingReference\(String\(request\.public_token/);
+  assert.match(boatComponent, /bookingStatusLabel\(lang, String\(request\.status/);
+  assert.match(boatComponent, /ownerDateTimeText\(String\(request\.created_at/);
+  assert.match(boatComponent, /awaitingOwner: "Ждут владельца"/);
+});

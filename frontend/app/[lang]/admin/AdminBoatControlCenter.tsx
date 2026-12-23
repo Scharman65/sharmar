@@ -23,6 +23,9 @@ import {
   type AdminMarketplacePreviewCompleteness,
 } from "@/lib/adminMarketplaceControlCenter";
 import AdminCrudManager from "./AdminCrudManager";
+import { bookingReference } from "@/lib/bookingReference";
+import { bookingStatusLabel } from "@/lib/bookingStatusLabels";
+import { ownerDateTimeText } from "@/lib/ownerDashboardLabels";
 
 type Props = {
   lang: Lang;
@@ -83,6 +86,7 @@ const copy = {
     missingMarina: "Марина не указана",
     logicalBoats: "Логические лодки",
     requests: "Запросы",
+    awaitingOwner: "Ждут владельца",
     confirmed: "Подтверждённые",
     paid: "Оплаченные",
     pendingPayment: "Ожидание оплаты",
@@ -156,6 +160,7 @@ const copy = {
     missingMarina: "Marina not specified",
     logicalBoats: "Logical boats",
     requests: "Requests",
+    awaitingOwner: "Awaiting owner",
     confirmed: "Confirmed",
     paid: "Paid",
     pendingPayment: "Pending payment",
@@ -229,6 +234,7 @@ const copy = {
     missingMarina: "Marina nije navedena",
     logicalBoats: "Logička plovila",
     requests: "Zahtjevi",
+    awaitingOwner: "Čekaju vlasnika",
     confirmed: "Potvrđeno",
     paid: "Plaćeno",
     pendingPayment: "Čeka plaćanje",
@@ -799,6 +805,7 @@ export default function AdminBoatControlCenter({
         <div className="metric-strip">
           <span className="metric-card"><b>{view.boatRows.length}</b><span className="metric-label">{ui.logicalBoats}</span></span>
           {metric(canonicalSummary?.bookingRequests, view.counters.requests, bookingPreviewComplete, ui.requests)}
+          {metric(undefined, view.counters.awaitingOwner, bookingPreviewComplete, ui.awaitingOwner, view.counters.awaitingOwner > 0 ? "external-required" : "")}
           {metric(canonicalSummary?.confirmedBookings, view.counters.confirmed, bookingPreviewComplete, ui.confirmed)}
           {metric(canonicalSummary?.paidBookings, view.counters.paid, financialPreviewComplete, ui.paid)}
           {metric(canonicalSummary?.pendingPaymentAttempts, view.counters.pendingPayment, financialPreviewComplete, ui.pendingPayment)}
@@ -981,6 +988,7 @@ export default function AdminBoatControlCenter({
                         <h4>{ui.payments}</h4>
                         <dl className="admin-fields compact">
                           <div><dt>{ui.requests}</dt><dd>{rowBookingPreviewComplete ? counters.requests : "—"}</dd></div>
+                          <div className={rowBookingPreviewComplete && counters.awaitingOwner > 0 ? "external-required" : ""}><dt>{ui.awaitingOwner}</dt><dd>{rowBookingPreviewComplete ? counters.awaitingOwner : "—"}</dd></div>
                           <div><dt>{ui.confirmed}</dt><dd>{rowBookingPreviewComplete ? counters.confirmed : "—"}</dd></div>
                           <div><dt>{ui.paid}</dt><dd>{rowFinancialPreviewComplete ? counters.paid : "—"}</dd></div>
                           <div><dt>{ui.pendingPayment}</dt><dd>{rowFinancialPreviewComplete ? counters.pendingPayment : "—"}</dd></div>
@@ -1022,7 +1030,11 @@ export default function AdminBoatControlCenter({
                           <ul>
                             {row.recentBookingRequests.map((request) => (
                               <li key={String(request.id ?? request.public_token)}>
-                                {display(request.created_at ?? request.createdAt, lang)} · {display(request.status, lang)} · {display(request.customer_total_amount, lang)} {display(request.currency, lang)}
+                                <strong>{bookingReference(String(request.public_token ?? "")) || `#${String(request.id ?? "—")}`}</strong>
+                                {" · "}{bookingStatusLabel(lang, String(request.status ?? ""))}
+                                {" · "}{display(request.experience_title, lang)}
+                                {" · "}{ownerDateTimeText(String(request.created_at ?? request.createdAt ?? ""), lang)}
+                                {" · "}{display(request.customer_total_amount, lang)} {display(request.currency, lang)}
                                 <div className={`external-marker ${externalRefundStatus(request)}`}>
                                   <span>
                                     {externalRefundStatus(request) === "required"

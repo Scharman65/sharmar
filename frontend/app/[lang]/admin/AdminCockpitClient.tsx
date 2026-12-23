@@ -33,6 +33,7 @@ type DashboardData = {
   experiences?: JsonRecord[];
   bookingRequests?: JsonRecord[];
   payments?: JsonRecord[];
+  collectionCompleteness?: JsonRecord | null;
   feeSettings?: JsonRecord;
   moderationEvents?: JsonRecord[];
   warnings?: string[];
@@ -1132,6 +1133,7 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
                   rawBoats={boats}
                   bookingRequests={bookingRequests}
                   payments={payments}
+                  collectionCompleteness={data?.collectionCompleteness ?? null}
                   owners={owners}
                   boatMessages={boatMessages}
                   pendingBoatAction={pendingBoatAction}

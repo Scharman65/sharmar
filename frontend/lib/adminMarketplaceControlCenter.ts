@@ -35,6 +35,7 @@ export type AdminMarketplaceMoneyTotals = {
 
 export type AdminMarketplaceCounters = {
   requests: number;
+  awaitingOwner: number;
   confirmed: number;
   pendingPayment: number;
   paid: number;
@@ -82,6 +83,7 @@ export type AdminMarketplaceControlCenter = {
 
 const EMPTY_COUNTERS: AdminMarketplaceCounters = {
   requests: 0,
+  awaitingOwner: 0,
   confirmed: 0,
   pendingPayment: 0,
   paid: 0,
@@ -115,6 +117,9 @@ const PENDING_STATUSES = new Set([
   "pending_confirmation",
   "awaiting_confirmation",
   "awaiting_owner_confirmation",
+  "pending_owner",
+  "paid_pending_owner",
+  "approved_awaiting_payment",
   "requires_confirmation",
   "pending_payment",
   "awaiting_payment",
@@ -142,6 +147,7 @@ function cloneCounters(counters = EMPTY_COUNTERS): AdminMarketplaceCounters {
 
 function addCounters(target: AdminMarketplaceCounters, source: AdminMarketplaceCounters) {
   target.requests += source.requests;
+  target.awaitingOwner += source.awaitingOwner;
   target.confirmed += source.confirmed;
   target.pendingPayment += source.pendingPayment;
   target.paid += source.paid;
@@ -332,8 +338,13 @@ function paymentIdentity(payment: JsonRecord, fallbackIndex: number): string {
   return `payment:${textId(payment.id) ?? fallbackIndex}`;
 }
 
+// ADR-0003: owner_expired (owner did not answer) and payment_expired (guest did not pay) close the request.
 function isCancelled(status: string): boolean {
-  return status === "cancelled" || status === "canceled" || status === "declined" || status === "expired";
+  return ["cancelled", "canceled", "declined", "expired", "owner_expired", "payment_expired"].includes(status);
+}
+
+function isAwaitingOwner(status: string): boolean {
+  return status === "pending_owner" || status === "paid_pending_owner";
 }
 
 function externalRefundStatus(row: JsonRecord): "none" | "required" | "completed" {
@@ -365,6 +376,7 @@ function isPendingPayment(status: string): boolean {
     "authorized",
     "pending_payment",
     "awaiting_payment",
+    "approved_awaiting_payment",
     "requires_payment",
     "requires_capture",
     "processing",
@@ -381,7 +393,8 @@ function healthFromPaymentStatus(status: string): AdminMarketplaceBookingHealth 
 }
 
 function healthFromBookingStatus(status: string): AdminMarketplaceBookingHealth {
-  if (["failed", "payment_failed", "expired"].includes(status)) return "red";
+  // Needs the admin: the owner let the request lapse, or a paid booking lost its time.
+  if (["failed", "payment_failed", "expired", "owner_expired", "paid_conflict"].includes(status)) return "red";
   if (PENDING_STATUSES.has(status)) return "yellow";
   if (SUCCESS_STATUSES.has(status)) return "green";
   if (isCancelled(status)) return "blue";
@@ -547,6 +560,7 @@ export function buildAdminMarketplaceControlCenter(
       const status = normalizeStatus(booking.status);
       const id = bookingId(booking);
       counters.requests += 1;
+      if (isAwaitingOwner(status)) counters.awaitingOwner += 1;
       if (isConfirmed(status)) counters.confirmed += 1;
       if (isPendingPayment(status)) counters.pendingPayment += 1;
       if (financialPreviewComplete && isPaid(status)) {
