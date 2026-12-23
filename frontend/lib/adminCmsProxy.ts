@@ -48,3 +48,44 @@ export async function forwardToCmsAdmin(path: string, init: { method: "GET" | "P
     return adminJson({ ok: false, code: "cms_unavailable" }, 502);
   }
 }
+
+// Streams a file from the CMS admin API (owner documents). The CMS sets the type and disposition; the answer is never
+// cached and is not sniffed into another type.
+export async function forwardCmsAdminFile(path: string) {
+  const token = cmsAdminToken();
+  if (!token) return adminJson({ ok: false, code: "cms_admin_token_missing" }, 500);
+  let base: string;
+  try {
+    base = strapiBase();
+  } catch {
+    return adminJson({ ok: false, code: "cms_url_missing" }, 500);
+  }
+  let res: Response;
+  try {
+    res = await fetch(`${base}${path}`, { headers: { "x-admin-token": token }, cache: "no-store" });
+  } catch {
+    return adminJson({ ok: false, code: "cms_unavailable" }, 502);
+  }
+  const type = res.headers.get("content-type") || "application/octet-stream";
+  if (!res.ok || type.includes("application/json")) {
+    let body: JsonObject = { ok: false, code: "cms_invalid_response" };
+    try {
+      const parsed = (await res.json()) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as JsonObject;
+    } catch {
+      // keep the generic code
+    }
+    return adminJson(body, res.ok ? 502 : res.status);
+  }
+  const headers = new Headers({
+    "content-type": type,
+    "cache-control": "no-store, private",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+  });
+  for (const name of ["content-disposition", "content-security-policy", "content-length"]) {
+    const value = res.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  return new NextResponse(res.body, { status: 200, headers });
+}

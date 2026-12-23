@@ -1,6 +1,7 @@
 import type { Core } from "@strapi/strapi";
 
 import { registerBoatVersionGuard } from "./api/boat/services/boat-version-guard";
+import { privatizeOwnerDocuments, uploadsDirOf } from "./api/owner-profile/services/private-documents";
 
 function isPostgres(strapi: Core.Strapi): boolean {
   const client = strapi.db?.connection?.client?.config?.client;
@@ -196,5 +197,15 @@ export default {
     await ensureExpireHoldsFunction(strapi);
     await ensureBookingCalendarForeignKeys(strapi);
     await ensureAdminMarketplaceInflowAnalytics(strapi);
+
+    // Owner documents never stay in the public uploads folder (audit 24.12.2026); this also moves older files.
+    try {
+      const moved = await privatizeOwnerDocuments(strapi.db.connection as never, uploadsDirOf(strapi as never));
+      if (moved.stored || moved.missingOnDisk || moved.problems.length) {
+        strapi.log.info(`[owner-documents] made private: ${JSON.stringify(moved)}`);
+      }
+    } catch (error) {
+      strapi.log.error(`[owner-documents] could not make documents private: ${String((error as Error)?.message || error)}`);
+    }
   },
 };

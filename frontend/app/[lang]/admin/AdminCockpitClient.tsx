@@ -18,6 +18,7 @@ import AdminCrudManager from "./AdminCrudManager";
 import AdminModerationActions from "./AdminModerationActions";
 import AdminBookingsSection from "./AdminBookingsSection";
 import AdminTranslationsSection from "./AdminTranslationsSection";
+import { ownerDocumentHref } from "@/lib/adminOwnerDocuments";
 
 type Section = "overview" | "bookings" | "owners" | "documents" | "boats" | "routes" | "media" | "translations" | "events";
 type JsonRecord = Record<string, unknown>;
@@ -1170,7 +1171,7 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
                       </dl>
                       <ul className="document-list">
                         {docList(owner).map((document, docIndex) => {
-                          const url = asText(document.url);
+                          const url = ownerDocumentHref(document);
                           return (
                             <li key={`${display(document.id ?? document.name, lang)}-${docIndex}`}>
                               {url ? (

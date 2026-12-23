@@ -52,6 +52,12 @@ export default {
     },
     {
       method: "GET",
+      path: "/admin-dashboard/owner-documents/:fileId",
+      handler: "admin-dashboard.ownerDocument",
+      config: { auth: false },
+    },
+    {
+      method: "GET",
       path: "/admin-dashboard/translations",
       handler: "admin-dashboard.translationJobs",
       config: { auth: false },

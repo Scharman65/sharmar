@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { privatizeOwnerDocuments, uploadsDirOf } from "../../owner-profile/services/private-documents";
 
 type AdminCrudEntity = "owner" | "document" | "boat" | "experience" | "media";
 type AdminCrudAction =
@@ -658,6 +659,11 @@ async function attachDocument(fields: JsonObject, input: CrudInput & { action: A
       [ownerProfileId]
     );
   });
+
+  const privatized = await privatizeOwnerDocuments(strapi.db.connection as never, uploadsDirOf(strapi as never), { fileIds: [mediaId] });
+  if (privatized.problems.length) {
+    strapi.log.warn(`[owner-documents] file ${mediaId}: ${privatized.problems.join("; ")}`);
+  }
 
   for (const oldId of previousIds.filter((id) => id !== mediaId)) {
     const usage = await mediaUsageCount(oldId);

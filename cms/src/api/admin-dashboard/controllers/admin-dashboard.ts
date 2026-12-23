@@ -1,4 +1,5 @@
 import { autoTranslationConfig, isTranslationLocale, translateBoat } from "../../admin-translation/services/auto-translate";
+import { readOwnerDocument } from "../../owner-profile/services/private-documents";
 import { timingSafeEqual } from "node:crypto";
 
 import {
@@ -835,6 +836,35 @@ export default {
     });
     ctx.set("cache-control", "no-store");
     ctx.body = { ok: true, filter, now: now.toISOString(), ...result };
+  },
+
+  // Owner document (passport, ID, licence) for the admin site; never cached, never run as a page.
+  async ownerDocument(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const fileId = Number(ctx.params?.fileId);
+    if (!Number.isInteger(fileId) || fileId <= 0) {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "invalid_file_id" };
+      return;
+    }
+    const found = await readOwnerDocument(strapi.db.connection as never, fileId);
+    ctx.set("cache-control", "no-store, private");
+    if (found.ok === false) {
+      ctx.status = 404;
+      ctx.body = { ok: false, code: (found as { code: string }).code };
+      return;
+    }
+    const { document } = found as { ok: true; document: { fileId: number; mime: string; ext: string; data: Buffer } };
+    ctx.set("content-type", document.mime);
+    ctx.set("content-disposition", `${document.mime === "application/octet-stream" ? "attachment" : "inline"}; filename="owner-document-${document.fileId}${document.ext}"`);
+    ctx.set("x-content-type-options", "nosniff");
+    // PDFs need the browser's own viewer, which does not run in a sandboxed page; images and downloads get the sandbox.
+    if (document.mime !== "application/pdf") {
+      ctx.set("content-security-policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+    }
+    ctx.set("referrer-policy", "no-referrer");
+    ctx.status = 200;
+    ctx.body = document.data;
   },
 
   async bookingDetail(ctx) {

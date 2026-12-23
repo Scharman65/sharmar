@@ -1,4 +1,5 @@
 import { isOwnerInternalAuthorized } from "../../../utils/ownerInternalAuth";
+import { privatizeOwnerDocuments, uploadsDirOf } from "../services/private-documents";
 
 const DOCUMENT_FIELD_BY_TYPE = {
   passport: "passport_document",
@@ -103,6 +104,14 @@ export default {
         return;
       }
 
+      const previousLinks = await knex("files_related_mph")
+        .select("file_id")
+        .where({
+          related_id: ownerProfile.id,
+          related_type: OWNER_PROFILE_RELATED_TYPE,
+          field: documentField,
+        });
+
       await knex.transaction(async (trx) => {
         await trx("files_related_mph")
           .where({
@@ -134,6 +143,24 @@ export default {
           });
       });
 
+      // The document leaves the public uploads folder right away (see services/private-documents.ts).
+      const privatized = await privatizeOwnerDocuments(knex, uploadsDirOf(strapi), { fileIds: [fileId] });
+      if (privatized.problems.length) {
+        strapi.log.warn(`[owner-documents] file ${fileId}: ${privatized.problems.join("; ")}`);
+      }
+
+      // A replaced document that nothing else uses is deleted, so old passports do not pile up.
+      for (const link of previousLinks) {
+        const oldId = Number(link.file_id);
+        if (!Number.isInteger(oldId) || oldId === fileId) continue;
+        const usage = await knex("files_related_mph").count({ n: "*" }).where({ file_id: oldId }).first();
+        if (Number(usage?.n ?? 1) > 0) continue;
+        const oldFile = await strapi.db.query("plugin::upload.file").findOne({ where: { id: oldId } });
+        if (oldFile) await strapi.plugin("upload").service("upload").remove(oldFile);
+      }
+
+      const stored = await knex("files").select("url").where({ id: fileId }).first();
+
       ctx.status = 200;
       ctx.body = {
         ok: true,
@@ -142,7 +169,7 @@ export default {
         document_field: documentField,
         file: {
           id: file.id,
-          url: file.url,
+          url: stored?.url ?? null,
           name: file.name,
           mime: file.mime,
           size: file.size,
