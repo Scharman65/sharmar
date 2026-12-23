@@ -1,0 +1,291 @@
+// E-mail texts for the pre-trip confirmation (D6). Pure functions: no database, no network.
+// Owner and guest get their own language; admin alerts are in Russian (the admin team's language).
+
+export type TripLang = "en" | "ru" | "me";
+
+export function normalizeTripLang(raw: unknown): TripLang {
+  const v = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (v === "ru") return "ru";
+  if (v === "me" || v === "sr" || v === "sr-latn-me" || v === "cnr") return "me";
+  return "en";
+}
+
+export const TRIP_TIME_ZONE = "Europe/Podgorica";
+
+export type TripContext = {
+  bookingRequestId: number;
+  reference: string; // SH-XXXXXXXX
+  boatTitle: string;
+  locationName: string | null;
+  tripStart: Date;
+  tripEnd: Date;
+  peopleCount: number | null;
+  ownerAmount: number | null;
+  feeAmount: number | null;
+  currency: string;
+  guestName: string;
+  guestEmail: string | null;
+  guestPhone: string | null;
+  guestLang: TripLang;
+  ownerName: string | null;
+  ownerEmail: string | null;
+  ownerPhone: string | null;
+  ownerWhatsapp: string | null;
+  ownerLang: TripLang;
+};
+
+export type EmailMessage = { to: string; subject: string; text: string };
+
+const LOCALE: Record<TripLang, string> = { en: "en-GB", ru: "ru-RU", me: "sr-Latn-ME" };
+
+// "Friday, 15 January 2027, 10:00–16:00 (Montenegro time)"
+export function tripWhen(start: Date, end: Date, lang: TripLang): string {
+  const day = new Intl.DateTimeFormat(LOCALE[lang], {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: TRIP_TIME_ZONE,
+  }).format(start);
+  const time = (d: Date) =>
+    new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TRIP_TIME_ZONE }).format(d);
+  const zone = lang === "ru" ? "время Черногории" : lang === "me" ? "crnogorsko vrijeme" : "Montenegro time";
+  return `${day}, ${time(start)}–${time(end)} (${zone})`;
+}
+
+function money(amount: number | null, currency: string): string | null {
+  return amount === null || !Number.isFinite(amount) ? null : `${amount} ${currency}`;
+}
+
+function lines(...items: Array<string | null | false | undefined>): string {
+  return items.filter((x): x is string => typeof x === "string").join("\n");
+}
+
+export function tripLink(siteUrl: string, lang: TripLang, token: string): string {
+  return `${siteUrl.replace(/\/+$/, "")}/${lang}/trip/${encodeURIComponent(token)}`;
+}
+
+const OWNER_COPY = {
+  ru: {
+    subject: (c: TripContext) => `Подтвердите выход: ${c.boatTitle}, ${c.reference}`,
+    hello: (name: string | null) => (name ? `Здравствуйте, ${name}!` : "Здравствуйте!"),
+    intro: "Напоминаем о поездке по оплаченной брони.",
+    boat: "Лодка", when: "Дата и время", ref: "Номер брони", people: "Гостей",
+    guest: "Гость", phone: "телефон", email: "email", cash: "Гость оплатит вам во время поездки",
+    ask: "Пожалуйста, подтвердите выход или сообщите о проблеме по ссылке:",
+    deadline: (h: number) => `Если вы не ответите за ${h} ч до выхода, с вами свяжется администратор Sharmar.`,
+  },
+  me: {
+    subject: (c: TripContext) => `Potvrdite polazak: ${c.boatTitle}, ${c.reference}`,
+    hello: (name: string | null) => (name ? `Zdravo, ${name}!` : "Zdravo!"),
+    intro: "Podsjećamo vas na plaćenu rezervaciju.",
+    boat: "Plovilo", when: "Datum i vrijeme", ref: "Broj rezervacije", people: "Gostiju",
+    guest: "Gost", phone: "telefon", email: "email", cash: "Gost vam plaća tokom vožnje",
+    ask: "Molimo potvrdite polazak ili prijavite problem preko linka:",
+    deadline: (h: number) => `Ako ne odgovorite ${h} h prije polaska, kontaktiraće vas administrator Sharmar.`,
+  },
+  en: {
+    subject: (c: TripContext) => `Confirm the trip: ${c.boatTitle}, ${c.reference}`,
+    hello: (name: string | null) => (name ? `Hello ${name},` : "Hello,"),
+    intro: "A reminder about a paid booking.",
+    boat: "Boat", when: "Date and time", ref: "Booking number", people: "Guests",
+    guest: "Guest", phone: "phone", email: "email", cash: "The guest pays you during the trip",
+    ask: "Please confirm the trip or report a problem here:",
+    deadline: (h: number) => `If you do not answer ${h} hours before departure, a Sharmar administrator will contact you.`,
+  },
+} as const;
+
+export function ownerRequestEmail(c: TripContext, link: string, ownerAlertHours: number): EmailMessage | null {
+  if (!c.ownerEmail) return null;
+  const t = OWNER_COPY[c.ownerLang];
+  const guestContacts = [c.guestName, c.guestPhone ? `${t.phone} ${c.guestPhone}` : null, c.guestEmail ? `${t.email} ${c.guestEmail}` : null]
+    .filter(Boolean)
+    .join(", ");
+  return {
+    to: c.ownerEmail,
+    subject: t.subject(c),
+    text: lines(
+      t.hello(c.ownerName),
+      "",
+      t.intro,
+      `${t.boat}: ${c.boatTitle}`,
+      `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.ownerLang)}`,
+      `${t.ref}: ${c.reference}`,
+      c.peopleCount ? `${t.people}: ${c.peopleCount}` : null,
+      `${t.guest}: ${guestContacts}`,
+      money(c.ownerAmount, c.currency) ? `${t.cash}: ${money(c.ownerAmount, c.currency)}` : null,
+      "",
+      t.ask,
+      link,
+      "",
+      t.deadline(ownerAlertHours),
+      "",
+      "Sharmar"
+    ),
+  };
+}
+
+const GUEST_COPY = {
+  ru: {
+    subject: (c: TripContext) => `Ждём вас: ${c.boatTitle}, ${c.reference}`,
+    hello: (name: string) => `Здравствуйте, ${name}!`,
+    intro: "Ждём вас на поездку.",
+    boat: "Лодка", when: "Дата и время", where: "Место", ref: "Номер брони",
+    cash: "Оплатите владельцу во время поездки",
+    owner: "Контакты владельца", phone: "телефон", whatsapp: "WhatsApp", email: "email",
+    ask: "Пожалуйста, подтвердите, что будете, или отмените поездку по ссылке:",
+    policy: (fee: string | null) =>
+      fee
+        ? `Если вы отменяете поездку сами, комиссия Sharmar ${fee} не возвращается.`
+        : "Если вы отменяете поездку сами, комиссия Sharmar не возвращается.",
+  },
+  me: {
+    subject: (c: TripContext) => `Čekamo vas: ${c.boatTitle}, ${c.reference}`,
+    hello: (name: string) => `Zdravo, ${name}!`,
+    intro: "Čekamo vas na vožnju.",
+    boat: "Plovilo", when: "Datum i vrijeme", where: "Mjesto", ref: "Broj rezervacije",
+    cash: "Platite vlasniku tokom vožnje",
+    owner: "Kontakt vlasnika", phone: "telefon", whatsapp: "WhatsApp", email: "email",
+    ask: "Molimo potvrdite dolazak ili otkažite vožnju preko linka:",
+    policy: (fee: string | null) =>
+      fee
+        ? `Ako sami otkažete vožnju, Sharmar naknada ${fee} se ne vraća.`
+        : "Ako sami otkažete vožnju, Sharmar naknada se ne vraća.",
+  },
+  en: {
+    subject: (c: TripContext) => `See you soon: ${c.boatTitle}, ${c.reference}`,
+    hello: (name: string) => `Hello ${name},`,
+    intro: "We are looking forward to your trip.",
+    boat: "Boat", when: "Date and time", where: "Place", ref: "Booking number",
+    cash: "Pay the owner during the trip",
+    owner: "Owner contacts", phone: "phone", whatsapp: "WhatsApp", email: "email",
+    ask: "Please confirm that you are coming, or cancel the trip here:",
+    policy: (fee: string | null) =>
+      fee
+        ? `If you cancel the trip yourself, the Sharmar fee of ${fee} is not refunded.`
+        : "If you cancel the trip yourself, the Sharmar fee is not refunded.",
+  },
+} as const;
+
+export function guestRequestEmail(c: TripContext, link: string): EmailMessage | null {
+  if (!c.guestEmail) return null;
+  const t = GUEST_COPY[c.guestLang];
+  const ownerContacts = [
+    c.ownerName,
+    c.ownerPhone ? `${t.phone} ${c.ownerPhone}` : null,
+    c.ownerWhatsapp && c.ownerWhatsapp !== c.ownerPhone ? `${t.whatsapp} ${c.ownerWhatsapp}` : null,
+    c.ownerEmail ? `${t.email} ${c.ownerEmail}` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return {
+    to: c.guestEmail,
+    subject: t.subject(c),
+    text: lines(
+      t.hello(c.guestName),
+      "",
+      t.intro,
+      `${t.boat}: ${c.boatTitle}`,
+      `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.guestLang)}`,
+      c.locationName ? `${t.where}: ${c.locationName}` : null,
+      `${t.ref}: ${c.reference}`,
+      money(c.ownerAmount, c.currency) ? `${t.cash}: ${money(c.ownerAmount, c.currency)}` : null,
+      ownerContacts ? `${t.owner}: ${ownerContacts}` : null,
+      "",
+      t.ask,
+      link,
+      "",
+      t.policy(money(c.feeAmount, c.currency)),
+      "",
+      "Sharmar"
+    ),
+  };
+}
+
+function adminTripLines(c: TripContext): string {
+  return lines(
+    `Бронь: ${c.reference} (заявка id ${c.bookingRequestId})`,
+    `Лодка: ${c.boatTitle}`,
+    `Когда: ${tripWhen(c.tripStart, c.tripEnd, "ru")}`,
+    `Владелец: ${[c.ownerName, c.ownerPhone, c.ownerWhatsapp, c.ownerEmail].filter(Boolean).join(", ") || "—"}`,
+    `Гость: ${[c.guestName, c.guestPhone, c.guestEmail].filter(Boolean).join(", ") || "—"}`
+  );
+}
+
+export function adminProblemEmail(c: TripContext, to: string, note: string): EmailMessage {
+  return {
+    to,
+    subject: `ТРЕВОГА: владелец сообщил о проблеме — ${c.reference}`,
+    text: lines(
+      "Владелец нажал «Есть проблема» перед выходом.",
+      "",
+      adminTripLines(c),
+      "",
+      `Что пишет владелец: ${note}`,
+      "",
+      "Бронь не отменена. Свяжитесь с владельцем; если выход невозможен — предложите гостю замену или оформите возврат комиссии по таблице возвратов."
+    ),
+  };
+}
+
+export function adminSilenceEmail(c: TripContext, to: string, alertHours: number): EmailMessage {
+  return {
+    to,
+    subject: `ТРЕВОГА: владелец не подтвердил выход — ${c.reference}`,
+    text: lines(
+      `Владелец не подтвердил выход, а до начала меньше ${alertHours} ч.`,
+      "",
+      adminTripLines(c),
+      "",
+      "Позвоните владельцу и убедитесь, что поездка состоится."
+    ),
+  };
+}
+
+export function adminGuestCancelledEmail(c: TripContext, to: string): EmailMessage {
+  return {
+    to,
+    subject: `Гость отменил поездку — ${c.reference}`,
+    text: lines(
+      "Гость нажал «Не смогу» и подтвердил отмену. Время лодки освобождено.",
+      "",
+      adminTripLines(c),
+      "",
+      "По таблице возвратов комиссия при отмене гостем не возвращается."
+    ),
+  };
+}
+
+const OWNER_CANCEL_COPY = {
+  ru: {
+    subject: (c: TripContext) => `Гость отменил поездку: ${c.boatTitle}, ${c.reference}`,
+    body: "Гость сообщил, что не сможет приехать, и отменил поездку. Это время в календаре лодки снова свободно.",
+  },
+  me: {
+    subject: (c: TripContext) => `Gost je otkazao vožnju: ${c.boatTitle}, ${c.reference}`,
+    body: "Gost je javio da ne može doći i otkazao vožnju. Ovo vrijeme u kalendaru plovila je ponovo slobodno.",
+  },
+  en: {
+    subject: (c: TripContext) => `The guest cancelled the trip: ${c.boatTitle}, ${c.reference}`,
+    body: "The guest said they cannot come and cancelled the trip. This time is free again in the boat's calendar.",
+  },
+} as const;
+
+export function ownerGuestCancelledEmail(c: TripContext): EmailMessage | null {
+  if (!c.ownerEmail) return null;
+  const t = OWNER_CANCEL_COPY[c.ownerLang];
+  const o = OWNER_COPY[c.ownerLang];
+  return {
+    to: c.ownerEmail,
+    subject: t.subject(c),
+    text: lines(
+      t.body,
+      "",
+      `${o.boat}: ${c.boatTitle}`,
+      `${o.when}: ${tripWhen(c.tripStart, c.tripEnd, c.ownerLang)}`,
+      `${o.ref}: ${c.reference}`,
+      "",
+      "Sharmar"
+    ),
+  };
+}
