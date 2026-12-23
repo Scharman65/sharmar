@@ -231,11 +231,15 @@ export function planLocalization(input: LocalizationPlanInput): LocalizationPlan
   const draft = firstRow(input.draftRows);
   const published = firstRow(input.publishedRows);
 
-  if (published) {
+  // A published locale keeps its draft row (Strapi 5 draft & publish). Saving a translation updates only that
+  // draft: the site keeps showing the published text until the admin publishes again (decision 23.12.2026:
+  // edits go through review, translations are redone automatically). A published locale without a draft row is
+  // an unexpected state and stays blocked.
+  if (published && !draft) {
     return blockedPlan({
       input,
       operation: "BLOCKED_ALREADY_PUBLISHED",
-      warnings: ["Target locale is already published and will not be changed by save-draft."],
+      warnings: ["Target locale is published but has no draft row; it will not be changed by save-draft."],
     });
   }
 

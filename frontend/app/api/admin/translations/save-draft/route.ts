@@ -270,8 +270,10 @@ function planFields(params: {
   if (params.draftRows.length > 1 || params.publishedRows.length > 1) {
     return blockedPlan({ ...params, operation: "BLOCKED_DUPLICATE_RISK", warnings: ["More than one target localization row was found."] });
   }
-  if (params.publishedRows.length) {
-    return blockedPlan({ ...params, operation: "BLOCKED_ALREADY_PUBLISHED", warnings: ["Target locale is already published and will not be changed."] });
+  // Same rule as the CMS: a published locale's draft row can be updated; the site keeps the published text until
+  // the admin publishes again. Published without a draft row stays blocked.
+  if (params.publishedRows.length && !draft) {
+    return blockedPlan({ ...params, operation: "BLOCKED_ALREADY_PUBLISHED", warnings: ["Target locale is published but has no draft row; it will not be changed."] });
   }
   if (forbiddenFields.length) {
     return blockedPlan({

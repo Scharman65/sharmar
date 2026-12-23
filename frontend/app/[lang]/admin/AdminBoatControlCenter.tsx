@@ -7,6 +7,7 @@ import {
   REQUIRED_ADMIN_LOCALES,
   localeLabel,
   strapiLocaleFromLang,
+  resolveLogicalBoatSourceLocale,
   asNumber,
   asText,
   type LogicalBoat,
@@ -23,6 +24,8 @@ import {
   type AdminMarketplacePreviewCompleteness,
 } from "@/lib/adminMarketplaceControlCenter";
 import AdminCrudManager from "./AdminCrudManager";
+import AdminAutoTranslation from "./AdminAutoTranslation";
+import type { TranslationJob } from "@/lib/adminAutoTranslation";
 import { bookingReference } from "@/lib/bookingReference";
 import { bookingStatusLabel } from "@/lib/bookingStatusLabels";
 import { ownerDateTimeText } from "@/lib/ownerDashboardLabels";
@@ -604,6 +607,22 @@ export default function AdminBoatControlCenter({
   const [markerPending, setMarkerPending] = useState<string | null>(null);
   const [boatPage, setBoatPage] = useState(1);
   const analyticsRequestRef = useRef(0);
+  const [translationJobs, setTranslationJobs] = useState<Record<string, TranslationJob>>({});
+  const [translationConfigured, setTranslationConfigured] = useState(false);
+  const loadTranslationJobs = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/translations/auto", { credentials: "same-origin", cache: "no-store" });
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; configured?: boolean; jobs?: TranslationJob[] } | null;
+      if (!res.ok || !json?.ok) return;
+      setTranslationConfigured(json.configured === true);
+      setTranslationJobs(Object.fromEntries((json.jobs ?? []).map((job) => [job.boatDocumentId, job])));
+    } catch {
+      // The status is informational; the card keeps working without it.
+    }
+  }, []);
+  useEffect(() => {
+    void loadTranslationJobs();
+  }, [loadTranslationJobs]);
   const previewCompleteness = useMemo<AdminMarketplacePreviewCompleteness>(() => ({
     bookingRequests: collectionComplete(collectionCompleteness, "bookingRequests"),
     payments: collectionComplete(collectionCompleteness, "payments"),
@@ -1078,6 +1097,22 @@ export default function AdminBoatControlCenter({
                           <div><dt>{ui.ownerStatus}</dt><dd><span className="status-badge">{moderationStatusLabel(contact.status, lang)}</span></dd></div>
                         </dl>
                       </section>
+
+                      <AdminAutoTranslation
+                        lang={lang}
+                        documentId={boat.documentId}
+                        job={translationJobs[boat.documentId] ?? null}
+                        configured={translationConfigured}
+                        defaultSource={resolveLogicalBoatSourceLocale(boat, strapiLocaleFromLang(lang))}
+                        routeTitle={(routeDocumentId) => {
+                          const route = boat.routes.find((item) => item.documentId === routeDocumentId);
+                          return route ? asText(route.primary.title) || null : null;
+                        }}
+                        onDone={async () => {
+                          await loadTranslationJobs();
+                          await onRefresh();
+                        }}
+                      />
 
                       {message ? <p className={message.includes("published") || message.includes("готов") ? "admin-success" : "admin-warning"} role="status">{message}</p> : null}
 

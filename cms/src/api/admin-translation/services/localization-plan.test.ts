@@ -91,10 +91,19 @@ test("existing RU draft updates the existing draft instead of creating a new row
   assert.equal(plan.draftId, 1);
 });
 
-test("existing RU published blocks save-draft", () => {
+test("published RU without a draft row stays blocked", () => {
   const plan = boatPlan({ publishedRows: [row({ id: 2, publishedAt: "2026-01-01T00:00:00.000Z" })] });
   assert.equal(plan.operation, "BLOCKED_ALREADY_PUBLISHED");
   assert.equal(plan.blocked, true);
+});
+
+test("published RU with its draft row: only the draft is updated (site keeps the published text)", () => {
+  const plan = boatPlan({
+    draftRows: [row({ title: "Старый заголовок", description: "Старое описание" })],
+    publishedRows: [row({ id: 2, publishedAt: "2026-01-01T00:00:00.000Z" })],
+  });
+  assert.equal(plan.operation, "UPDATE_EXISTING_DRAFT");
+  assert.equal(plan.blocked, false);
 });
 
 test("duplicate concurrent target rows are blocked", () => {

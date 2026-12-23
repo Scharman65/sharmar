@@ -365,6 +365,24 @@ test("existing published target blocks without update", async () => {
   assert.equal(cms.calls.update.length, 0);
 });
 
+test("published target with its draft row: the draft is updated, the published row is untouched", async () => {
+  const cms = createMockCms({
+    ...baseRows(),
+    [key(BOAT_UID, sourceDocumentId, "ru")]: [
+      { id: 2, documentId: sourceDocumentId, locale: "ru", publishedAt: "2026-01-01T00:00:00.000Z", title: "Published RU", description: "Published" },
+      { id: 3, documentId: sourceDocumentId, locale: "ru", publishedAt: null, title: "Published RU", description: "Published" },
+    ],
+  });
+
+  const result = await createAdminTranslationService(cms).saveDraft(savePayload());
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.ok(cms.calls.update.length >= 1);
+  assert.ok(cms.calls.update.every((call) => call.params.status === "draft"));
+  const ruRows = cms.rowsByKey.get(key(BOAT_UID, sourceDocumentId, "ru"));
+  assert.equal(ruRows.find((row) => row.publishedAt).title, "Published RU");
+  assert.equal(ruRows.find((row) => !row.publishedAt).title, "RU boat");
+});
+
 test("dry-run payload returns plan without update", async () => {
   const cms = createMockCms(baseRows());
   const result = await createAdminTranslationService(cms).saveDraft({ ...savePayload(), dryRun: true });

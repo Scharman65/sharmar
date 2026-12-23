@@ -435,7 +435,7 @@ async function writeLocalization(cms: StrapiLike, uid: string, plan: Localizatio
 
 async function assertSingleDraft(cms: StrapiLike, uid: string, documentId: string, locale: Locale): Promise<boolean> {
   const rows = await findRows(cms, uid, documentId, locale);
-  return rows.filter((row) => !row.publishedAt).length <= 1 && rows.filter((row) => Boolean(row.publishedAt)).length === 0;
+  return rows.filter((row) => !row.publishedAt).length <= 1 && rows.filter((row) => Boolean(row.publishedAt)).length <= 1;
 }
 
 function validateSavedDraft(saved: ExistingLocalization | null, plan: LocalizationPlan): boolean {

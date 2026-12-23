@@ -1,3 +1,4 @@
+import { autoTranslationConfig, isTranslationLocale, translateBoat } from "../../admin-translation/services/auto-translate";
 import { timingSafeEqual } from "node:crypto";
 
 import {
@@ -901,5 +902,70 @@ export default {
       }
       throw err;
     }
+  },
+
+  // Automatic translations (stage A): status per boat for the admin.
+  async translationJobs(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const knex = strapi.db.connection;
+    ctx.set("cache-control", "no-store");
+    const exists = await knex.raw("select to_regclass('public.translation_jobs') as t");
+    if (!exists?.rows?.[0]?.t) {
+      ctx.body = { ok: true, configured: autoTranslationConfig(process.env).deps !== null, jobs: [] };
+      return;
+    }
+    const result = await knex.raw(
+      `select boat_document_id, source_locale, status, last_error, warnings, requested_by, model, attempts,
+              translated_at, updated_at, running_until is not null and running_until > now() as running
+         from public.translation_jobs order by updated_at desc limit 500`
+    );
+    ctx.body = {
+      ok: true,
+      configured: autoTranslationConfig(process.env).deps !== null,
+      jobs: (result?.rows ?? []).map((row) => ({
+        boatDocumentId: row.boat_document_id,
+        sourceLocale: row.source_locale,
+        status: row.status,
+        lastError: row.last_error,
+        warnings: String(row.warnings || "").split("\n").filter(Boolean),
+        requestedBy: row.requested_by,
+        model: row.model,
+        attempts: row.attempts,
+        translatedAt: row.translated_at,
+        updatedAt: row.updated_at,
+        running: row.running === true,
+      })),
+    };
+  },
+
+  // The admin asks to translate a boat now, choosing the language to translate from.
+  async translationRun(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    ctx.set("cache-control", "no-store");
+    const documentId = typeof ctx.params?.documentId === "string" ? ctx.params.documentId.trim() : "";
+    const sourceLocale = ctx.request?.body?.sourceLocale;
+    if (!/^[a-z0-9]{10,64}$/i.test(documentId) || !isTranslationLocale(sourceLocale)) {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "invalid_translation_request" };
+      return;
+    }
+    const { deps } = autoTranslationConfig(process.env);
+    if (!deps) {
+      ctx.status = 503;
+      ctx.body = { ok: false, code: "auto_translation_not_configured" };
+      return;
+    }
+    const result = await translateBoat(strapi as never, documentId, deps, { sourceLocale, force: true, requestedBy: "admin" });
+    if (result.outcome === "failed") {
+      ctx.status = 502;
+      ctx.body = { ok: false, code: result.code, warnings: result.warnings ?? [] };
+      return;
+    }
+    if (result.outcome === "skipped") {
+      ctx.status = result.reason === "not_found" ? 404 : 409;
+      ctx.body = { ok: false, code: `translation_${result.reason}` };
+      return;
+    }
+    ctx.body = { ok: true, status: result.status, sourceLocale: result.sourceLocale, warnings: result.warnings };
   },
 };

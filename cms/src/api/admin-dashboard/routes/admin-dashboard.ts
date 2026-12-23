@@ -50,5 +50,17 @@ export default {
       handler: "admin-dashboard.bookingAction",
       config: { auth: false },
     },
+    {
+      method: "GET",
+      path: "/admin-dashboard/translations",
+      handler: "admin-dashboard.translationJobs",
+      config: { auth: false },
+    },
+    {
+      method: "POST",
+      path: "/admin-dashboard/translations/:documentId/run",
+      handler: "admin-dashboard.translationRun",
+      config: { auth: false },
+    },
   ],
 };
