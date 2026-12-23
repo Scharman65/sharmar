@@ -880,6 +880,15 @@ export default factories.createCoreController(
         ctx.body = { ok: false, error: "not_found" };
         return;
       }
+      // The owner opened the secret owner link: the "owner has not opened the request" alert is no longer needed.
+      try {
+        await strapi.db.connection.raw(
+          `UPDATE public.booking_requests SET viewed_at = (now() AT TIME ZONE 'UTC') WHERE id = ? AND viewed_at IS NULL`,
+          [row.id]
+        );
+      } catch (err: any) {
+        strapi.log.warn(`[owner-link] viewed_at not recorded: ${String(err?.message || err)}`);
+      }
       ctx.status = 200;
       ctx.body = { ok: true, public_token: row.public_token };
     },

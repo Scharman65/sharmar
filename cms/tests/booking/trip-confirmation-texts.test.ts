@@ -88,3 +88,52 @@ test("Resend call: plain text, idempotency key, failure on non-2xx or network er
   const broken = (async () => { throw new Error("network"); }) as typeof fetch;
   assert.equal(await resendSender("key", "f", broken)(msg, "k3"), "failed");
 });
+
+import {
+  messengerDigits,
+  ownerContactBlock,
+  ownerNudgeText,
+} from "../../src/api/booking-request/services/trip-confirmation-texts.ts";
+
+test("phone numbers become WhatsApp / Viber digits; local Montenegrin numbers get 382", () => {
+  assert.equal(messengerDigits("+382 67 123 456"), "38267123456");
+  assert.equal(messengerDigits("067/123-456"), "38267123456");
+  assert.equal(messengerDigits("0038267123456"), "38267123456");
+  assert.equal(messengerDigits("+7 (916) 123-45-67"), "79161234567");
+  assert.equal(messengerDigits("12"), null);
+  assert.equal(messengerDigits(null), null);
+});
+
+test("owner nudges are in the owner's language and carry no guest contacts", () => {
+  const due = new Date("2027-01-14T15:00:00Z");
+  for (const lang of ["en", "ru", "me"] as const) {
+    const c = { ...base, ownerLang: lang, guestEmail: "guest@x.test", guestPhone: "+38269000000" };
+    for (const kind of ["not_opened", "silence", "problem"] as const) {
+      const t = ownerNudgeText(kind, c, { due, siteUrl: "https://sharmar.me" });
+      assert.ok(t.includes("SH-ABCDEF12") && t.includes("Sharmar"));
+      assert.doesNotMatch(t, /guest@x\.test|38269000000|undefined|null/);
+    }
+  }
+  assert.match(ownerNudgeText("not_opened", { ...base, ownerLang: "ru" }, { due, siteUrl: "https://sharmar.me/" }),
+    /ответьте до 14 января, 16:00 — .*https:\/\/sharmar\.me\/ru\/owner-dashboard$/);
+});
+
+test("admin contact block: WhatsApp and Viber links with the text, phone to call", () => {
+  const c = { ...base, ownerPhone: "+382 67 111 222", ownerWhatsapp: "067 333 444" };
+  const block = ownerContactBlock(c, "Hello & thanks?");
+  assert.match(block, /WhatsApp: https:\/\/wa\.me\/38267333444\?text=Hello%20%26%20thanks%3F/);
+  assert.match(block, /Viber: viber:\/\/chat\?number=%2B38267111222&draft=Hello%20%26%20thanks%3F/);
+  assert.match(block, /Позвонить: \+382 67 111 222/);
+  const none = ownerContactBlock({ ...base, ownerPhone: null, ownerWhatsapp: null }, "x");
+  assert.match(none, /WhatsApp: номер владельца не указан/);
+  assert.match(none, /Телефон владельца не указан — только email/);
+});
+
+import { readFileSync } from "node:fs";
+
+test("opening the secret owner link records viewed_at once", () => {
+  const src = readFileSync(new URL("../../src/api/booking-request/controllers/booking-request.ts", import.meta.url), "utf8");
+  const fn = src.slice(src.indexOf("async resolveOwnerToken("), src.indexOf("async statusByToken("));
+  assert.match(fn, /UPDATE public\.booking_requests SET viewed_at = \(now\(\) AT TIME ZONE 'UTC'\) WHERE id = \? AND viewed_at IS NULL/);
+  assert.ok(fn.indexOf("viewed_at") > fn.indexOf("if (!row || !row.public_token)"), "only for a valid owner link");
+});

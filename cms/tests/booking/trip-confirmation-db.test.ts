@@ -9,6 +9,7 @@ import { hashOwnerToken } from "../../src/utils/internalSecret.ts";
 import {
   TripRejection,
   deliverPendingMessages,
+  enqueueOwnerNotOpenedAlerts,
   enqueueSilenceAlerts,
   loadTripSettings,
   respondToTrip,
@@ -29,6 +30,7 @@ const MIGRATIONS = [
   "20261220120000-turnaround-between-trips.js",
   "20261220150000-guest-pending-request-limit.js",
   "20261223100000-pre-trip-confirmation.js",
+  "20261223180000-owner-not-opened-alert.js",
 ];
 
 const SECRET = "test-app-key";
@@ -66,7 +68,8 @@ async function setup() {
       owner_response_due_at timestamp(6), payment_due_at timestamp(6), approved_at timestamp(6),
       decided_at timestamp(6), decision_note text, updated_at timestamp(6), cancellation_reason text,
       full_name varchar(255), email varchar(255), phone varchar(255), guest_locale varchar(255),
-      people_count integer, owner_amount numeric, marketplace_fee_amount numeric, currency varchar(16)
+      people_count integer, owner_amount numeric, marketplace_fee_amount numeric, currency varchar(16),
+      created_at timestamp(6), viewed_at timestamp(6)
     );
     CREATE TABLE public.booking_requests_boat_lnk (id serial PRIMARY KEY, booking_request_id integer, boat_id integer);
     CREATE TABLE public.payments (id serial PRIMARY KEY, booking_request_id integer, status text);
@@ -80,8 +83,8 @@ async function setup() {
     CREATE TABLE public.boats_home_marina_lnk (id serial PRIMARY KEY, boat_id integer, location_id integer);
   `);
   for (const name of MIGRATIONS) await require(`../../database/migrations/${name}`).up(knex);
-  // The new migration is safe to run twice.
-  await require(`../../database/migrations/${MIGRATIONS[MIGRATIONS.length - 1]}`).up(knex);
+  // The new migrations are safe to run twice, in order.
+  for (const name of MIGRATIONS.slice(-2)) await require(`../../database/migrations/${name}`).up(knex);
 
   await knex.raw(`
     INSERT INTO public.up_users (id, email) VALUES (2, 'owner@example.test');
@@ -131,7 +134,7 @@ test("pre-trip confirmation flow", { skip }, async (t) => {
   const knex = await setup();
   try {
     const settings = await loadTripSettings(knex);
-    assert.deepEqual(settings, { askHours: 24, alertHours: 6 });
+    assert.deepEqual(settings, { askHours: 24, alertHours: 6, notOpenedMinutes: 30 });
 
     const A = await addTrip(knex, { status: "confirmed", startInHours: 20, locale: "ru" });
     const B = await addTrip(knex, { status: "confirmed", startInHours: 30 });
@@ -288,6 +291,56 @@ test("pre-trip confirmation flow", { skip }, async (t) => {
       await deliverPendingMessages(knex, { ...deps(plus(6 * 60_000), r5.send), settings, onlyBookingRequestId: G });
       assert.equal(r5.sent.length, 0);
       assert.deepEqual((await messages(knex, G)).map((m: any) => m.status), ["skipped", "skipped"]);
+    });
+
+    await t.test("owner has not opened a new request: one admin alert with WhatsApp / Viber / call", async () => {
+      const MIN = 60_000;
+      const naive = (d: Date) => d.toISOString();
+      const pending = async (createdAgoMin: number, dueInMin: number, startInHours: number, viewed = false) => {
+        const id = await addTrip(knex, { status: "pending_owner", startInHours, boat: 13, slotStatus: "hold", locale: "en" });
+        await knex.raw(
+          `UPDATE public.booking_requests
+           SET created_at = (?::timestamptz AT TIME ZONE 'UTC'), owner_response_due_at = (?::timestamptz AT TIME ZONE 'UTC'),
+               viewed_at = CASE WHEN ? THEN (?::timestamptz AT TIME ZONE 'UTC') ELSE NULL END
+           WHERE id = ?`,
+          [naive(plus(-createdAgoMin * MIN)), naive(plus(dueInMin * MIN)), viewed, naive(NOW), id]
+        );
+        await knex.raw(`UPDATE public.bookings SET expires_at = ? WHERE booking_request_id = ?`, [plus(dueInMin * MIN).toISOString(), id]);
+        return id;
+      };
+      const late = await pending(40, 360, 100);          // 40 min, nobody opened → alert
+      const opened = await pending(40, 360, 108, true);  // opened → nothing
+      const short = await pending(21, 60, 116);          // 81-min window, a quarter is ~20 min → alert already
+      const fresh = await pending(10, 360, 124);         // too early
+      const changed = await pending(40, 360, 132);       // will be opened before the e-mail goes out
+
+      assert.equal(await enqueueOwnerNotOpenedAlerts(knex, NOW, settings), 3);
+      assert.equal(await enqueueOwnerNotOpenedAlerts(knex, NOW, settings), 0, "once per request");
+      const kinds = async (id: number) => (await messages(knex, id)).map((m: any) => m.kind);
+      assert.deepEqual(await kinds(late), ["admin_owner_not_opened"]);
+      assert.deepEqual(await kinds(short), ["admin_owner_not_opened"]);
+      assert.deepEqual(await kinds(opened), []);
+      assert.deepEqual(await kinds(fresh), []);
+
+      await knex.raw(`UPDATE public.booking_requests SET viewed_at = (now() AT TIME ZONE 'UTC') WHERE id = ?`, [changed]);
+      const r6 = recorder();
+      for (const id of [late, short, changed]) {
+        await deliverPendingMessages(knex, { ...deps(NOW, r6.send), settings, onlyBookingRequestId: id });
+      }
+      assert.equal(r6.sent.length, 2);
+      assert.deepEqual((await messages(knex, changed))[0].status, "skipped");
+      const alert = r6.sent[0];
+      assert.equal(alert.to, ADMIN);
+      assert.match(alert.subject, /^Владелец не открыл заявку — SH-/);
+      assert.match(alert.text, /WhatsApp: https:\/\/wa\.me\/38267000002\?text=/);
+      assert.match(alert.text, /Viber: viber:\/\/chat\?number=%2B38267000001&draft=/);
+      assert.match(alert.text, /Позвонить: \+38267000001/);
+      // The owner reads Russian (owner profile), whatever the guest's language.
+      assert.match(alert.text, /Здравствуйте! Это Sharmar\. Новая заявка SH-/);
+      assert.ok(alert.text.includes(`${SITE}/ru/owner-dashboard`));
+      const waText = decodeURIComponent(alert.text.match(/wa\.me\/\d+\?text=(\S+)/)![1]);
+      assert.match(waText, /^Здравствуйте! Это Sharmar\./);
+      assert.doesNotMatch(waText, /guest@example|\+38269111222/, "no guest contacts before payment");
     });
 
     await t.test("two runs at the same moment send each message once", async () => {

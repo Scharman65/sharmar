@@ -212,6 +212,88 @@ function adminTripLines(c: TripContext): string {
   );
 }
 
+// ---- Contacting the owner by hand (free stage, decision 23.12.2026) --------------------------
+
+// Digits for wa.me / Viber links: international format without "+". A local Montenegrin number
+// (06x...) gets the country code 382.
+export function messengerDigits(phone: string | null): string | null {
+  if (!phone) return null;
+  const raw = phone.trim();
+  let d = raw.replace(/\D/g, "");
+  if (!raw.startsWith("+")) {
+    if (d.startsWith("00")) d = d.slice(2);
+    else if (d.startsWith("0")) d = "382" + d.slice(1);
+  }
+  return d.length >= 8 && d.length <= 15 ? d : null;
+}
+
+function dueText(due: Date, lang: TripLang): string {
+  const day = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", timeZone: TRIP_TIME_ZONE }).format(due);
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TRIP_TIME_ZONE }).format(due);
+  return `${day}, ${time}`;
+}
+
+export type OwnerNudge = "not_opened" | "silence" | "problem";
+
+// What the admin sends to the owner (in the owner's language), pre-filled into WhatsApp / Viber.
+export function ownerNudgeText(kind: OwnerNudge, c: TripContext, opts: { due?: Date | null; siteUrl?: string } = {}): string {
+  const l = c.ownerLang;
+  const when = tripWhen(c.tripStart, c.tripEnd, l);
+  const cabinet = opts.siteUrl ? `${opts.siteUrl.replace(/\/+$/, "")}/${l}/owner-dashboard` : "";
+  const due = opts.due ? dueText(opts.due, l) : "";
+  const T = {
+    ru: {
+      not_opened: `Здравствуйте! Это Sharmar. Новая заявка ${c.reference}: ${c.boatTitle}, ${when}. Пожалуйста, ответьте до ${due} — ссылка в письме от Sharmar или в кабинете владельца: ${cabinet}`,
+      silence: `Здравствуйте! Это Sharmar. Скоро поездка по оплаченной брони ${c.reference}: ${c.boatTitle}, ${when}. Пожалуйста, подтвердите выход по ссылке из письма Sharmar «Подтвердите выход».`,
+      problem: `Здравствуйте! Это Sharmar. Вы сообщили о проблеме по брони ${c.reference}: ${c.boatTitle}, ${when}. Когда вам удобно обсудить?`,
+    },
+    me: {
+      not_opened: `Zdravo! Ovdje Sharmar. Novi zahtjev ${c.reference}: ${c.boatTitle}, ${when}. Molimo odgovorite do ${due} — link je u mejlu od Sharmar-a ili u kabinetu vlasnika: ${cabinet}`,
+      silence: `Zdravo! Ovdje Sharmar. Uskoro je vožnja po plaćenoj rezervaciji ${c.reference}: ${c.boatTitle}, ${when}. Molimo potvrdite polazak preko linka iz Sharmar mejla „Potvrdite polazak“.`,
+      problem: `Zdravo! Ovdje Sharmar. Prijavili ste problem za rezervaciju ${c.reference}: ${c.boatTitle}, ${when}. Kada vam odgovara da razgovaramo?`,
+    },
+    en: {
+      not_opened: `Hello! This is Sharmar. New request ${c.reference}: ${c.boatTitle}, ${when}. Please reply by ${due} — the link is in the e-mail from Sharmar or in your owner account: ${cabinet}`,
+      silence: `Hello! This is Sharmar. Your paid trip ${c.reference} is coming up: ${c.boatTitle}, ${when}. Please confirm it using the link in the Sharmar e-mail "Confirm the trip".`,
+      problem: `Hello! This is Sharmar. You reported a problem with booking ${c.reference}: ${c.boatTitle}, ${when}. When is a good time to talk?`,
+    },
+  } as const;
+  return T[l][kind];
+}
+
+// The block in admin alerts: one tap opens WhatsApp / Viber with the text ready, or calls the owner.
+export function ownerContactBlock(c: TripContext, text: string): string {
+  const wa = messengerDigits(c.ownerWhatsapp || c.ownerPhone);
+  const viber = messengerDigits(c.ownerPhone || c.ownerWhatsapp);
+  const phone = c.ownerPhone || c.ownerWhatsapp;
+  return lines(
+    "Связаться с владельцем:",
+    wa ? `WhatsApp: https://wa.me/${wa}?text=${encodeURIComponent(text)}` : "WhatsApp: номер владельца не указан",
+    viber ? `Viber: viber://chat?number=%2B${viber}&draft=${encodeURIComponent(text)}` : null,
+    phone ? `Позвонить: ${phone}` : "Телефон владельца не указан — только email",
+    c.ownerEmail ? `Email: ${c.ownerEmail}` : null,
+    "",
+    `Текст для владельца (${c.ownerLang}), если мессенджер его не подставил:`,
+    text
+  );
+}
+
+export function adminNotOpenedEmail(c: TripContext, to: string, due: Date, siteUrl: string): EmailMessage {
+  return {
+    to,
+    subject: `Владелец не открыл заявку — ${c.reference}`,
+    text: lines(
+      `Владелец ещё не открыл новую заявку. Ответить нужно до ${dueText(due, "ru")} (время Черногории).`,
+      "",
+      adminTripLines(c),
+      "",
+      ownerContactBlock(c, ownerNudgeText("not_opened", c, { due, siteUrl })),
+      "",
+      "Контакты гостя владельцу до оплаты не передаём."
+    ),
+  };
+}
+
 export function adminProblemEmail(c: TripContext, to: string, note: string): EmailMessage {
   return {
     to,
@@ -223,7 +305,9 @@ export function adminProblemEmail(c: TripContext, to: string, note: string): Ema
       "",
       `Что пишет владелец: ${note}`,
       "",
-      "Бронь не отменена. Свяжитесь с владельцем; если выход невозможен — предложите гостю замену или оформите возврат комиссии по таблице возвратов."
+      "Бронь не отменена. Свяжитесь с владельцем; если выход невозможен — предложите гостю замену или оформите возврат комиссии по таблице возвратов.",
+      "",
+      ownerContactBlock(c, ownerNudgeText("problem", c))
     ),
   };
 }
@@ -237,7 +321,9 @@ export function adminSilenceEmail(c: TripContext, to: string, alertHours: number
       "",
       adminTripLines(c),
       "",
-      "Позвоните владельцу и убедитесь, что поездка состоится."
+      "Позвоните владельцу и убедитесь, что поездка состоится.",
+      "",
+      ownerContactBlock(c, ownerNudgeText("silence", c))
     ),
   };
 }

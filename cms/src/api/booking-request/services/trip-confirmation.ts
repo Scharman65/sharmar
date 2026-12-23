@@ -6,6 +6,7 @@ import { hashOwnerToken } from "../../../utils/internalSecret";
 import { recordRequestEvent } from "./lifecycle-db";
 import {
   adminGuestCancelledEmail,
+  adminNotOpenedEmail,
   adminProblemEmail,
   adminSilenceEmail,
   guestRequestEmail,
@@ -49,13 +50,13 @@ export class TripRejection extends Error {
   }
 }
 
-export type TripSettings = { askHours: number; alertHours: number };
+export type TripSettings = { askHours: number; alertHours: number; notOpenedMinutes: number };
 
 export async function loadTripSettings(db: Knexish): Promise<TripSettings> {
   const rows = rowsOf(
     await db.raw(
       `SELECT key, value FROM public.booking_lifecycle_settings
-       WHERE key IN ('pre_trip_confirmation_hours', 'pre_trip_owner_alert_hours')`
+       WHERE key IN ('pre_trip_confirmation_hours', 'pre_trip_owner_alert_hours', 'owner_not_opened_alert_minutes')`
     )
   );
   const get = (key: string) => numOrNull(rows.find((r) => r.key === key)?.value);
@@ -63,7 +64,11 @@ export async function loadTripSettings(db: Knexish): Promise<TripSettings> {
   const alertHours = get("pre_trip_owner_alert_hours");
   if (askHours === null || askHours < 1 || askHours > 72) throw new TripConfigError("pre_trip_confirmation_hours");
   if (alertHours === null || alertHours < 1 || alertHours >= askHours) throw new TripConfigError("pre_trip_owner_alert_hours");
-  return { askHours, alertHours };
+  const notOpenedMinutes = get("owner_not_opened_alert_minutes");
+  if (notOpenedMinutes === null || notOpenedMinutes < 5 || notOpenedMinutes > 240) {
+    throw new TripConfigError("owner_not_opened_alert_minutes");
+  }
+  return { askHours, alertHours, notOpenedMinutes };
 }
 
 // Links are derived from a server secret, so a retried e-mail carries the same link as the first try
@@ -137,7 +142,8 @@ type MessageKind =
   | "admin_owner_problem"
   | "admin_owner_silence"
   | "admin_guest_cancelled"
-  | "owner_guest_cancelled";
+  | "owner_guest_cancelled"
+  | "admin_owner_not_opened";
 
 async function enqueue(trx: Knexish, bookingRequestId: number, kinds: MessageKind[], now: Date): Promise<void> {
   for (const kind of kinds) {
@@ -170,26 +176,53 @@ export async function enqueueSilenceAlerts(db: Knexish, now: Date, settings: Tri
   return Number(res?.rowCount ?? 0);
 }
 
+// 3. Free stage safety net: a new request the owner has not opened yet → one admin alert with WhatsApp /
+// Viber / call links. After notOpenedMinutes, or after a quarter of the answer window if that is shorter.
+// booking_requests keeps naive UTC timestamps, so "now" is compared as naive UTC too.
+export async function enqueueOwnerNotOpenedAlerts(db: Knexish, now: Date, settings: TripSettings): Promise<number> {
+  const nowIso = now.toISOString();
+  const res = await db.raw(
+    `INSERT INTO public.booking_trip_messages (booking_request_id, kind, created_at)
+     SELECT br.id, 'admin_owner_not_opened', ?::timestamptz
+     FROM public.booking_requests br
+     WHERE br.status = 'pending_owner'
+       AND br.viewed_at IS NULL
+       AND br.created_at IS NOT NULL
+       AND br.owner_response_due_at IS NOT NULL
+       AND br.owner_response_due_at > (?::timestamptz AT TIME ZONE 'UTC')
+       AND br.created_at > (?::timestamptz AT TIME ZONE 'UTC') - interval '7 days'
+       AND (?::timestamptz AT TIME ZONE 'UTC')
+           >= br.created_at + LEAST(make_interval(mins => ?), (br.owner_response_due_at - br.created_at) / 4)
+     ON CONFLICT (booking_request_id, kind) DO NOTHING`,
+    [nowIso, nowIso, nowIso, nowIso, settings.notOpenedMinutes]
+  );
+  return Number(res?.rowCount ?? 0);
+}
+
 type TripRow = {
   context: TripContext;
   requestStatus: string;
   ownerResponse: string | null;
   ownerProblemNote: string | null;
   guestResponse: string | null;
+  viewedAt: Date | null;
+  responseDue: Date | null;
 };
 
 async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripRow | null> {
+  const naiveIso = (col: string) => `to_char(${col}, 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
   const rows = rowsOf(
     await db.raw(
       `SELECT br.id, br.status, br.public_token, br.full_name, br.email, br.phone, br.guest_locale,
               br.people_count, br.owner_amount, br.marketplace_fee_amount, br.currency,
+              ${naiveIso("br.viewed_at")} AS viewed_at, ${naiveIso("br.owner_response_due_at")} AS response_due,
               c.owner_response, c.owner_problem_note, c.guest_response,
               ${ISO("bk.slot_start_utc")} AS trip_start, ${ISO("bk.slot_end_utc")} AS trip_end,
               b.title AS boat_title, loc.name AS location_name,
               u.email AS owner_email, op.first_name, op.last_name, op.phone AS owner_phone,
               op.whatsapp_number AS owner_whatsapp, op.preferred_language
-       FROM public.booking_trip_confirmations c
-       JOIN public.booking_requests br ON br.id = c.booking_request_id
+       FROM public.booking_requests br
+       LEFT JOIN public.booking_trip_confirmations c ON c.booking_request_id = br.id
        JOIN LATERAL (
          SELECT * FROM public.bookings x WHERE x.booking_request_id = br.id ORDER BY x.id DESC LIMIT 1
        ) bk ON true
@@ -199,7 +232,7 @@ async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripR
        LEFT JOIN public.up_users u ON u.id = b.owner_user_id
        LEFT JOIN public.owner_profiles_user_lnk opul ON opul.user_id = u.id
        LEFT JOIN public.owner_profiles op ON op.id = opul.owner_profile_id
-       WHERE c.booking_request_id = ?
+       WHERE br.id = ?
        LIMIT 1`,
       [bookingRequestId]
     )
@@ -212,6 +245,8 @@ async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripR
     ownerResponse: str(r.owner_response),
     ownerProblemNote: str(r.owner_problem_note),
     guestResponse: str(r.guest_response),
+    viewedAt: r.viewed_at ? new Date(String(r.viewed_at)) : null,
+    responseDue: r.response_due ? new Date(String(r.response_due)) : null,
     context: {
       bookingRequestId: Number(r.id),
       reference: bookingReferenceFromToken(r.public_token),
@@ -271,6 +306,13 @@ function buildMessage(kind: MessageKind, trip: TripRow, deps: DeliveryDeps): Ema
       return deps.adminEmail ? adminGuestCancelledEmail(c, deps.adminEmail) : null;
     case "owner_guest_cancelled":
       return ownerGuestCancelledEmail(c);
+    case "admin_owner_not_opened": {
+      const due = trip.responseDue;
+      const stillWaiting =
+        trip.requestStatus === "pending_owner" && trip.viewedAt === null && due !== null && due.getTime() > deps.now.getTime();
+      if (!stillWaiting) return "skip";
+      return deps.adminEmail ? adminNotOpenedEmail(c, deps.adminEmail, due, deps.siteUrl) : null;
+    }
   }
 }
 
@@ -345,12 +387,13 @@ export async function deliverPendingMessages(db: KnexWithTrx, deps: DeliveryDeps
 export async function runTripConfirmationCycle(
   db: KnexWithTrx,
   deps: Omit<DeliveryDeps, "settings" | "onlyBookingRequestId">
-): Promise<{ created: number; silenceAlerts: number; delivered: Record<string, number> }> {
+): Promise<{ created: number; silenceAlerts: number; notOpenedAlerts: number; delivered: Record<string, number> }> {
   const settings = await loadTripSettings(db);
   const created = await enqueueDueConfirmations(db, deps.now, settings, deps.secret);
   const silenceAlerts = await enqueueSilenceAlerts(db, deps.now, settings);
+  const notOpenedAlerts = await enqueueOwnerNotOpenedAlerts(db, deps.now, settings);
   const delivered = await deliverPendingMessages(db, { ...deps, settings });
-  return { created, silenceAlerts, delivered };
+  return { created, silenceAlerts, notOpenedAlerts, delivered };
 }
 
 // ---- Answers from the links -------------------------------------------------------------------

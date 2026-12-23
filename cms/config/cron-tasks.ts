@@ -31,9 +31,9 @@ export default {
           secret: config.secret,
         });
         const d = result.delivered;
-        if (result.created || result.silenceAlerts || Object.values(d).some((n) => n > 0)) {
+        if (result.created || result.silenceAlerts || result.notOpenedAlerts || Object.values(d).some((n) => n > 0)) {
           strapi.log.info(
-            `[trip-confirmation] new=${result.created} silence_alerts=${result.silenceAlerts} sent=${d.sent} retry=${d.retry} failed=${d.failed} no_address=${d.no_address} skipped=${d.skipped}`
+            `[trip-confirmation] new=${result.created} silence_alerts=${result.silenceAlerts} not_opened_alerts=${result.notOpenedAlerts} sent=${d.sent} retry=${d.retry} failed=${d.failed} no_address=${d.no_address} skipped=${d.skipped}`
           );
         }
       } catch (err: any) {
