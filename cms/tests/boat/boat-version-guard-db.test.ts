@@ -25,7 +25,7 @@ test("publish, unpublish and discard keep slots, closed time and request links; 
   try {
     await knex.raw(`DROP SCHEMA public CASCADE; CREATE SCHEMA public;`);
     await knex.raw(`
-      CREATE TABLE boats (id serial PRIMARY KEY, document_id text, locale text, published_at timestamptz);
+      CREATE TABLE boats (id serial PRIMARY KEY, document_id text, locale text, published_at timestamptz, title text);
       CREATE TABLE bookings (id serial PRIMARY KEY, boat_id int REFERENCES boats(id) ON DELETE CASCADE, status text);
       CREATE TABLE boat_blackouts (id serial PRIMARY KEY, boat_id int REFERENCES boats(id) ON DELETE CASCADE);
       CREATE TABLE booking_requests_boat_lnk (id serial PRIMARY KEY, booking_request_id int, boat_id int REFERENCES boats(id) ON DELETE CASCADE,
@@ -51,32 +51,46 @@ test("publish, unpublish and discard keep slots, closed time and request links; 
       { booking_request_id: 12, boat_id: 7 },
     ]);
 
+    // Strapi's db.transaction: joins the current transaction (AsyncLocalStorage in Strapi), else opens one.
+    let current: any = null;
+    const q = () => current ?? knex;
+    const transaction = async (cb: (p: { trx: any }) => Promise<unknown>) => {
+      if (current) return cb({ trx: current });
+      return knex.transaction(async (trx: any) => {
+        current = trx;
+        try {
+          return await cb({ trx });
+        } finally {
+          current = null;
+        }
+      });
+    };
     let middleware: ((ctx: any, next: () => Promise<unknown>) => Promise<unknown>) | null = null;
     registerBoatVersionGuard({
       documents: { use: (fn: any) => (middleware = fn) },
-      db: { connection: knex },
+      db: { transaction },
       log: { info() {}, warn() {} },
     } as never);
     assert.ok(middleware);
 
     const copyLinks = async (fromId: number, toId: number) => {
-      const links = await knex("booking_requests_boat_lnk").where({ boat_id: fromId });
+      const links = await q()("booking_requests_boat_lnk").where({ boat_id: fromId });
       for (const link of links) {
-        await knex("booking_requests_boat_lnk").insert({ booking_request_id: link.booking_request_id, boat_id: toId }).onConflict().ignore();
+        await q()("booking_requests_boat_lnk").insert({ booking_request_id: link.booking_request_id, boat_id: toId }).onConflict().ignore();
       }
     };
     const publish = (locale: string) =>
       middleware!({ uid: "api::boat.boat", action: "publish", params: { documentId: "oc", locale } }, async () => {
-        await knex("boats").where({ document_id: "oc", locale }).whereNotNull("published_at").delete();
-        const draft = await knex("boats").where({ document_id: "oc", locale }).whereNull("published_at").first();
-        const [created] = await knex("boats").insert({ document_id: "oc", locale, published_at: knex.fn.now() }).returning("id");
+        await q()("boats").where({ document_id: "oc", locale }).whereNotNull("published_at").delete();
+        const draft = await q()("boats").where({ document_id: "oc", locale }).whereNull("published_at").first();
+        const [created] = await q()("boats").insert({ document_id: "oc", locale, published_at: q().fn.now() }).returning("id");
         await copyLinks(draft.id, created.id ?? created);
       });
     const discard = () =>
       middleware!({ uid: "api::boat.boat", action: "discardDraft", params: { documentId: "oc" } }, async () => {
-        await knex("boats").where({ document_id: "oc" }).whereNull("published_at").delete();
-        for (const published of await knex("boats").where({ document_id: "oc" }).whereNotNull("published_at")) {
-          const [created] = await knex("boats").insert({ document_id: "oc", locale: published.locale, published_at: null }).returning("id");
+        await q()("boats").where({ document_id: "oc" }).whereNull("published_at").delete();
+        for (const published of await q()("boats").where({ document_id: "oc" }).whereNotNull("published_at")) {
+          const [created] = await q()("boats").insert({ document_id: "oc", locale: published.locale, published_at: null }).returning("id");
           await copyLinks(published.id, created.id ?? created);
         }
       });
@@ -109,9 +123,30 @@ test("publish, unpublish and discard keep slots, closed time and request links; 
     await discard();
     await expectSettled("discard draft");
 
+    // Admin publish runs inside its own transaction that has already updated the boat rows (staging deadlock case).
+    await knex.raw("set statement_timeout = 5000");
+    await transaction(async ({ trx }) => {
+      await trx("boats").where({ document_id: "oc" }).update({ title: "moderated" });
+      await publish("ru");
+      await publish("en");
+    });
+    await expectSettled("publish inside the admin transaction");
+
+    // A publish that fails rolls back the moves too: nothing is left on drafts.
+    await assert.rejects(
+      transaction(async () => {
+        await middleware!({ uid: "api::boat.boat", action: "publish", params: { documentId: "oc", locale: "ru" } }, async () => {
+          await q()("boats").where({ document_id: "oc", locale: "ru" }).whereNotNull("published_at").delete();
+          throw new Error("publish failed");
+        });
+      }),
+      /publish failed/
+    );
+    await expectSettled("failed publish");
+
     // Unpublish: references move to the drafts and stay there.
     await middleware!({ uid: "api::boat.boat", action: "unpublish", params: { documentId: "oc" } }, async () => {
-      await knex("boats").where({ document_id: "oc" }).whereNotNull("published_at").delete();
+      await q()("boats").where({ document_id: "oc" }).whereNotNull("published_at").delete();
     });
     const onDrafts = await knex("bookings").join("boats", "boats.id", "bookings.boat_id").where("boats.document_id", "oc");
     assert.equal(onDrafts.length, 2, "unpublish keeps slots");
@@ -121,7 +156,7 @@ test("publish, unpublish and discard keep slots, closed time and request links; 
 
     // Deleting one language moves its references to another language of the same boat.
     await middleware!({ uid: "api::boat.boat", action: "delete", params: { documentId: "oc", locale: "sr-Latn-ME" } }, async () => {
-      await knex("boats").where({ document_id: "oc", locale: "sr-Latn-ME" }).delete();
+      await q()("boats").where({ document_id: "oc", locale: "sr-Latn-ME" }).delete();
     });
     assert.equal((await knex("boat_blackouts").count("* as n"))[0].n, "1", "closed time kept after deleting a language");
 

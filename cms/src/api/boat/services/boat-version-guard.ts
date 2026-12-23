@@ -177,26 +177,36 @@ type DocumentsWithUse = {
   ): unknown;
 };
 
+type GuardDb = {
+  /** Strapi's db.transaction: joins the caller's transaction when there is one (admin publishes run inside one). */
+  transaction<T>(cb: (params: { trx: Knex }) => Promise<T>): Promise<T>;
+};
+
 export function registerBoatVersionGuard(strapi: {
   documents: DocumentsWithUse;
-  db: { connection: Knex };
+  db: GuardDb;
   log: { info(message: string): void; warn(message: string): void };
 }) {
   strapi.documents.use(async (ctx, next) => {
     if (ctx.uid !== "api::boat.boat" || !GUARDED_ACTIONS.has(ctx.action)) return next();
     const documentId = typeof ctx.params?.documentId === "string" ? ctx.params.documentId : "";
     if (!documentId) return next();
-    const knex = strapi.db.connection;
-    const moved = await protectBoatReferences(knex, {
-      documentId,
-      action: ctx.action as GuardAction,
-      locales: guardLocales(ctx.params?.locale),
+    // One transaction with Strapi's own action: the moves are undone if the action fails, and the guard never waits
+    // on rows that the caller's transaction has locked (a separate connection deadlocked the admin publish on staging).
+    return strapi.db.transaction(async ({ trx }) => {
+      const moved = await protectBoatReferences(trx, {
+        documentId,
+        action: ctx.action as GuardAction,
+        locales: guardLocales(ctx.params?.locale),
+      });
+      const result = await next();
+      const settled = await settleBoatReferences(trx, documentId);
+      if (Object.keys(moved).length || Object.keys(settled).length) {
+        strapi.log.info(
+          `[boat-version-guard] ${ctx.action} ${documentId}: kept ${JSON.stringify(moved)} settled ${JSON.stringify(settled)}`
+        );
+      }
+      return result;
     });
-    const result = await next();
-    const settled = await settleBoatReferences(knex, documentId);
-    if (Object.keys(moved).length || Object.keys(settled).length) {
-      strapi.log.info(`[boat-version-guard] ${ctx.action} ${documentId}: kept ${JSON.stringify(moved)} settled ${JSON.stringify(settled)}`);
-    }
-    return result;
   });
 }
