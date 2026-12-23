@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { MARKETPLACE_FEE_RATE, applyMarketplaceFee } from "@/lib/pricing";
 import { OwnerAvailabilityCalendar } from "@/components/owner/OwnerAvailabilityCalendar";
 import { blackoutErrorText, blackoutReasonText, formatBlackoutRange, OWNER_BLACKOUT_TIME_ZONE } from "@/lib/ownerBlackouts";
+import { hoursText, listingTypeLabel, ownerDateTimeText, priceText } from "@/lib/ownerDashboardLabels";
 import { OwnerContactVerificationPanel } from "@/components/owner/OwnerContactVerificationPanel";
 import {
   defaultPropulsionForVesselType,
@@ -1169,6 +1170,9 @@ export default function OwnerDashboardClient() {
   const [boatBlackouts, setBoatBlackouts] = useState<Record<number, OwnerBlackout[]>>({});
   const [blackoutLoading, setBlackoutLoading] = useState<Record<number, boolean>>({});
   const [blackoutError, setBlackoutError] = useState<Record<number, string>>({});
+  // An old message must not look like it is about the values the owner is typing now.
+  const clearBlackoutError = (boatId: number) =>
+    setBlackoutError((prev) => (prev[boatId] ? { ...prev, [boatId]: "" } : prev));
   const [blackoutBusy, setBlackoutBusy] = useState<Record<number, boolean>>({});
   const [blackoutForm, setBlackoutForm] = useState<Record<number, BlackoutFormState>>({});
 
@@ -2571,7 +2575,7 @@ useEffect(() => {
                           {boat.title || `${copy.selectedBoat} #${boat.id}`}
                         </h3>
                         <p className="kicker" style={{ marginTop: 6 }}>
-                          {vesselTypeLabel(boat.vessel_type ?? boat.boat_type, displayLang)} · {propulsionLabel(boat.propulsion, boat.vessel_type ?? boat.boat_type, displayLang)} · {boat.listing_type || "listing"}
+                          {vesselTypeLabel(boat.vessel_type ?? boat.boat_type, displayLang)} · {propulsionLabel(boat.propulsion, boat.vessel_type ?? boat.boat_type, displayLang)} · {listingTypeLabel(boat.listing_type, lang)}
                         </p>
                       </div>
 
@@ -2591,9 +2595,9 @@ useEffect(() => {
                       <span>·</span>
                       <span>{lang === "ru" ? "Локация" : lang === "me" ? "Lokacija" : "Location"}: {boat.home_marina_name || "—"}</span>
                       <span>·</span>
-                      <span>{lang === "ru" ? "Минимум" : lang === "me" ? "Minimum" : "Minimum"}: {boat.min_rental_hours ?? 1} h</span>
+                      <span>{lang === "ru" ? "Минимум" : lang === "me" ? "Minimum" : "Minimum"}: {hoursText(boat.min_rental_hours, lang)}</span>
                       <span>·</span>
-                      <span>{copy.booking}: {boat.booking_enabled ? pageCopy(lang).bookingEnabled : pageCopy(lang).bookingDisabled}</span>
+                      <span>{boat.booking_enabled ? pageCopy(lang).bookingEnabled : pageCopy(lang).bookingDisabled}</span>
                     </div>
 
                     <div className="meta-row">
@@ -2601,7 +2605,7 @@ useEffect(() => {
                       {boat.submitted_for_review_at ? (
                         <>
                           <span>·</span>
-                          <span>{lang === "ru" ? "Отправлено" : lang === "me" ? "Poslato" : "Submitted"}: {boat.submitted_for_review_at}</span>
+                          <span>{lang === "ru" ? "Отправлено" : lang === "me" ? "Poslato" : "Submitted"}: {ownerDateTimeText(boat.submitted_for_review_at, lang)}</span>
                         </>
                       ) : null}
                     </div>
@@ -2662,11 +2666,11 @@ useEffect(() => {
                     ) : null}
 
                     <div className="meta-row">
-                      <span>{lang === "ru" ? "Цена/час" : lang === "me" ? "Cijena/sat" : "Price/hour"}: {boat.price_per_hour ?? "—"} {boat.currency || "EUR"}</span>
+                      <span>{lang === "ru" ? "Цена/час" : lang === "me" ? "Cijena/sat" : "Price/hour"}: {priceText(boat.price_per_hour, boat.currency)}</span>
                       <span>·</span>
-                      <span>{lang === "ru" ? "Цена/день" : lang === "me" ? "Cijena/dan" : "Price/day"}: {boat.price_per_day ?? "—"} {boat.currency || "EUR"}</span>
+                      <span>{lang === "ru" ? "Цена/день" : lang === "me" ? "Cijena/dan" : "Price/day"}: {priceText(boat.price_per_day, boat.currency)}</span>
                       <span>·</span>
-                      <span>{lang === "ru" ? "Цена/неделя" : lang === "me" ? "Cijena/nedjelja" : "Price/week"}: {boat.price_per_week ?? "—"} {boat.currency || "EUR"}</span>
+                      <span>{lang === "ru" ? "Цена/неделя" : lang === "me" ? "Cijena/nedjelja" : "Price/week"}: {priceText(boat.price_per_week, boat.currency)}</span>
                     </div>
 
                     <div className="meta-row">
@@ -3234,7 +3238,9 @@ useEffect(() => {
                               <input
                                 type="date"
                                 value={blackoutForm[Number(boat.id)]?.startDate || ""}
-                                onChange={(e) => setBlackoutForm((prev) => ({
+                                onChange={(e) => {
+                                  clearBlackoutError(Number(boat.id));
+                                  setBlackoutForm((prev) => ({
                                   ...prev,
                                   [Number(boat.id)]: {
                                     startDate: e.target.value,
@@ -3243,13 +3249,16 @@ useEffect(() => {
                                     endTime: prev[Number(boat.id)]?.endTime || "17:00",
                                     reason: prev[Number(boat.id)]?.reason || "",
                                   },
-                                }))}
+                                }));
+                                }}
                               />
 
                               <input
                                 type="time"
                                 value={blackoutForm[Number(boat.id)]?.startTime || "09:00"}
-                                onChange={(e) => setBlackoutForm((prev) => ({
+                                onChange={(e) => {
+                                  clearBlackoutError(Number(boat.id));
+                                  setBlackoutForm((prev) => ({
                                   ...prev,
                                   [Number(boat.id)]: {
                                     startDate: prev[Number(boat.id)]?.startDate || "",
@@ -3258,13 +3267,16 @@ useEffect(() => {
                                     endTime: prev[Number(boat.id)]?.endTime || "17:00",
                                     reason: prev[Number(boat.id)]?.reason || "",
                                   },
-                                }))}
+                                }));
+                                }}
                               />
 
                               <input
                                 type="date"
                                 value={blackoutForm[Number(boat.id)]?.endDate || ""}
-                                onChange={(e) => setBlackoutForm((prev) => ({
+                                onChange={(e) => {
+                                  clearBlackoutError(Number(boat.id));
+                                  setBlackoutForm((prev) => ({
                                   ...prev,
                                   [Number(boat.id)]: {
                                     startDate: prev[Number(boat.id)]?.startDate || e.target.value,
@@ -3273,13 +3285,16 @@ useEffect(() => {
                                     endTime: prev[Number(boat.id)]?.endTime || "17:00",
                                     reason: prev[Number(boat.id)]?.reason || "",
                                   },
-                                }))}
+                                }));
+                                }}
                               />
 
                               <input
                                 type="time"
                                 value={blackoutForm[Number(boat.id)]?.endTime || "17:00"}
-                                onChange={(e) => setBlackoutForm((prev) => ({
+                                onChange={(e) => {
+                                  clearBlackoutError(Number(boat.id));
+                                  setBlackoutForm((prev) => ({
                                   ...prev,
                                   [Number(boat.id)]: {
                                     startDate: prev[Number(boat.id)]?.startDate || "",
@@ -3288,7 +3303,8 @@ useEffect(() => {
                                     endTime: e.target.value,
                                     reason: prev[Number(boat.id)]?.reason || "",
                                   },
-                                }))}
+                                }));
+                                }}
                               />
                             </div>
 
@@ -3296,7 +3312,9 @@ useEffect(() => {
                               type="text"
                               placeholder={copy.optionalInternalReason}
                               value={blackoutForm[Number(boat.id)]?.reason || ""}
-                              onChange={(e) => setBlackoutForm((prev) => ({
+                              onChange={(e) => {
+                                  clearBlackoutError(Number(boat.id));
+                                  setBlackoutForm((prev) => ({
                                 ...prev,
                                 [Number(boat.id)]: {
                                   startDate: prev[Number(boat.id)]?.startDate || "",
@@ -3305,7 +3323,8 @@ useEffect(() => {
                                   endTime: prev[Number(boat.id)]?.endTime || "17:00",
                                   reason: e.target.value,
                                 },
-                              }))}
+                              }));
+                                }}
                             />
 
                             <button
