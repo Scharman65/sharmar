@@ -13,6 +13,8 @@ import {
   messageKindLabel,
   timeLeft,
   validateAdminAction,
+  adminReasonOf,
+  attemptsText,
 } from "./adminBookings.ts";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -62,4 +64,21 @@ test("Boats section: amounts as numbers, fee and payout only for paid bookings, 
   assert.match(boats, /pendingPayment: "Начатые оплаты"/);
   const lib = read("lib", "adminMarketplaceControlCenter.ts");
   assert.match(lib, /if \(currency && \(isPaid\(status\) \|\| isConfirmed\(status\)\)\) \{/);
+});
+
+// Found on Preview 23.12.2026: "1 попыток", the admin's reason missing in the journal, the card vanishing
+// after an action moved the booking to another tab.
+test("attempts are pluralised, the admin's reason is read from object or JSON text", () => {
+  assert.equal(attemptsText(1, "ru"), "1 попытка");
+  assert.equal(attemptsText(3, "ru"), "3 попытки");
+  assert.equal(attemptsText(5, "ru"), "5 попыток");
+  assert.equal(attemptsText(11, "ru"), "11 попыток");
+  assert.equal(attemptsText(21, "ru"), "21 попытка");
+  assert.equal(attemptsText(1, "en"), "1 attempt");
+  assert.equal(adminReasonOf({ admin_reason: "Тест: продление" }), "Тест: продление");
+  assert.equal(adminReasonOf('{"admin_reason":"Тест: проверка кнопки"}'), "Тест: проверка кнопки");
+  assert.equal(adminReasonOf("not json"), null);
+  assert.equal(adminReasonOf(null), null);
+  const section = read("app", "[lang]", "admin", "AdminBookingsSection.tsx");
+  assert.match(section, /const pinned = openId !== null && detail/);
 });

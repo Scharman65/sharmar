@@ -226,3 +226,33 @@ export function adminBookingErrorText(code: string | null | undefined, lang: Adm
   if (code && ERRORS[code]) return ERRORS[code][lang];
   return lang === "ru" ? "Не получилось. Обновите страницу и попробуйте ещё раз." : lang === "me" ? "Nije uspjelo. Osvježite stranicu i pokušajte ponovo." : "That did not work. Refresh the page and try again.";
 }
+
+// "1 попытка", "3 попытки", "5 попыток"; "1 attempt", "2 attempts".
+export function attemptsText(n: number, lang: AdminBookingsLang): string {
+  if (lang === "ru") {
+    const m10 = n % 10;
+    const m100 = n % 100;
+    const word = m10 === 1 && m100 !== 11 ? "попытка" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "попытки" : "попыток";
+    return `${n} ${word}`;
+  }
+  if (lang === "me") return `${n} ${n === 1 ? "pokušaj" : "pokušaja"}`;
+  return `${n} ${n === 1 ? "attempt" : "attempts"}`;
+}
+
+// The journal "details" may come as a JSON object or as JSON text, depending on the database driver.
+export function eventDetails(details: unknown): Record<string, unknown> {
+  let value = details;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return {};
+    }
+  }
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+export function adminReasonOf(details: unknown): string | null {
+  const r = eventDetails(details).admin_reason;
+  return typeof r === "string" && r.trim() ? r.trim() : null;
+}

@@ -13,7 +13,9 @@ import {
   adminBookingErrorText,
   adminDateTime,
   adminMoney,
+  adminReasonOf,
   adminTripRange,
+  attemptsText,
   eventReasonLabel,
   messageKindLabel,
   messageStatusLabel,
@@ -32,6 +34,7 @@ type Props = { lang: Lang; canAct: boolean };
 const T = {
   ru: {
     title: "Заявки и брони",
+    movedOut: "Заявка перешла в другую вкладку — карточка открыта, пока вы её не закроете.",
     statusLabel: "Статус",
     boatLabel: "Лодка и маршрут",
     intro: "Все заявки гостей. Красным — то, что требует действия админа сейчас. Время — Черногория.",
@@ -92,6 +95,7 @@ const T = {
   },
   en: {
     title: "Requests and bookings",
+    movedOut: "This booking moved to another tab — the card stays open until you close it.",
     statusLabel: "Status",
     boatLabel: "Boat and route",
     intro: "All guest requests. Red means the admin should act now. Times are Montenegro time.",
@@ -152,6 +156,7 @@ const T = {
   },
   me: {
     title: "Zahtjevi i rezervacije",
+    movedOut: "Zahtjev je prešao u drugu karticu — kartica ostaje otvorena dok je ne zatvorite.",
     statusLabel: "Status",
     boatLabel: "Plovilo i ruta",
     intro: "Svi zahtjevi gostiju. Crveno — ono što admin treba da uradi sada. Vrijeme je crnogorsko.",
@@ -342,6 +347,9 @@ export default function AdminBookingsSection({ lang: rawLang, canAct }: Props) {
   };
 
   const tabs = useMemo(() => ADMIN_BOOKING_FILTERS, []);
+  // After an action the booking may leave this tab (e.g. cancelled): its card stays open on top
+  // until the admin closes it, so the result and the journal stay visible.
+  const pinned = openId !== null && detail && detail.booking.id === openId && !items.some((r) => r.id === openId) ? detail : null;
 
   return (
     <section className="bookings">
@@ -402,6 +410,31 @@ export default function AdminBookingsSection({ lang: rawLang, canAct }: Props) {
       {error ? <p className="error" role="alert">{error}</p> : null}
       {loading && !list ? <p className="muted">{t.loading}</p> : null}
       {list && !items.length ? <p className="muted">{filter === "attention" && !appliedQuery ? t.emptyAttention : t.empty}</p> : null}
+
+      {pinned ? (
+        <div className="row open pinned">
+          <div className="row-main static">
+            <span className="ref">{pinned.booking.reference}</span>
+            <span className={`status g-${pinned.booking.group}`}>{bookingStatusLabel(lang, pinned.booking.status)}</span>
+            <span className="what">{t.movedOut}</span>
+          </div>
+          <div className="card">
+            <BookingCard
+              t={t}
+              lang={lang}
+              d={pinned.booking}
+              now={pinned.now}
+              canAct={canAct}
+              pending={pending}
+              setPending={setPending}
+              busy={actionBusy}
+              onSubmit={() => void submitAction()}
+              message={actionMessage}
+              onClose={() => toggle(pinned.booking.id)}
+            />
+          </div>
+        </div>
+      ) : null}
 
       <ul className="rows">
         {items.map((r) => {
@@ -562,6 +595,12 @@ export default function AdminBookingsSection({ lang: rawLang, canAct }: Props) {
         }
         .row.open {
           border-color: rgba(159, 216, 255, 0.6);
+        }
+        .pinned {
+          margin-bottom: 4px;
+        }
+        .row-main.static {
+          cursor: default;
         }
         .row-main {
           width: 100%;
@@ -851,8 +890,7 @@ function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSub
         <h4>{t.journal}</h4>
         <ol className="log">
           {d.events.map((e, i) => {
-            const details = e.details && typeof e.details === "object" ? (e.details as Record<string, unknown>) : {};
-            const adminReason = typeof details.admin_reason === "string" ? details.admin_reason : null;
+            const adminReason = adminReasonOf(e.details);
             return (
               <li key={i}>
                 <span className="muted">{adminDateTime(e.at, lang)}</span> · {eventReasonLabel(e.reason, lang)} · {actorLabel(e.actor, lang)}
@@ -871,7 +909,7 @@ function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSub
             {d.messages.map((m, i) => (
               <li key={i} className={m.status === "failed" ? "bad" : ""}>
                 {messageKindLabel(m.kind, lang)} · {messageStatusLabel(m.status, lang)}
-                {m.attempts ? ` · ${m.attempts} ${t.attempts}` : ""}
+                {m.attempts ? ` · ${attemptsText(m.attempts, lang)}` : ""}
                 {m.sentAt ? <span className="muted"> · {adminDateTime(m.sentAt, lang)}</span> : null}
               </li>
             ))}
