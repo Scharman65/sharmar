@@ -137,3 +137,48 @@ test("opening the secret owner link records viewed_at once", () => {
   assert.match(fn, /UPDATE public\.booking_requests SET viewed_at = \(now\(\) AT TIME ZONE 'UTC'\) WHERE id = \? AND viewed_at IS NULL/);
   assert.ok(fn.indexOf("viewed_at") > fn.indexOf("if (!row || !row.public_token)"), "only for a valid owner link");
 });
+
+import { pushNotification } from "../../src/api/booking-request/services/trip-confirmation-texts.ts";
+import { isAllowedPushEndpoint, vapidFromEnv } from "../../src/api/booking-request/services/owner-push.ts";
+
+test("push texts: three languages, short, no guest contacts, https links", () => {
+  for (const lang of ["en", "ru", "me"] as const) {
+    const c = { ...base, ownerLang: lang, guestName: "Secret Guest", guestEmail: "g@x.test", guestPhone: "+38269000000" };
+    for (const kind of ["new_request", "trip", "guest_cancelled", "test"] as const) {
+      const p = pushNotification(kind, lang, "https://sharmar.me/", c, { due: new Date("2027-01-14T15:00:00Z"), tripLinkUrl: "https://sharmar.me/ru/trip/t" });
+      assert.ok(p.title.length > 3 && p.title.length <= 80, `${lang}/${kind} title`);
+      assert.ok(p.body.length <= 200, `${lang}/${kind} body`);
+      assert.match(p.url, /^https:\/\/sharmar\.me\//);
+      assert.doesNotMatch(JSON.stringify(p), /Secret Guest|g@x\.test|38269000000|undefined|null/);
+    }
+  }
+  const ru = pushNotification("new_request", "ru", "https://sharmar.me", { ...base, ownerLang: "ru" }, { due: new Date("2027-01-14T15:00:00Z") });
+  assert.equal(ru.title, "Новая заявка — SH-ABCDEF12");
+  assert.equal(ru.body, "Oceanis 46, 15 января, 10:00–16:00. Ответьте до 14 января, 16:00.");
+  assert.equal(ru.url, "https://sharmar.me/ru/owner-dashboard");
+});
+
+test("push keys come only from the environment and are checked", () => {
+  const pub = "B" + "x".repeat(86);
+  const priv = "y".repeat(43);
+  assert.equal(vapidFromEnv({}), null);
+  assert.equal(vapidFromEnv({ VAPID_PUBLIC_KEY: pub, VAPID_PRIVATE_KEY: priv }), null, "subject required");
+  assert.deepEqual(vapidFromEnv({ VAPID_PUBLIC_KEY: pub, VAPID_PRIVATE_KEY: priv, VAPID_SUBJECT: "mailto:a@b.me" }), {
+    publicKey: pub,
+    privateKey: priv,
+    subject: "mailto:a@b.me",
+  });
+  assert.equal(vapidFromEnv({ VAPID_PUBLIC_KEY: "short", VAPID_PRIVATE_KEY: priv, VAPID_SUBJECT: "mailto:a@b.me" }), null);
+});
+
+test("push endpoints: only the browsers' push services", () => {
+  for (const ok of [
+    "https://fcm.googleapis.com/fcm/send/abc",
+    "https://updates.push.services.mozilla.com/wpush/v2/abc",
+    "https://web.push.apple.com/abc",
+    "https://wns2-db5p.notify.windows.com/w/?token=abc",
+  ]) assert.ok(isAllowedPushEndpoint(ok), ok);
+  for (const bad of ["https://localhost/x", "https://169.254.169.254/latest", "http://fcm.googleapis.com/x", "https://apple.com.evil.io/x", 42, null]) {
+    assert.ok(!isAllowedPushEndpoint(bad), String(bad));
+  }
+});

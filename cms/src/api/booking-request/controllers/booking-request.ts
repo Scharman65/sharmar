@@ -1,4 +1,6 @@
 import { factories } from "@strapi/strapi";
+import { enqueue as enqueueBookingMessages } from "../services/trip-confirmation";
+import { deliverBookingMessagesNow } from "../services/notify-now";
 import crypto from "crypto";
 import { randomUUID } from "crypto";
 import { hashOwnerToken, isInternalSecretAuthorized, rejectNotInternal, safeEqual } from "../../../utils/internalSecret";
@@ -437,9 +439,16 @@ export default factories.createCoreController(
             reason: "request_created",
             details: { booking_mode: plan.mode, hold_id: hold.id },
           });
+          // Free notification stage: the owner's devices get a push about a request that waits for an answer.
+          if (plan.status === "pending_owner") {
+            await enqueueBookingMessages(trx, Number(entity.id), ["owner_push_new_request"], now);
+          }
           return entity;
         });
 
+        if (created && (created as any).status === "pending_owner") {
+          await deliverBookingMessagesNow(strapi, Number((created as any).id));
+        }
         ctx.status = 201;
         ctx.body = created;
       } catch (err: any) {

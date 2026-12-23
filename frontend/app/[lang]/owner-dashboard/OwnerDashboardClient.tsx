@@ -9,6 +9,7 @@ import { OwnerAvailabilityCalendar } from "@/components/owner/OwnerAvailabilityC
 import { blackoutErrorText, blackoutReasonText, formatBlackoutRange, OWNER_BLACKOUT_TIME_ZONE } from "@/lib/ownerBlackouts";
 import { hoursText, listingTypeLabel, ownerDateTimeText, priceText } from "@/lib/ownerDashboardLabels";
 import { OwnerContactVerificationPanel } from "@/components/owner/OwnerContactVerificationPanel";
+import { OwnerPushCard } from "@/components/owner/OwnerPushCard";
 import {
   defaultPropulsionForVesselType,
   normalizePropulsion,
@@ -2194,6 +2195,8 @@ useEffect(() => {
             />
           </div>
         ) : null}
+
+        {!isLoading && !error && data?.ownerProfile ? <OwnerPushCard lang={lang} /> : null}
 
         {!isLoading && !error && data?.ownerProfile ? (
           <section id="owner-profile" className="card" style={{ marginTop: 18, padding: 18 }}>

@@ -17,6 +17,13 @@ import {
   tripLinkToken,
   viewTripByToken,
 } from "../../src/api/booking-request/services/trip-confirmation.ts";
+import {
+  PushRejection,
+  parseSubscription,
+  pushToOwner,
+  removeSubscription,
+  saveSubscription,
+} from "../../src/api/booking-request/services/owner-push.ts";
 
 const require = createRequire(import.meta.url);
 const url = process.env.SHARMAR_PG_TEST_URL;
@@ -31,6 +38,7 @@ const MIGRATIONS = [
   "20261220150000-guest-pending-request-limit.js",
   "20261223100000-pre-trip-confirmation.js",
   "20261223180000-owner-not-opened-alert.js",
+  "20261223200000-owner-push.js",
 ];
 
 const SECRET = "test-app-key";
@@ -84,7 +92,7 @@ async function setup() {
   `);
   for (const name of MIGRATIONS) await require(`../../database/migrations/${name}`).up(knex);
   // The new migrations are safe to run twice, in order.
-  for (const name of MIGRATIONS.slice(-2)) await require(`../../database/migrations/${name}`).up(knex);
+  for (const name of MIGRATIONS.slice(-3)) await require(`../../database/migrations/${name}`).up(knex);
 
   await knex.raw(`
     INSERT INTO public.up_users (id, email) VALUES (2, 'owner@example.test');
@@ -181,8 +189,10 @@ test("pre-trip confirmation flow", { skip }, async (t) => {
 
     await t.test("missing guest e-mail and failed sends are recorded", async () => {
       assert.deepEqual(await messages(knex, E), [
-        { kind: "owner_request", status: "sent", attempts: 1 },
+        { kind: "owner_request", status: "sent", attempts: 0 + 1 },
         { kind: "guest_request", status: "no_address", attempts: 0 },
+        // Push is not configured in this run → skipped, never blocks the e-mails.
+        { kind: "owner_push_trip", status: "skipped", attempts: 0 },
       ]);
       assert.deepEqual((await messages(knex, F))[1], { kind: "guest_request", status: "pending", attempts: 1 });
     });
@@ -290,7 +300,7 @@ test("pre-trip confirmation flow", { skip }, async (t) => {
       const r5 = recorder();
       await deliverPendingMessages(knex, { ...deps(plus(6 * 60_000), r5.send), settings, onlyBookingRequestId: G });
       assert.equal(r5.sent.length, 0);
-      assert.deepEqual((await messages(knex, G)).map((m: any) => m.status), ["skipped", "skipped"]);
+      assert.deepEqual((await messages(knex, G)).map((m: any) => m.status), ["skipped", "skipped", "skipped"]);
     });
 
     await t.test("owner has not opened a new request: one admin alert with WhatsApp / Viber / call", async () => {
@@ -343,6 +353,70 @@ test("pre-trip confirmation flow", { skip }, async (t) => {
       assert.doesNotMatch(waText, /guest@example|\+38269111222/, "no guest contacts before payment");
     });
 
+    await t.test("push: only browser push services, at most 10 devices, gone devices switched off", async () => {
+      const P256 = "B" + "A".repeat(86);
+      const AUTH = "abcdefghijklmnopqrstuv";
+      const sub = (n: number, host = "fcm.googleapis.com") => ({ endpoint: `https://${host}/fcm/send/dev-${n}`, keys: { p256dh: P256, auth: AUTH } });
+      for (const bad of ["http://fcm.googleapis.com/x", "https://evil.example/x", "https://googleapis.com.evil.io/x", "https://user:pw@fcm.googleapis.com/x"]) {
+        assert.throws(() => parseSubscription({ endpoint: bad, keys: { p256dh: P256, auth: AUTH } }), (e: unknown) => e instanceof PushRejection);
+      }
+      assert.throws(() => parseSubscription({ endpoint: sub(1).endpoint, keys: { p256dh: "x", auth: AUTH } }), PushRejection);
+      assert.ok(parseSubscription(sub(1, "web.push.apple.com")));
+      for (let i = 1; i <= 10; i += 1) await saveSubscription(knex, 2, parseSubscription(sub(i)), "ru", "UA");
+      await saveSubscription(knex, 2, parseSubscription(sub(1)), "ru", "UA again"); // same device again: fine
+      await assert.rejects(saveSubscription(knex, 2, parseSubscription(sub(11)), "ru", "UA"), (e: unknown) => e instanceof PushRejection && e.code === "too_many_devices");
+      for (let i = 3; i <= 10; i += 1) assert.equal(await removeSubscription(knex, 2, sub(i).endpoint), 1);
+      assert.equal(await removeSubscription(knex, 99, sub(1).endpoint), 0, "only the owner's own device");
+
+      const results: Record<string, "sent" | "gone" | "failed"> = { [sub(1).endpoint]: "sent", [sub(2).endpoint]: "gone" };
+      const r = await pushToOwner(knex, 2, { title: "t", body: "b", url: "https://x", tag: "t" }, async (s) => results[s.endpoint]);
+      assert.deepEqual(r, { devices: 2, delivered: 1, failed: 0 });
+      const rows = (await knex.raw(`SELECT endpoint, disabled_at IS NOT NULL AS off, last_success_at IS NOT NULL AS ok FROM public.owner_push_subscriptions WHERE user_id = 2 AND endpoint IN (?, ?) ORDER BY id`, [sub(1).endpoint, sub(2).endpoint])).rows;
+      assert.deepEqual(rows.map((x: any) => [x.off, x.ok]), [[false, true], [true, false]]);
+      for (let i = 0; i < 5; i += 1) await pushToOwner(knex, 2, { title: "t", body: "b", url: "https://x", tag: "t" }, async () => "failed");
+      assert.equal((await knex.raw(`SELECT count(*)::int AS n FROM public.owner_push_subscriptions WHERE user_id = 2 AND disabled_at IS NULL`)).rows[0].n, 0, "5 failures in a row switch a device off");
+      await saveSubscription(knex, 2, parseSubscription(sub(1)), "ru", "UA"); // switched on again by the owner
+    });
+
+    await t.test("push through the outbox: trip reminder and new request, owner language, no guest contacts", async () => {
+      const pushed: Array<{ endpoint: string; payload: any }> = [];
+      const push = async (s: { endpoint: string }, payload: any) => {
+        pushed.push({ endpoint: s.endpoint, payload });
+        return "sent" as const;
+      };
+      await knex.raw(`INSERT INTO public.boats (id, document_id, timezone, title, owner_user_id, instant_booking, listing_type, published_at)
+                       VALUES (21, 'boat-doc-C', 'Europe/Podgorica', 'Oceanis 46', 2, false, 'rent', now())`);
+      const T = await addTrip(knex, { status: "confirmed", startInHours: 9, boat: 21 });
+      await runTripConfirmationCycle(knex, { ...deps(NOW, recorder().send), push } as any);
+      const tripPush = pushed.find((p) => p.payload.title.includes("Подтвердите выход"));
+      assert.ok(tripPush, "trip push sent");
+      assert.equal(tripPush.payload.url, `${SITE}/ru/trip/${tripLinkToken(SECRET, "owner", T)}`);
+      assert.match(tripPush.payload.body, /^Oceanis 46, /);
+      assert.doesNotMatch(JSON.stringify(tripPush.payload), /guest@example|38269111222|Anna/);
+      assert.equal((await messages(knex, T)).find((m: any) => m.kind === "owner_push_trip").status, "sent");
+
+      const MIN = 60_000;
+      const N = await addTrip(knex, { status: "pending_owner", startInHours: 140, boat: 21, slotStatus: "hold" });
+      await knex.raw(
+        `UPDATE public.booking_requests SET created_at = (?::timestamptz AT TIME ZONE 'UTC'), owner_response_due_at = (?::timestamptz AT TIME ZONE 'UTC') WHERE id = ?`,
+        [NOW.toISOString(), plus(120 * MIN).toISOString(), N]
+      );
+      await knex.raw(`UPDATE public.bookings SET expires_at = ? WHERE booking_request_id = ?`, [plus(120 * MIN).toISOString(), N]);
+      await knex.raw(`INSERT INTO public.booking_trip_messages (booking_request_id, kind) VALUES (?, 'owner_push_new_request')`, [N]);
+      pushed.length = 0;
+      await deliverPendingMessages(knex, { ...deps(NOW, recorder().send), settings, push, onlyBookingRequestId: N } as any);
+      assert.equal(pushed.length, 1);
+      assert.match(pushed[0].payload.title, /^Новая заявка — SH-/);
+      assert.match(pushed[0].payload.body, /Ответьте до /);
+      assert.equal(pushed[0].payload.url, `${SITE}/ru/owner-dashboard`);
+
+      // No device at all → no_address, nothing breaks.
+      await knex.raw(`UPDATE public.owner_push_subscriptions SET disabled_at = now() WHERE user_id = 2`);
+      const M = await addTrip(knex, { status: "confirmed", startInHours: 15, boat: 21 });
+      await runTripConfirmationCycle(knex, { ...deps(NOW, recorder().send), push } as any);
+      assert.equal((await messages(knex, M)).find((m: any) => m.kind === "owner_push_trip").status, "no_address");
+    });
+
     await t.test("two runs at the same moment send each message once", async () => {
       const H = await addTrip(knex, { status: "confirmed", startInHours: 23.5, boat: 20 });
       const sent: string[] = [];
@@ -355,7 +429,9 @@ test("pre-trip confirmation flow", { skip }, async (t) => {
         runTripConfirmationCycle(knex, deps(plus(80 * 60_000), slow)),
         runTripConfirmationCycle(knex, deps(plus(80 * 60_000), slow)),
       ]);
-      const keys = (await knex.raw(`SELECT id FROM public.booking_trip_messages WHERE booking_request_id = ?`, [H])).rows.map(
+      const keys = (
+        await knex.raw(`SELECT id FROM public.booking_trip_messages WHERE booking_request_id = ? AND kind NOT LIKE 'owner_push_%'`, [H])
+      ).rows.map(
         (r: any) => `sharmar-trip-message-${r.id}`
       );
       assert.equal(keys.length, 2);

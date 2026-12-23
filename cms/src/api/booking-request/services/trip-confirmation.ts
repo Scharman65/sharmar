@@ -4,6 +4,7 @@ import crypto from "crypto";
 
 import { hashOwnerToken } from "../../../utils/internalSecret";
 import { recordRequestEvent } from "./lifecycle-db";
+import { ownerUserIdForRequest, pushToOwner, type PushSender } from "./owner-push";
 import {
   adminGuestCancelledEmail,
   adminNotOpenedEmail,
@@ -13,6 +14,7 @@ import {
   normalizeTripLang,
   ownerGuestCancelledEmail,
   ownerRequestEmail,
+  pushNotification,
   tripLink,
   type EmailMessage,
   type TripContext,
@@ -128,7 +130,7 @@ export async function enqueueDueConfirmations(
         ]
       );
       if (Number(res?.rowCount ?? 0) !== 1) return false;
-      await enqueue(trx, id, ["owner_request", "guest_request"], now);
+      await enqueue(trx, id, ["owner_request", "guest_request", "owner_push_trip"], now);
       return true;
     });
     if (inserted) created += 1;
@@ -136,16 +138,19 @@ export async function enqueueDueConfirmations(
   return created;
 }
 
-type MessageKind =
+export type MessageKind =
   | "owner_request"
   | "guest_request"
   | "admin_owner_problem"
   | "admin_owner_silence"
   | "admin_guest_cancelled"
   | "owner_guest_cancelled"
-  | "admin_owner_not_opened";
+  | "admin_owner_not_opened"
+  | "owner_push_new_request"
+  | "owner_push_trip"
+  | "owner_push_guest_cancelled";
 
-async function enqueue(trx: Knexish, bookingRequestId: number, kinds: MessageKind[], now: Date): Promise<void> {
+export async function enqueue(trx: Knexish, bookingRequestId: number, kinds: MessageKind[], now: Date): Promise<void> {
   for (const kind of kinds) {
     await trx.raw(
       `INSERT INTO public.booking_trip_messages (booking_request_id, kind, created_at)
@@ -279,6 +284,7 @@ export type DeliveryDeps = {
   adminEmail: string | null;
   secret: string;
   settings: TripSettings;
+  push?: PushSender;
   maxAttempts?: number;
   onlyBookingRequestId?: number;
 };
@@ -346,21 +352,32 @@ export async function deliverPendingMessages(db: KnexWithTrx, deps: DeliveryDeps
       )[0];
       if (!msg) return null;
       const trip = await loadTripRow(trx, Number(msg.booking_request_id));
-      const built = trip ? buildMessage(msg.kind as MessageKind, trip, deps) : "skip";
-      if (built === "skip" || built === null) {
-        const status = built === "skip" ? "skipped" : "no_address";
+      const kind = msg.kind as MessageKind;
+      let result: SendResult | "skip" | "no_address" = "failed";
+      if (!trip) {
+        result = "skip";
+      } else if (kind.startsWith("owner_push_")) {
+        result = await deliverPush(trx, kind, trip, deps);
+      } else {
+        const built = buildMessage(kind, trip, deps);
+        if (built === "skip") result = "skip";
+        else if (built === null) result = "no_address";
+        else {
+          try {
+            result = await deps.send(built, `sharmar-trip-message-${id}`);
+          } catch {
+            result = "failed";
+          }
+        }
+      }
+      if (result === "skip" || result === "no_address") {
+        const status = result === "skip" ? "skipped" : "no_address";
         await trx.raw(`UPDATE public.booking_trip_messages SET status = ?, last_attempt_at = ?::timestamptz WHERE id = ?`, [
           status,
           now,
           id,
         ]);
         return status;
-      }
-      let result: SendResult = "failed";
-      try {
-        result = await deps.send(built, `sharmar-trip-message-${id}`);
-      } catch {
-        result = "failed";
       }
       const attempts = Number(msg.attempts) + 1;
       if (result === "sent") {
@@ -382,6 +399,38 @@ export async function deliverPendingMessages(db: KnexWithTrx, deps: DeliveryDeps
     if (outcome) counts[outcome] = (counts[outcome] ?? 0) + 1;
   }
   return counts;
+}
+
+// Push to the owner's devices. Not configured (no VAPID keys) → skipped; no device → no_address.
+async function deliverPush(
+  trx: Knexish,
+  kind: MessageKind,
+  trip: TripRow,
+  deps: DeliveryDeps
+): Promise<SendResult | "skip" | "no_address"> {
+  if (!deps.push) return "skip";
+  const c = trip.context;
+  const nowMs = deps.now.getTime();
+  if (kind === "owner_push_new_request") {
+    if (trip.requestStatus !== "pending_owner" || !trip.responseDue || trip.responseDue.getTime() <= nowMs) return "skip";
+  } else if (kind === "owner_push_trip") {
+    if (trip.requestStatus !== "confirmed" || c.tripStart.getTime() <= nowMs || trip.ownerResponse !== null) return "skip";
+  }
+  const userId = await ownerUserIdForRequest(trx, c.bookingRequestId);
+  if (!userId) return "no_address";
+  const payload = pushNotification(
+    kind === "owner_push_new_request" ? "new_request" : kind === "owner_push_trip" ? "trip" : "guest_cancelled",
+    c.ownerLang,
+    deps.siteUrl,
+    c,
+    {
+      due: trip.responseDue,
+      tripLinkUrl: tripLink(deps.siteUrl, c.ownerLang, tripLinkToken(deps.secret, "owner", c.bookingRequestId)),
+    }
+  );
+  const r = await pushToOwner(trx, userId, payload, deps.push);
+  if (r.devices === 0) return "no_address";
+  return r.delivered > 0 ? "sent" : "failed";
 }
 
 export async function runTripConfirmationCycle(
@@ -547,7 +596,7 @@ export async function respondToTrip(
         reason: "guest_cancelled_pre_trip",
         details: { fee_refunded: false },
       });
-      await enqueue(trx, id, ["owner_guest_cancelled", "admin_guest_cancelled"], now);
+      await enqueue(trx, id, ["owner_guest_cancelled", "admin_guest_cancelled", "owner_push_guest_cancelled"], now);
     }
   }
   const after = await loadTripRow(trx, id);

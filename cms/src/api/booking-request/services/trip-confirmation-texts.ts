@@ -375,3 +375,78 @@ export function ownerGuestCancelledEmail(c: TripContext): EmailMessage | null {
     ),
   };
 }
+
+// ---- Push notifications to the owner (free stage, layer 2) ------------------------------------
+
+export type PushKind = "new_request" | "trip" | "guest_cancelled" | "test";
+export type PushPayload = { title: string; body: string; url: string; tag: string };
+
+function shortWhen(start: Date, end: Date, lang: TripLang): string {
+  const day = new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", timeZone: TRIP_TIME_ZONE }).format(start);
+  const time = (d: Date) =>
+    new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TRIP_TIME_ZONE }).format(d);
+  return `${day}, ${time(start)}–${time(end)}`;
+}
+
+const PUSH_COPY = {
+  ru: {
+    new_request: "Новая заявка",
+    reply_by: "Ответьте до",
+    trip: "Подтвердите выход",
+    trip_body: "Пожалуйста, подтвердите поездку или сообщите о проблеме.",
+    guest_cancelled: "Гость отменил поездку",
+    freed: "Время снова свободно.",
+    test_title: "Sharmar: уведомления включены",
+    test_body: "Так будут приходить новые заявки и напоминания о поездках.",
+  },
+  me: {
+    new_request: "Novi zahtjev",
+    reply_by: "Odgovorite do",
+    trip: "Potvrdite polazak",
+    trip_body: "Molimo potvrdite vožnju ili prijavite problem.",
+    guest_cancelled: "Gost je otkazao vožnju",
+    freed: "Vrijeme je ponovo slobodno.",
+    test_title: "Sharmar: obavještenja uključena",
+    test_body: "Ovako će stizati novi zahtjevi i podsjetnici za vožnje.",
+  },
+  en: {
+    new_request: "New booking request",
+    reply_by: "Please reply by",
+    trip: "Confirm the trip",
+    trip_body: "Please confirm the trip or report a problem.",
+    guest_cancelled: "The guest cancelled the trip",
+    freed: "The time is free again.",
+    test_title: "Sharmar: notifications are on",
+    test_body: "New requests and trip reminders will arrive like this.",
+  },
+} as const;
+
+// Short texts only: no guest contacts, ever (a lock screen is visible to others).
+export function pushNotification(
+  kind: PushKind,
+  lang: TripLang,
+  siteUrl: string,
+  c?: TripContext | null,
+  opts: { due?: Date | null; tripLinkUrl?: string } = {}
+): PushPayload {
+  const t = PUSH_COPY[lang];
+  const base = siteUrl.replace(/\/+$/, "");
+  const dashboard = `${base}/${lang}/owner-dashboard`;
+  if (kind === "test" || !c) {
+    return { title: t.test_title, body: t.test_body, url: dashboard, tag: "sharmar-test" };
+  }
+  const what = `${c.boatTitle}, ${shortWhen(c.tripStart, c.tripEnd, lang)}`;
+  if (kind === "new_request") {
+    const due = opts.due ? ` ${t.reply_by} ${dueText(opts.due, lang)}.` : "";
+    return { title: `${t.new_request} — ${c.reference}`, body: `${what}.${due}`, url: dashboard, tag: `sharmar-${c.reference}` };
+  }
+  if (kind === "trip") {
+    return {
+      title: `${t.trip} — ${c.reference}`,
+      body: `${what}. ${t.trip_body}`,
+      url: opts.tripLinkUrl || dashboard,
+      tag: `sharmar-${c.reference}`,
+    };
+  }
+  return { title: `${t.guest_cancelled} — ${c.reference}`, body: `${what}. ${t.freed}`, url: dashboard, tag: `sharmar-${c.reference}` };
+}

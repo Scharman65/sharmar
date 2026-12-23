@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import "../globals.css";
@@ -10,6 +11,17 @@ type Props = {
   children: React.ReactNode;
   params: Promise<{ lang: string }>;
 };
+
+export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
+  const { lang: raw } = await params;
+  const lang: Lang = isLang(raw) ? raw : "en";
+  // Lets owners add Sharmar to the Home Screen (iPhone push notifications need it).
+  return {
+    manifest: `/${lang}/manifest.webmanifest`,
+    appleWebApp: { capable: true, title: "Sharmar", statusBarStyle: "black-translucent" },
+    icons: { apple: "/brand/apple-touch-icon.png" },
+  };
+}
 
 export function generateStaticParams() {
   return LANGS.map((lang) => ({ lang }));

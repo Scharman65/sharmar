@@ -1,9 +1,6 @@
 // Scheduled jobs of the CMS. Each job checks its own switch, so deploying code never starts sending.
-import {
-  resendSender,
-  runTripConfirmationCycle,
-  tripEmailConfigFromEnv,
-} from "../src/api/booking-request/services/trip-confirmation";
+import { runTripConfirmationCycle } from "../src/api/booking-request/services/trip-confirmation";
+import { notificationDeps } from "../src/api/booking-request/services/notify-now";
 
 let tripCycleRunning = false;
 let tripConfigWarned = false;
@@ -12,8 +9,8 @@ export default {
   // Pre-trip confirmation (D6): every 10 minutes.
   tripConfirmations: {
     task: async ({ strapi }: { strapi: any }) => {
-      const { config, missing } = tripEmailConfigFromEnv(process.env);
-      if (!config) {
+      const { deps, missing } = notificationDeps(process.env);
+      if (!deps) {
         if (!tripConfigWarned && !(missing.length === 1 && missing[0] === "TRIP_CONFIRMATION_ENABLED")) {
           strapi.log.warn(`[trip-confirmation] switched on but not configured; missing: ${missing.join(", ")}`);
           tripConfigWarned = true;
@@ -23,13 +20,7 @@ export default {
       if (tripCycleRunning) return;
       tripCycleRunning = true;
       try {
-        const result = await runTripConfirmationCycle(strapi.db.connection, {
-          now: new Date(),
-          send: resendSender(config.apiKey, config.from),
-          siteUrl: config.siteUrl,
-          adminEmail: config.adminEmail,
-          secret: config.secret,
-        });
+        const result = await runTripConfirmationCycle(strapi.db.connection, { ...deps, now: new Date() });
         const d = result.delivered;
         if (result.created || result.silenceAlerts || result.notOpenedAlerts || Object.values(d).some((n) => n > 0)) {
           strapi.log.info(
