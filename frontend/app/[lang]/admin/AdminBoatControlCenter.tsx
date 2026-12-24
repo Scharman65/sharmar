@@ -41,7 +41,6 @@ type Props = {
   owners: JsonRecord[];
   boatMessages: Record<string, string>;
   pendingBoatAction: string | null;
-  onTranslateAndReview: (boat: LogicalBoat) => void | Promise<void>;
   onPublish: (boat: LogicalBoat) => void | Promise<void>;
   onRefresh: () => void | Promise<void>;
 };
@@ -425,6 +424,8 @@ function moderationStatusLabel(value: unknown, lang: Lang): string {
 }
 
 const boatSearchPlaceholder = { ru: "Поиск: название лодки, марина или владелец", en: "Search: boat, marina or owner", me: "Pretraga: plovilo, marina ili vlasnik" } satisfies Record<Lang, string>;
+const publishChangesLabel = { ru: "Опубликовать изменения", en: "Publish changes", me: "Objavi izmjene" } satisfies Record<Lang, string>;
+const editTextsLabel = { ru: "Править тексты вручную", en: "Edit texts by hand", me: "Uredi tekstove ručno" } satisfies Record<Lang, string>;
 const allIssuesTitle = { ru: "Все замечания", en: "All remarks", me: "Sve napomene" } satisfies Record<Lang, string>;
 const boatStateHead = { ru: "Что с лодкой", en: "State", me: "Stanje" } satisfies Record<Lang, string>;
 
@@ -560,7 +561,6 @@ export default function AdminBoatControlCenter({
   owners,
   boatMessages,
   pendingBoatAction,
-  onTranslateAndReview,
   onPublish,
   onRefresh,
 }: Props) {
@@ -1037,25 +1037,26 @@ export default function AdminBoatControlCenter({
 
                       {message ? <p className={message.includes("published") || message.includes("готов") ? "admin-success" : "admin-warning"} role="status">{message}</p> : null}
 
+                      {/* One action that fits the boat's state (24.12.2026): translations run automatically,
+                          so the old "Translate and review" button is gone; texts can still be edited by hand. */}
                       <div className="boat-action-row">
-                        <button
-                          type="button"
-                          aria-label={`${ui.translateReview}: ${summaryTitle}`}
-                          onClick={() => void onTranslateAndReview(boat)}
-                          disabled={Boolean(pendingBoatAction)}
-                        >
-                          {pendingBoatAction === `translate:${boat.documentId}` ? ui.loading : ui.translateReview}
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`${ui.publish}: ${summaryTitle}`}
-                          onClick={() => void onPublish(boat)}
-                          disabled={Boolean(pendingBoatAction) || !boat.ready}
-                        >
-                          {pendingBoatAction === `publish:${boat.documentId}` ? ui.loading : ui.publish}
-                        </button>
+                        {nextStep.category === "admin" || nextStep.category === "published" ? (
+                          <button
+                            type="button"
+                            className={nextStep.category === "admin" ? "primary" : ""}
+                            aria-label={`${ui.publish}: ${summaryTitle}`}
+                            onClick={() => void onPublish(boat)}
+                            disabled={Boolean(pendingBoatAction) || !boat.ready}
+                          >
+                            {pendingBoatAction === `publish:${boat.documentId}`
+                              ? ui.loading
+                              : nextStep.category === "published"
+                                ? publishChangesLabel[adminLang]
+                                : ui.publish}
+                          </button>
+                        ) : null}
                         <a href={`/${lang}/admin/translations/preview?boatDocumentId=${encodeURIComponent(boat.documentId)}`}>
-                          {ui.fullEditor}
+                          {editTextsLabel[adminLang]}
                         </a>
                       </div>
                     </div>

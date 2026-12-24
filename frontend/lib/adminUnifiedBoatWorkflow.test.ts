@@ -410,8 +410,10 @@ test("dashboard counters and cockpit use logical documents rather than localizat
 });
 
 test("Translate and review saves drafts and never publishes", () => {
-  assert.ok(cockpit.includes('generateAi: true'));
-  assert.ok(cockpit.includes('confirmSaveDraft: true'));
+  // 24.12.2026: the cockpit button gave way to automatic translation; the manual editor keeps the same safe flow.
+  const editor = readFileSync(join(process.cwd(), "app/[lang]/admin/translations/preview/AdminTranslationPreviewClient.tsx"), "utf8");
+  assert.ok(editor.includes("generateAi"));
+  assert.match(editor, /confirmSaveDraft/);
   assert.ok(saveDraftApi.includes("doesPublish: false"));
   assert.doesNotMatch(saveDraftApi, /\.publish\(/);
   assert.ok(previewApi.includes("Do not change prices, currency, duration"));

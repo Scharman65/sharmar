@@ -7,7 +7,6 @@ import {
   groupLogicalBoats,
   localeLabel,
   logicalDocumentCount,
-  resolveLogicalBoatSourceLocale,
   strapiLocaleFromLang,
   type LogicalBoat,
 } from "@/lib/adminUnifiedBoatWorkflow";
@@ -891,78 +890,6 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
     }
   }
 
-  async function translateAndReview(boat: LogicalBoat) {
-    if (pendingBoatAction) return;
-    const preferredLocale = strapiLocaleFromLang(lang);
-    const sourceLocale = resolveLogicalBoatSourceLocale(boat, preferredLocale);
-    const key = `translate:${boat.documentId}`;
-
-    if (!sourceLocale) {
-      setBoatMessages((current) => ({
-        ...current,
-        [boat.documentId]: adminErrorMessage(ui, "source_locale_not_found"),
-      }));
-      return;
-    }
-
-    const targetLocales = REQUIRED_ADMIN_LOCALES.filter((locale) => locale !== sourceLocale);
-    setPendingBoatAction(key);
-    setBoatMessages((current) => ({ ...current, [boat.documentId]: ui.loading }));
-    try {
-      const previewResponse = await fetch("/api/admin/translations/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        credentials: "same-origin",
-        body: JSON.stringify({
-          boatDocumentId: boat.documentId,
-          sourceLocale,
-          targetLocales,
-          generateAi: true,
-        }),
-      });
-      const previewJson = await previewResponse.json().catch(() => null);
-      if (!previewResponse.ok || !previewJson || typeof previewJson !== "object" || !(previewJson as JsonRecord).aiPreview) {
-        setBoatMessages((current) => ({
-          ...current,
-          [boat.documentId]: adminErrorMessage(ui, asText((previewJson as JsonRecord | null)?.code) || "openai_request_failed"),
-        }));
-        return;
-      }
-
-      const saveResponse = await fetch("/api/admin/translations/save-draft", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        credentials: "same-origin",
-        body: JSON.stringify({
-          dryRun: false,
-          confirmSaveDraft: true,
-          overwrite: false,
-          boatDocumentId: boat.documentId,
-          sourceLocale,
-          targetLocales,
-          aiPreview: (previewJson as JsonRecord).aiPreview,
-        }),
-      });
-      const saveJson = await saveResponse.json().catch(() => null);
-      if (!saveResponse.ok || !saveJson || typeof saveJson !== "object" || (saveJson as JsonRecord).ok !== true) {
-        setBoatMessages((current) => ({
-          ...current,
-          [boat.documentId]: adminErrorMessage(ui, asText((saveJson as JsonRecord | null)?.code) || "save_draft_failed"),
-        }));
-        return;
-      }
-
-      await loadDashboard();
-      setBoatMessages((current) => ({ ...current, [boat.documentId]: ui.translateReviewReady }));
-    } catch {
-      setBoatMessages((current) => ({ ...current, [boat.documentId]: adminErrorMessage(ui, "dashboard_api_unavailable") }));
-    } finally {
-      setPendingBoatAction(null);
-    }
-  }
-
   async function publishLogicalBoat(boat: LogicalBoat) {
     if (pendingBoatAction || !boat.ready) return;
     if (!window.confirm(ui.publishConfirm)) return;
@@ -1136,7 +1063,6 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
                   owners={owners}
                   boatMessages={boatMessages}
                   pendingBoatAction={pendingBoatAction}
-                  onTranslateAndReview={translateAndReview}
                   onPublish={publishLogicalBoat}
                   onRefresh={loadDashboard}
                 />

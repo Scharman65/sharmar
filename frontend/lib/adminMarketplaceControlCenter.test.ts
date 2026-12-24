@@ -600,10 +600,13 @@ test("source regression: payment record labels remain localized in RU, EN, and M
 });
 
 test("translation save-draft workflow remains connected and does not publish automatically", () => {
-  assert.match(cockpit, /\/api\/admin\/translations\/preview/);
-  assert.match(cockpit, /\/api\/admin\/translations\/save-draft/);
-  assert.match(cockpit, /confirmSaveDraft:\s*true/);
-  assert.match(cockpit, /overwrite:\s*false/);
+  // 24.12.2026: lives in the manual editor ("Edit texts by hand"); the cockpit no longer saves drafts itself.
+  const editor = readFileSync(join(process.cwd(), "app/[lang]/admin/translations/preview/AdminTranslationPreviewClient.tsx"), "utf8");
+  assert.match(editor, /\/api\/admin\/translations\/preview/);
+  assert.match(editor, /\/api\/admin\/translations\/save-draft/);
+  assert.match(editor, /overwrite:\s*false/);
+  assert.doesNotMatch(editor, /publish_logical_boat/);
+  assert.match(boatComponent, /admin\/translations\/preview\?boatDocumentId=/);
   assert.doesNotMatch(cockpit, /publish_logical_boat[\s\S]*save-draft/);
 });
 
