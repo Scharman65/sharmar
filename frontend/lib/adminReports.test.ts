@@ -82,6 +82,13 @@ test("the Excel file: Cyrillic mark, semicolons, decimal commas, Montenegro time
   );
   const cancelled = reportCsv([{ ...row, status: "cancelled", cancellationReason: "owner", refundStatus: "completed" }], "ru").split("\r\n")[1];
   assert.match(cancelled, /;Отменено;.*;сделан;;владелец;одобрил;120$/);
+  // Codes the site writes itself read as words, never as codes (seen in the staging file 24.12.2026).
+  const byAdmin = reportCsv([{ ...row, status: "cancelled", cancellationReason: "admin_cancelled" }], "ru").split("\r\n")[1];
+  assert.match(byAdmin, /;администратор;/);
+  const byGuest = reportCsv([{ ...row, status: "cancelled", cancellationReason: "guest_cancelled_pre_trip" }], "ru").split("\r\n")[1];
+  assert.match(byGuest, /;гость;/);
+  const unknown = reportCsv([{ ...row, status: "cancelled", cancellationReason: "something_new" }], "ru").split("\r\n")[1];
+  assert.match(unknown, /;не указано;/);
 });
 
 test("names from owners cannot run as formulas or break columns", () => {

@@ -149,6 +149,10 @@ test("what happened to a request, in words the admin uses", () => {
   assert.equal(outcomeOf({ status: "cancelled", cancellationReason: "owner_no_show" }), "cancelled_owner");
   assert.equal(outcomeOf({ status: "cancelled", cancellationReason: "weather" }), "cancelled_weather");
   assert.equal(outcomeOf({ status: "cancelled", cancellationReason: null }), "cancelled_other");
+  // Codes written by the site itself (seen on staging 24.12.2026).
+  assert.equal(outcomeOf({ status: "cancelled", cancellationReason: "guest_cancelled_pre_trip" }), "cancelled_guest");
+  assert.equal(outcomeOf({ status: "cancelled", cancellationReason: "admin_cancelled" }), "cancelled_admin");
+  assert.equal(outcomeOf({ status: "cancelled", cancellationReason: "admin_cancelled_after_payment" }), "cancelled_admin");
 });
 
 test("a payment in another currency is never added to euros", () => {

@@ -94,7 +94,7 @@ const copy = {
     confirmed: "Подтверждённые",
     paid: "Оплаченные",
     pendingPayment: "Начатые оплаты",
-    cancelledRefunded: "Отмены",
+    cancelledRefunded: "Не состоялись",
     paymentErrors: "Ошибки оплаты",
     reviewPayments: "Платежи на проверке",
     externalRefundRequired: "Нужен внешний возврат",
@@ -168,7 +168,7 @@ const copy = {
     confirmed: "Confirmed",
     paid: "Paid",
     pendingPayment: "Started payments",
-    cancelledRefunded: "Cancellations",
+    cancelledRefunded: "Did not happen",
     paymentErrors: "Payment errors",
     reviewPayments: "Payments needing review",
     externalRefundRequired: "External refund required",
@@ -242,7 +242,7 @@ const copy = {
     confirmed: "Potvrđeno",
     paid: "Plaćeno",
     pendingPayment: "Započeta plaćanja",
-    cancelledRefunded: "Otkazano",
+    cancelledRefunded: "Nisu realizovane",
     paymentErrors: "Greške plaćanja",
     reviewPayments: "Plaćanja za provjeru",
     externalRefundRequired: "Potreban spoljašnji povrat",
@@ -971,7 +971,7 @@ export default function AdminBoatControlCenter({
                               );
                             })}
                           </ul>
-                        ) : <p className="admin-muted">{missing[lang]}</p>}
+                        ) : null}
                       </section>
 
                       <section>

@@ -257,9 +257,9 @@ export default function AdminReportsSection({ lang }: Props) {
           <button type="button" className="primary" disabled={!report || empty} onClick={download}>
             {t.download}
           </button>
-          <small className="muted">{t.downloadHint}</small>
         </span>
       </div>
+      <p className="muted small hint">{t.downloadHint}</p>
 
       {loading && !report ? <p className="muted">{t.loading}</p> : null}
       {failed ? <p className="alert">{t.failed}</p> : null}
@@ -396,6 +396,10 @@ export default function AdminReportsSection({ lang }: Props) {
         }
         .small {
           font-size: 13px;
+        }
+        .hint {
+          margin-top: -8px;
+          text-align: right;
         }
         .chips {
           display: flex;

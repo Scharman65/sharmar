@@ -356,8 +356,11 @@ export function outcomeOf(row: Pick<ReportRow, "status" | "cancellationReason">)
     case "expired":
       return "guest_no_payment";
     case "cancelled":
+      // Schema values (client, owner, ...) and the codes the code itself writes (guest_cancelled_pre_trip,
+      // admin_cancelled, admin_cancelled_after_payment): both mean the same thing to the admin.
       switch (row.cancellationReason) {
         case "client":
+        case "guest_cancelled_pre_trip":
           return "cancelled_guest";
         case "owner":
         case "owner_no_show":
@@ -365,6 +368,8 @@ export function outcomeOf(row: Pick<ReportRow, "status" | "cancellationReason">)
         case "weather":
           return "cancelled_weather";
         case "admin":
+        case "admin_cancelled":
+        case "admin_cancelled_after_payment":
           return "cancelled_admin";
         case "platform_error":
           return "cancelled_platform";

@@ -270,6 +270,9 @@ export const OUTCOME_LABELS: Record<ReportOutcome, { tone: OutcomeTone } & Recor
 
 const CANCELLATION: Record<string, Record<ReportLang, string>> = {
   client: { ru: "гость", en: "guest", me: "gost" },
+  guest_cancelled_pre_trip: { ru: "гость", en: "guest", me: "gost" },
+  admin_cancelled: { ru: "администратор", en: "admin", me: "administrator" },
+  admin_cancelled_after_payment: { ru: "администратор (после оплаты)", en: "admin (after payment)", me: "administrator (nakon plaćanja)" },
   owner: { ru: "владелец", en: "owner", me: "vlasnik" },
   owner_no_show: { ru: "владелец не пришёл", en: "owner did not show up", me: "vlasnik nije došao" },
   weather: { ru: "погода", en: "weather", me: "vrijeme" },
@@ -384,7 +387,7 @@ export function reportCsv(rows: ReportRow[], lang: ReportLang): string {
         csvDate(r.feePaidAt),
         refund(r.refundStatus),
         csvDate(r.refundCompletedAt),
-        r.status === "cancelled" && r.cancellationReason ? CANCELLATION[r.cancellationReason]?.[lang] ?? r.cancellationReason : "",
+        r.status === "cancelled" ? (r.cancellationReason ? CANCELLATION[r.cancellationReason]?.[lang] : null) ?? (lang === "ru" ? "не указано" : lang === "me" ? "nije navedeno" : "not stated") : "",
         decision(r.ownerDecision),
         answerMinutes,
       ]
