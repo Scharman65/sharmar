@@ -34,17 +34,14 @@ test("period buttons load server analytics with duplicate request protection", (
   assert.match(controlCenter, /analyticsRequestRef/);
   assert.match(controlCenter, /analyticsLoading/);
   assert.match(controlCenter, /analyticsError/);
-  assert.match(controlCenter, /period-buttons/);
-  assert.match(controlCenter, /\(\[7, 30, 90, "all"\] as const\)\.map/);
+  // Restructure 24.12.2026: the Boats page counts each boat over all time; period buttons and totals move to "Reports".
+  assert.match(controlCenter, /useState<AdminMarketplacePeriod>\("all"\)/);
 });
 
-test("canonical server financial analytics remains authoritative when present", () => {
-  assert.match(controlCenter, /const canonicalFinancial = serverAnalytics\?\.financialByCurrency/);
-  assert.match(controlCenter, /serverAmountLines\(canonicalFinancial, "paidCustomerTotalMajor"\) \|\| missing\[lang\]/);
-  assert.match(controlCenter, /serverCentsLines\(canonicalFinancial, "realizedMarketplaceFeeCents"\) \|\| missing\[lang\]/);
-  assert.match(controlCenter, /serverAmountLines\(canonicalFinancial, "ownerPayoutMajor"\) \|\| missing\[lang\]/);
-  assert.match(controlCenter, /financialPreviewComplete\s*\?\s*amountLines\(view\.financialByCurrency, "bookingPaid"\)/);
-  assert.match(controlCenter, /:\s*ui\.financialPreviewUnavailable/);
+test("per-boat money is shown only when the payment preview is complete", () => {
+  // Totals for all boats (canonical server analytics) move to "Reports" (restructure 24.12.2026).
+  assert.match(controlCenter, /rowFinancialPreviewComplete \? amountLines\(row\.financialByCurrency, "marketplaceFee"\)/);
+  assert.match(controlCenter, /rowFinancialPreviewComplete \? amountLines\(row\.financialByCurrency, "ownerPayout"\)/);
 });
 
 test("frontend fails closed when dashboard preview collections are incomplete", () => {
@@ -63,7 +60,6 @@ test("frontend fails closed when dashboard preview collections are incomplete", 
   );
   assert.match(controlCenter, /rowBookingPreviewComplete \? counters\.requests : "—"/);
   assert.match(controlCenter, /rowFinancialPreviewComplete \? amountLines\(row\.financialByCurrency, "bookingPaid"\)/);
-  assert.match(controlCenter, /ui\.financialPreviewUnavailable/);
   assert.match(controlCenter, /!rowBookingPreviewComplete \? \(/);
   assert.match(controlCenter, /ui\.bookingPreviewUnavailable/);
   assert.match(controlCenter, /Preview data incomplete/);

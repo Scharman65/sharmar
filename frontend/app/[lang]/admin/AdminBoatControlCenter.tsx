@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "@/i18n";
-import { boatNextStep } from "@/lib/adminBoatStatus";
+import { BOAT_CATEGORY_LABELS, boatNextStep, type BoatCategory, type BoatNextStep } from "@/lib/adminBoatStatus";
 import {
   REQUIRED_ADMIN_LOCALES,
   localeLabel,
@@ -17,10 +17,8 @@ import {
 import {
   buildAdminMarketplaceControlCenter,
   type AdminMarketplaceBoatRow,
-  type AdminMarketplaceBookingHealth,
   type AdminMarketplaceMarinaGroup,
   type AdminMarketplacePeriod,
-  type AdminMarketplaceSystemHealth,
   type AdminMarketplaceMoneyTotals,
   type AdminMarketplacePreviewCompleteness,
 } from "@/lib/adminMarketplaceControlCenter";
@@ -305,42 +303,6 @@ const copy = {
   },
 } satisfies Record<Lang, Record<string, string>>;
 
-const systemLabels: Record<Lang, Record<AdminMarketplaceSystemHealth, string>> = {
-  ru: { green: "Система в порядке", yellow: "Есть проблемы данных", red: "Заблокировано", gray: "Нет данных" },
-  en: { green: "System OK", yellow: "Data issues", red: "Blocked", gray: "No data" },
-  me: { green: "Sistem je u redu", yellow: "Problemi sa podacima", red: "Blokirano", gray: "Nema podataka" },
-};
-
-const stateFilterLabels: Record<Lang, Record<"green" | "yellow" | "red" | "blue" | "gray", string>> = {
-  ru: {
-    green: "Система в порядке",
-    yellow: "Требует внимания",
-    red: "Заблокировано",
-    blue: "Новый запрос",
-    gray: "Нет данных",
-  },
-  en: {
-    green: "System OK",
-    yellow: "Needs attention",
-    red: "Blocked",
-    blue: "New request",
-    gray: "No data",
-  },
-  me: {
-    green: "Sistem je u redu",
-    yellow: "Zahtijeva pažnju",
-    red: "Blokirano",
-    blue: "Novi zahtjev",
-    gray: "Nema podataka",
-  },
-};
-
-const bookingLabels: Record<Lang, Record<AdminMarketplaceBookingHealth, string>> = {
-  ru: { red: "Ошибка/отмена", yellow: "Ожидает действия", green: "Оплачено или подтверждено", blue: "Новый запрос", gray: "Нет активности" },
-  en: { red: "Error/cancel", yellow: "Waiting for action", green: "Paid or confirmed", blue: "New request", gray: "No activity" },
-  me: { red: "Greška/otkaz", yellow: "Čeka radnju", green: "Plaćeno ili potvrđeno", blue: "Novi zahtjev", gray: "Bez aktivnosti" },
-};
-
 function display(value: unknown, lang: Lang): string {
   const text = asText(value);
   if (!text) return missing[lang];
@@ -374,41 +336,6 @@ function amountLines(financialByCurrency: Record<string, AdminMarketplaceMoneyTo
     })
     .filter(Boolean);
   return lines.length ? lines.join(" · ") : "";
-}
-
-function paymentAmountLines(financialByCurrency: Record<string, AdminMarketplaceMoneyTotals>): string {
-  const lines = Object.values(financialByCurrency)
-    .map((totals) => totals.paymentAmountMajor > 0 ? `${totals.paymentAmountMajor.toFixed(2)} ${totals.currency}` : "")
-    .filter(Boolean);
-  return lines.length ? lines.join(" · ") : "";
-}
-
-function serverAmountLines(
-  financialByCurrency: ServerAnalytics["financialByCurrency"] | undefined,
-  field: string,
-): string {
-  if (!financialByCurrency) return "";
-  return Object.entries(financialByCurrency)
-    .map(([currency, totals]) => {
-      const value = totals[field];
-      return value && value !== "0" && value !== "0.00" ? `${value} ${currency}` : "";
-    })
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function serverCentsLines(
-  financialByCurrency: ServerAnalytics["financialByCurrency"] | undefined,
-  field: string,
-): string {
-  if (!financialByCurrency) return "";
-  return Object.entries(financialByCurrency)
-    .map(([currency, totals]) => {
-      const value = totals[field];
-      return value && value !== "0" ? `${value} ${currency} cents` : "";
-    })
-    .filter(Boolean)
-    .join(" · ");
 }
 
 function externalRefundStatus(row: JsonRecord): "none" | "required" | "completed" {
@@ -463,15 +390,6 @@ function paymentDateField(payment: JsonRecord, ui: Record<string, string>) {
   return { label: ui.updatedAt, value: asText(payment.updated_at ?? payment.updatedAt) };
 }
 
-function healthDot(label: string, health: AdminMarketplaceSystemHealth | AdminMarketplaceBookingHealth) {
-  return (
-    <span className={`health-dot ${health}`} title={label} aria-label={label}>
-      <span aria-hidden="true" />
-      <small>{label}</small>
-    </span>
-  );
-}
-
 const moderationStatusLabels: Record<Lang, Record<string, string>> = {
   ru: { draft: "Черновик", submitted: "Ожидает проверки", under_review: "На проверке", needs_changes: "Требует доработки", documents_uploaded: "Документы ожидают проверки", approved: "Готов к публикации", published: "Опубликовано", rejected: "Отклонено", archived: "В архиве" },
   en: { draft: "Draft", submitted: "Awaiting review", under_review: "Under review", needs_changes: "Needs changes", documents_uploaded: "Documents awaiting review", approved: "Ready to publish", published: "Published", rejected: "Rejected", archived: "Archived" },
@@ -507,6 +425,9 @@ function moderationStatusLabel(value: unknown, lang: Lang): string {
   const label = moderationStatusLabels[lang][status] ?? status;
   return label || missing[lang];
 }
+
+const boatSearchPlaceholder = { ru: "Поиск: название лодки, марина или владелец", en: "Search: boat, marina or owner", me: "Pretraga: plovilo, marina ili vlasnik" } satisfies Record<Lang, string>;
+const boatStateHead = { ru: "Что с лодкой", en: "State", me: "Stanje" } satisfies Record<Lang, string>;
 
 // Plain words instead of "OK" and bare numbers in the boat list (admin restructure 24.12.2026).
 const textFilled = { ru: "название заполнено", en: "title filled in", me: "naziv popunjen" } satisfies Record<Lang, string>;
@@ -645,10 +566,10 @@ export default function AdminBoatControlCenter({
   onRefresh,
 }: Props) {
   const ui = copy[lang];
-  const [period, setPeriod] = useState<AdminMarketplacePeriod>(30);
+  // Boats page shows all-time counts per boat; period reports move to "Reports" (restructure 24.12.2026).
+  const [period] = useState<AdminMarketplacePeriod>("all");
   const [search, setSearch] = useState("");
-  const [marina, setMarina] = useState("all");
-  const [state, setState] = useState("all");
+  const [category, setCategory] = useState<BoatCategory | "all">("all");
   const [serverAnalytics, setServerAnalytics] = useState<ServerAnalytics | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
@@ -684,10 +605,40 @@ export default function AdminBoatControlCenter({
     }),
     [bookingRequests, logicalBoats, payments, period, previewCompleteness, ui.missingMarina],
   );
-  const marinaOptions = useMemo(
-    () => Array.from(new Set(view.boatRows.map((row) => row.marinaName ?? ui.missingMarina))).sort(),
-    [ui.missingMarina, view.boatRows],
-  );
+  const adminLang = lang === "ru" || lang === "me" ? lang : "en";
+  // What each boat needs, computed once: the coloured sentence, the filter and the row badge use it.
+  const boatSteps = useMemo(() => {
+    const map = new Map<string, { issues: string[]; step: BoatNextStep }>();
+    for (const group of view.marinaGroups) {
+      for (const row of group.boats) {
+        const boat = row.boat;
+        const primary = boat.locales[strapiLocaleFromLang(lang)] ?? boat.primary;
+        const translationIssues = translationProblemLines(translationJobs[boat.documentId] ?? null, lang, (routeDocumentId) => {
+          const route = boat.routes.find((item) => item.documentId === routeDocumentId);
+          return route ? asText(route.primary.title) || null : null;
+        });
+        const issues = [...row.dataQualityIssues, ...translationIssues];
+        const step = boatNextStep(
+          {
+            moderationStatus: asText(primary.moderation_status ?? primary.state),
+            published: boat.rows.some((item) => Boolean(asText(item.publishedAt ?? item.published_at))),
+            issues,
+          },
+          adminLang
+        );
+        map.set(row.documentId, { issues, step });
+      }
+    }
+    return map;
+  }, [view.marinaGroups, translationJobs, lang, adminLang]);
+  const categoryCounts = useMemo(() => {
+    const counts: Record<BoatCategory | "all", number> = { admin: 0, published: 0, owner: 0, closed: 0, all: 0 };
+    for (const { step } of boatSteps.values()) {
+      counts[step.category] += 1;
+      counts.all += 1;
+    }
+    return counts;
+  }, [boatSteps]);
   const filteredGroups = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return view.marinaGroups
@@ -695,21 +646,15 @@ export default function AdminBoatControlCenter({
         ...group,
         boats: group.boats.filter((row) => {
           const primary = row.boat.locales[strapiLocaleFromLang(lang)] ?? row.boat.primary;
-          const haystack = [
-            row.documentId,
-            primary.title,
-            row.marinaName,
-            primary.moderation_status,
-            primary.state,
-          ].map(asText).join(" ").toLowerCase();
+          const contact = ownerContact(row.boat, owners);
+          const haystack = [row.documentId, primary.title, row.marinaName, contact.name, contact.email].map(asText).join(" ").toLowerCase();
           const matchesSearch = needle ? haystack.includes(needle) : true;
-          const matchesMarina = marina === "all" || (row.marinaName ?? ui.missingMarina) === marina;
-          const matchesState = state === "all" || row.systemHealth === state || row.bookingHealth === state;
-          return matchesSearch && matchesMarina && matchesState;
+          const matchesCategory = category === "all" || boatSteps.get(row.documentId)?.step.category === category;
+          return matchesSearch && matchesCategory;
         }),
       }))
       .filter((group) => group.boats.length > 0);
-  }, [lang, marina, search, state, ui.missingMarina, view.marinaGroups]);
+  }, [lang, search, category, boatSteps, owners, view.marinaGroups]);
   const filteredBoatCount = useMemo(
     () => filteredGroups.reduce((count, group) => count + group.boats.length, 0),
     [filteredGroups],
@@ -727,41 +672,6 @@ export default function AdminBoatControlCenter({
     }
     return byDocument;
   }, [serverAnalytics?.boats]);
-  const canonicalSummary = serverAnalytics?.summary;
-  const canonicalFinancial = serverAnalytics?.financialByCurrency;
-  const bookingPreviewComplete = view.previewCompleteness.bookingRequests;
-  const paymentPreviewComplete = view.previewCompleteness.payments;
-  const financialPreviewComplete = bookingPreviewComplete && paymentPreviewComplete;
-  const metric = (
-    serverValue: number | undefined,
-    previewValue: number,
-    previewAvailable: boolean,
-    label: string,
-    className?: string,
-  ) => (
-    <span className={`metric-card ${className ?? ""}`.trim()}>
-      <b>{serverValue ?? (previewAvailable ? previewValue : "—")}</b>
-      <span className="metric-label">{label}</span>
-      {serverValue === undefined && !previewAvailable ? <small>{ui.previewUnavailable}</small> : null}
-    </span>
-  );
-  const aggregateFinancial = {
-    paid: canonicalFinancial
-      ? serverAmountLines(canonicalFinancial, "paidCustomerTotalMajor") || missing[lang]
-      : financialPreviewComplete
-        ? amountLines(view.financialByCurrency, "bookingPaid") || missing[lang]
-        : ui.financialPreviewUnavailable,
-    fee: canonicalFinancial
-      ? serverCentsLines(canonicalFinancial, "realizedMarketplaceFeeCents") || missing[lang]
-      : financialPreviewComplete
-        ? amountLines(view.financialByCurrency, "marketplaceFee") || missing[lang]
-        : ui.financialPreviewUnavailable,
-    payout: canonicalFinancial
-      ? serverAmountLines(canonicalFinancial, "ownerPayoutMajor") || missing[lang]
-      : financialPreviewComplete
-        ? amountLines(view.financialByCurrency, "ownerPayout") || missing[lang]
-        : ui.financialPreviewUnavailable,
-  };
 
   useEffect(() => {
     const requestId = analyticsRequestRef.current + 1;
@@ -799,7 +709,7 @@ export default function AdminBoatControlCenter({
 
   useEffect(() => {
     setBoatPage(1);
-  }, [marina, search, state, view.boatRows]);
+  }, [category, search, view.boatRows]);
 
   useEffect(() => {
     setBoatPage((current) => Math.min(Math.max(1, current), boatPageCount));
@@ -830,84 +740,31 @@ export default function AdminBoatControlCenter({
 
   return (
     <section className="boat-control-center" aria-label={ui.title}>
-      <div className="admin-card control-top">
-        <div>
-          <h2>{ui.title}</h2>
+      <div className="control-top">
+        <input
+          className="boat-search"
+          type="search"
+          value={search}
+          placeholder={boatSearchPlaceholder[adminLang]}
+          aria-label={boatSearchPlaceholder[adminLang]}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <div className="category-filters" role="tablist">
+          {(["admin", "published", "owner", "closed", "all"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="tab"
+              aria-selected={category === option}
+              className={category === option ? "active" : ""}
+              onClick={() => setCategory(option)}
+            >
+              {BOAT_CATEGORY_LABELS[adminLang][option]} <span className="count">{categoryCounts[option]}</span>
+            </button>
+          ))}
         </div>
-        <div className="control-filters">
-          <label>
-            <span>{ui.period}</span>
-            <span className="period-buttons" role="group" aria-label={ui.period}>
-              {([7, 30, 90, "all"] as const).map((option) => (
-                <button
-                  key={String(option)}
-                  type="button"
-                  className={period === option ? "active" : ""}
-                  onClick={() => setPeriod(option)}
-                >
-                  {option === "all" ? ui.allTime : option}
-                </button>
-              ))}
-            </span>
-          </label>
-          <label>
-            <span>{ui.search}</span>
-            <input value={search} onChange={(event) => setSearch(event.target.value)} />
-          </label>
-          <label>
-            <span>{ui.marina}</span>
-            <select value={marina} onChange={(event) => setMarina(event.target.value)}>
-              <option value="all">{ui.all}</option>
-              {marinaOptions.map((option) => <option value={option} key={option}>{option}</option>)}
-            </select>
-          </label>
-          <label>
-            <span>{ui.state}</span>
-            <select value={state} onChange={(event) => setState(event.target.value)}>
-              <option value="all">{ui.all}</option>
-              {(["green", "yellow", "red", "blue", "gray"] as const).map((option) => (
-                <option value={option} key={option}>{stateFilterLabels[lang][option]}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="metric-strip">
-          <span className="metric-card"><b>{view.boatRows.length}</b><span className="metric-label">{ui.logicalBoats}</span></span>
-          {metric(canonicalSummary?.bookingRequests, view.counters.requests, bookingPreviewComplete, ui.requests)}
-          {metric(undefined, view.counters.awaitingOwner, bookingPreviewComplete, ui.awaitingOwner, view.counters.awaitingOwner > 0 ? "external-required" : "")}
-          {metric(canonicalSummary?.confirmedBookings, view.counters.confirmed, bookingPreviewComplete, ui.confirmed)}
-          {metric(canonicalSummary?.paidBookings, view.counters.paid, financialPreviewComplete, ui.paid)}
-          {metric(canonicalSummary?.pendingPaymentAttempts, view.counters.pendingPayment, financialPreviewComplete, ui.pendingPayment)}
-          {metric(canonicalSummary?.cancellations, view.counters.cancelled, bookingPreviewComplete, ui.cancelledRefunded)}
-          {metric(canonicalSummary?.failedPaymentAttempts, view.counters.paymentErrors, paymentPreviewComplete, ui.paymentErrors)}
-          {metric(canonicalSummary?.paymentsNeedingReview, view.counters.paymentsNeedingReview, paymentPreviewComplete, ui.reviewPayments)}
-          {metric(
-            canonicalSummary?.externalRefundRequired,
-            view.counters.externalRefundRequired,
-            bookingPreviewComplete,
-            ui.externalRefundRequired,
-            (canonicalSummary?.externalRefundRequired ?? (bookingPreviewComplete ? view.counters.externalRefundRequired : 0)) > 0 ? "external-required" : "",
-          )}
-          {metric(canonicalSummary?.externalRefundCompleted, view.counters.externalRefundCompleted, bookingPreviewComplete, ui.externalRefundCompleted)}
-        </div>
-        {analyticsLoading ? <p className="admin-muted">{ui.analyticsLoading}</p> : null}
-        {analyticsError ? <p className="admin-error" role="alert">{analyticsError}</p> : null}
-        <div className="financial-strip">
-          <span>{ui.financial}: {aggregateFinancial.paid}</span>
-          <span>{ui.fee}: {aggregateFinancial.fee}</span>
-          <span>{ui.payout}: {aggregateFinancial.payout}</span>
-        </div>
-      </div>
-
-      <div className="legend-row" aria-label={`${ui.systemLegend}. ${ui.bookingLegend}`}>
-        <div className="admin-card legend-card">
-          <strong>{ui.systemLegend}</strong>
-          {(["green", "yellow", "red", "gray"] as AdminMarketplaceSystemHealth[]).map((health) => healthDot(systemLabels[lang][health], health))}
-        </div>
-        <div className="admin-card legend-card">
-          <strong>{ui.bookingLegend}</strong>
-          {(["red", "yellow", "green", "blue", "gray"] as AdminMarketplaceBookingHealth[]).map((health) => healthDot(bookingLabels[lang][health], health))}
-        </div>
+        {analyticsLoading ? <p className="admin-muted">{ui.analyticsLoading ?? "…"}</p> : null}
+        {analyticsError ? <p className="admin-warning" role="status">{analyticsError}</p> : null}
       </div>
 
       <div className="boat-groups">
@@ -939,11 +796,9 @@ export default function AdminBoatControlCenter({
               <div className="boat-table-head" role="row">
                 <span>{ui.boat}</span>
                 <span>{ui.marina}</span>
-                <span>{ui.moderation}</span>
+                <span>{boatStateHead[adminLang]}</span>
                 <span>{ui.locales}</span>
                 <span>{ui.routes}</span>
-                <span>{ui.systemLegend}</span>
-                <span>{ui.bookingLegend}</span>
               </div>
               {group.boats.map((row) => {
                 const boat = row.boat;
@@ -963,9 +818,6 @@ export default function AdminBoatControlCenter({
                     : !rowPaymentPreviewComplete
                       ? ui.paymentPreviewUnavailable
                       : "";
-                const bookingHealthLabel = rowFinancialPreviewComplete
-                  ? bookingLabels[lang][row.bookingHealth]
-                  : ui.previewUnavailable;
                 const counters = {
                   ...row.counters,
                   requests: serverBoatSummary?.bookingRequests ?? row.counters.requests,
@@ -978,30 +830,20 @@ export default function AdminBoatControlCenter({
                   externalRefundRequired: serverBoatSummary?.externalRefundRequired ?? row.counters.externalRefundRequired,
                   externalRefundCompleted: serverBoatSummary?.externalRefundCompleted ?? row.counters.externalRefundCompleted,
                 };
-                const job = translationJobs[boat.documentId] ?? null;
-                const translationIssues = translationProblemLines(job, lang, (routeDocumentId) => {
-                  const route = boat.routes.find((item) => item.documentId === routeDocumentId);
-                  return route ? asText(route.primary.title) || null : null;
-                });
-                const issues = [...row.dataQualityIssues, ...translationIssues];
-                const nextStep = boatNextStep(
-                  {
-                    moderationStatus: asText(primary.moderation_status ?? primary.state),
-                    published: boat.rows.some((item) => Boolean(asText(item.publishedAt ?? item.published_at))),
-                    issues,
-                  },
-                  lang === "ru" || lang === "me" ? lang : "en"
-                );
+                const computed = boatSteps.get(row.documentId);
+                const issues = computed?.issues ?? row.dataQualityIssues;
+                const nextStep = computed?.step ?? boatNextStep({ moderationStatus: "", published: false, issues }, adminLang);
                 return (
                   <details className="boat-line" key={boat.documentId} open={initiallyOpen(row)}>
-                    <summary aria-label={`${summaryTitle}. ${systemLabels[lang][row.systemHealth]}. ${bookingHealthLabel}`}>
-                      <span className="boat-title">{summaryTitle}</span>
+                    <summary aria-label={`${summaryTitle}. ${nextStep.text}`}>
+                      <span className="boat-title">
+                        {summaryTitle}
+                        {contact.name ? <small>{contact.name}</small> : null}
+                      </span>
                       <span>{display(row.marinaName, lang)}</span>
-                      <span className="status-badge">{moderationStatusLabel(primary.moderation_status ?? primary.state, lang)}</span>
+                      <span className={`step-badge ${nextStep.tone}`}>{BOAT_CATEGORY_LABELS[adminLang][nextStep.category]}</span>
                       <span>{REQUIRED_ADMIN_LOCALES.map((locale) => `${localeLabel(locale)} ${boat.locales[locale] ? "✓" : "—"}`).join(" · ")}</span>
                       <span>{routesCountText(boat.routes.length, lang)}</span>
-                      {healthDot(systemLabels[lang][row.systemHealth], row.systemHealth)}
-                      {healthDot(bookingHealthLabel, row.bookingHealth)}
                     </summary>
                     <div className="boat-detail">
                       <p className={`next-step ${nextStep.tone}`}>{nextStep.text}</p>
@@ -1228,6 +1070,68 @@ export default function AdminBoatControlCenter({
       </details>
 
       <style jsx>{`
+        .control-top {
+          display: grid;
+          gap: 10px;
+        }
+        .boat-search {
+          max-width: 520px;
+        }
+        .category-filters {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .category-filters button {
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          border-radius: 8px;
+          background: transparent;
+          color: rgba(246, 243, 237, 0.85);
+          font-weight: 700;
+          padding: 7px 11px;
+        }
+        .category-filters button.active {
+          border-color: rgba(159, 216, 255, 0.4);
+          background: rgba(159, 216, 255, 0.14);
+          color: #dff3ff;
+        }
+        .count {
+          display: inline-block;
+          min-width: 20px;
+          border-radius: 10px;
+          background: rgba(255, 255, 255, 0.12);
+          padding: 0 6px;
+          font-size: 12px;
+          text-align: center;
+        }
+        .boat-title small {
+          display: block;
+          font-weight: 400;
+          color: rgba(246, 243, 237, 0.62);
+        }
+        .step-badge {
+          justify-self: start;
+          border-radius: 999px;
+          padding: 4px 11px;
+          font-size: 13px;
+          font-weight: 800;
+        }
+        .step-badge.red {
+          background: rgba(255, 107, 107, 0.18);
+          color: #ffb3b3;
+        }
+        .step-badge.yellow {
+          background: rgba(255, 210, 122, 0.16);
+          color: #ffe2a6;
+        }
+        .step-badge.green {
+          background: rgba(111, 220, 140, 0.16);
+          color: #b8f0c8;
+        }
+        .step-badge.grey {
+          background: rgba(255, 255, 255, 0.1);
+          color: rgba(246, 243, 237, 0.75);
+        }
         .next-step {
           margin: 0 0 12px;
           border-left: 4px solid rgba(255, 255, 255, 0.25);
@@ -1446,16 +1350,14 @@ export default function AdminBoatControlCenter({
         .boat-line summary {
           display: grid;
           grid-template-columns:
-            minmax(190px, 1.5fr)
+            minmax(200px, 1.6fr)
             minmax(110px, 0.8fr)
-            minmax(145px, 0.95fr)
-            minmax(210px, 1.3fr)
-            72px
-            minmax(145px, 1fr)
-            minmax(180px, 1.1fr);
+            minmax(170px, 1fr)
+            minmax(170px, 1fr)
+            minmax(100px, 0.6fr);
           gap: 10px;
           align-items: center;
-          min-width: 1080px;
+          min-width: 820px;
         }
         .boat-table-head {
           color: rgba(246, 243, 237, 0.62);

@@ -1,7 +1,14 @@
 // One sentence at the top of each boat card: what state the boat is in and who has to act (admin restructure 24.12.2026).
 import type { AdminLang } from "./adminOwners";
 
-export type BoatNextStep = { tone: "red" | "yellow" | "green" | "grey"; text: string };
+export type BoatCategory = "admin" | "published" | "owner" | "closed";
+export type BoatNextStep = { tone: "red" | "yellow" | "green" | "grey"; text: string; category: BoatCategory };
+
+export const BOAT_CATEGORY_LABELS: Record<AdminLang, Record<BoatCategory | "all", string>> = {
+  ru: { admin: "Нужно ваше действие", published: "Опубликованы", owner: "Ждём владельца", closed: "Архив и отклонённые", all: "Все" },
+  en: { admin: "Need your action", published: "Published", owner: "Waiting for the owner", closed: "Archived and rejected", all: "All" },
+  me: { admin: "Treba vaša radnja", published: "Objavljena", owner: "Čekamo vlasnika", closed: "Arhiva i odbijena", all: "Sva" },
+};
 
 const T = {
   ru: {
@@ -45,19 +52,21 @@ export function boatNextStep(input: { moderationStatus: string; published: boole
   switch (input.moderationStatus) {
     case "submitted":
     case "under_review":
-      return { tone: "red", text: issue ? t.reviewBlocked(issue) : t.review };
+      return { tone: "red", text: issue ? t.reviewBlocked(issue) : t.review, category: "admin" };
     case "approved":
-      return { tone: "red", text: issue ? t.reviewBlocked(issue) : t.approved };
+      return { tone: "red", text: issue ? t.reviewBlocked(issue) : t.approved, category: "admin" };
     case "needs_changes":
-      return { tone: "yellow", text: t.changes };
+      return { tone: "yellow", text: t.changes, category: "owner" };
     case "rejected":
-      return { tone: "grey", text: t.rejected };
+      return { tone: "grey", text: t.rejected, category: "closed" };
     case "archived":
-      return { tone: "grey", text: t.archived };
+      return { tone: "grey", text: t.archived, category: "closed" };
     default:
       if (input.published || input.moderationStatus === "published") {
-        return issue ? { tone: "yellow", text: t.publishedIssue(issue) } : { tone: "green", text: t.published };
+        return issue
+          ? { tone: "yellow", text: t.publishedIssue(issue), category: "published" }
+          : { tone: "green", text: t.published, category: "published" };
       }
-      return { tone: "yellow", text: t.owner };
+      return { tone: "yellow", text: t.owner, category: "owner" };
   }
 }
