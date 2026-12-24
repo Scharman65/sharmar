@@ -2,6 +2,8 @@ import { getOwnerInternalToken } from "@/lib/auth/ownerInternalAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedOwner as getFreshOwnerAuth } from "@/lib/auth/ownerApi";
 import { verifyOwnerMedia } from "@/lib/auth/ownerMedia";
+import { planOwnerBoatEdit } from "@/lib/ownerBoatEdit";
+import { ownerCanSubmitForReview, ownerWhatsAppVerificationReady } from "@/lib/security/ownerContactVerification";
 import {
   asPropulsion,
   asVesselType,
@@ -657,11 +659,22 @@ export async function PATCH(req: NextRequest) {
   const currentStatus = isRecord(ownedBoat) && typeof ownedBoat.moderation_status === "string"
     ? ownedBoat.moderation_status
     : "draft";
-  if (["submitted", "under_review", "approved", "published", "archived"].includes(currentStatus)) {
+  // A live boat is edited as a draft and goes straight to review; the catalogue keeps the published version.
+  const editPlan = planOwnerBoatEdit(currentStatus, isRecord(ownedBoat) && ownedBoat.is_live === true);
+  if ("code" in editPlan) {
     return NextResponse.json(
-      { ok: false, error: "Boat cannot be edited in its current moderation status" },
+      { ok: false, error: editPlan.code },
       { status: 409, headers: { "cache-control": "no-store" } }
     );
+  }
+  if (editPlan.live) {
+    const contacts = ownerCanSubmitForReview(ownerAuth.auth.ownerProfile, ownerWhatsAppVerificationReady());
+    if (!contacts.ok) {
+      return NextResponse.json(
+        { ok: false, error: contacts.code },
+        { status: 409, headers: { "cache-control": "no-store" } }
+      );
+    }
   }
 
   const p = parsed.data;
@@ -732,8 +745,8 @@ export async function PATCH(req: NextRequest) {
       ...(p.homeMarinaId ? { home_marina: p.homeMarinaId } : {}),
       currency: p.currency ?? "EUR",
       instant_booking: p.listingType === "rent" ? p.instantBooking : false,
-      moderation_status: "draft",
-      publishedAt: null,
+      moderation_status: editPlan.moderationStatus,
+      ...(editPlan.live ? { submitted_for_review_at: new Date().toISOString() } : { publishedAt: null }),
       ...mediaUpdate,
     },
   };
@@ -809,6 +822,8 @@ export async function PATCH(req: NextRequest) {
   return NextResponse.json(
     {
       ok: true,
+      // true: a live boat's changes went straight to review; the catalogue keeps the published version.
+      submitted_for_review: editPlan.live,
       boat: data
         ? {
             id: typeof data.id === "number" ? data.id : null,

@@ -75,8 +75,11 @@ const BOAT_TRANSITIONS: Record<
   start_review: {
     submitted: "under_review",
   },
+  // "Ask for changes" right from the card, without "start review" first (24.12.2026).
   request_changes: {
+    submitted: "needs_changes",
     under_review: "needs_changes",
+    approved: "needs_changes",
   },
   reject: {
     submitted: "rejected",

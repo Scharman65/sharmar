@@ -20,6 +20,7 @@ import {
 import { hoursText, listingTypeLabel, ownerDateTimeText, priceText, routeHoursText, routePriceLabel } from "@/lib/ownerDashboardLabels";
 import { OwnerContactVerificationPanel } from "@/components/owner/OwnerContactVerificationPanel";
 import { OwnerPushCard } from "@/components/owner/OwnerPushCard";
+import { ownerBoatEditErrorText, ownerLiveBoatNote, planOwnerBoatEdit } from "@/lib/ownerBoatEdit";
 import {
   defaultPropulsionForVesselType,
   normalizePropulsion,
@@ -571,6 +572,8 @@ type OwnerBoat = {
   moderation_comment?: string | null;
   submitted_for_review_at?: string | null;
   reviewed_at?: string | null;
+  // A published version is in the catalogue; edits go to review and guests keep seeing it (24.12.2026).
+  is_live?: boolean | null;
 };
 
 type BookingActivity = {
@@ -1668,11 +1671,17 @@ export default function OwnerDashboardClient() {
 
       setBoatEditSuccess((prev) => ({
         ...prev,
-        [documentId]: lang === "ru"
-          ? "Изменения сохранены. Отправьте лодку на проверку, когда будете готовы."
-          : lang === "me"
-            ? "Izmjene su sačuvane. Pošaljite plovilo na provjeru kada bude spremno."
-            : "Changes saved. Submit the boat for review when ready.",
+        [documentId]: json?.submitted_for_review === true
+          ? lang === "ru"
+            ? "Изменения отправлены на проверку. Гости пока видят прежнюю версию лодки."
+            : lang === "me"
+              ? "Izmjene su poslate na provjeru. Gosti za sada vide prethodnu verziju plovila."
+              : "Changes sent for review. Guests still see the previous version of the boat."
+          : lang === "ru"
+            ? "Изменения сохранены. Отправьте лодку на проверку, когда будете готовы."
+            : lang === "me"
+              ? "Izmjene su sačuvane. Pošaljite plovilo na provjeru kada bude spremno."
+              : "Changes saved. Submit the boat for review when ready.",
       }));
 
       try {
@@ -2638,6 +2647,12 @@ useEffect(() => {
                       ) : null}
                     </div>
 
+                    {boat.is_live ? (
+                      <p className="kicker" style={{ margin: 0, color: "#93c5fd" }}>
+                        {ownerLiveBoatNote(boat.moderation_status, lang)}
+                      </p>
+                    ) : null}
+
                     {(boat.moderation_status === "needs_changes" || boat.moderation_status === "rejected") && boat.moderation_comment ? (
                       <div
                         style={{
@@ -2734,6 +2749,11 @@ useEffect(() => {
                               id={boatSetupAnchor(boat, "edit")}
                               type="button"
                               className={editingBoatDocumentId === boat.documentId ? "button primary" : "button secondary"}
+                              disabled={!planOwnerBoatEdit(boat.moderation_status, boat.is_live === true).ok && editingBoatDocumentId !== boat.documentId}
+                              title={(() => {
+                                const plan = planOwnerBoatEdit(boat.moderation_status, boat.is_live === true);
+                                return "code" in plan ? ownerBoatEditErrorText(plan.code, lang) ?? undefined : undefined;
+                              })()}
                               onClick={() => {
                                 const documentId = boat.documentId || null;
                                 if (!documentId) return;
@@ -2792,7 +2812,13 @@ useEffect(() => {
                           >
                             <strong>{lang === "ru" ? "✏️ Режим редактирования лодки" : lang === "me" ? "✏️ Režim uređivanja plovila" : "✏️ Boat edit mode"}</strong>
                             <p className="kicker" style={{ margin: "6px 0 12px" }}>
-                              {lang === "ru"
+                              {boat.is_live
+                                ? lang === "ru"
+                                  ? "Лодка опубликована. После сохранения изменения сразу уйдут на проверку; до одобрения гости видят прежнюю версию, брони и календарь не меняются."
+                                  : lang === "me"
+                                    ? "Plovilo je objavljeno. Nakon čuvanja izmjene odmah idu na provjeru; do odobrenja gosti vide prethodnu verziju, rezervacije i kalendar se ne mijenjaju."
+                                    : "The boat is published. After saving, the changes go straight to review; until approval guests see the previous version, bookings and the calendar stay as they are."
+                                : lang === "ru"
                                 ? "После сохранения лодка снова уйдёт на проверку."
                                 : lang === "me"
                                   ? "Nakon čuvanja plovilo ponovo ide na provjeru."
@@ -2946,7 +2972,7 @@ useEffect(() => {
 
                               {boatEditError[boat.documentId] ? (
                                 <p className="kicker" style={{ margin: 0, color: "#b91c1c" }}>
-                                  {boatEditError[boat.documentId]}
+                                  {ownerBoatEditErrorText(boatEditError[boat.documentId], lang) ?? boatEditError[boat.documentId]}
                                 </p>
                               ) : null}
 

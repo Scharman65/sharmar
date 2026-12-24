@@ -68,13 +68,21 @@ export default {
           boats.owner_user_id,
           boats.updated_at,
           boats.created_at,
-          boats.published_at
+          boats.published_at,
+          -- Live in the catalogue: a published row of the same boat exists. The owner edits the draft;
+          -- guests keep seeing the published version until the admin publishes the changes (24.12.2026).
+          exists (
+            select 1 from public.boats live
+            where live.document_id = boats.document_id and live.published_at is not null
+          ) as is_live
         from (
           select
             b.*,
+            -- The owner's own draft: drafts first, the language the owner wrote in (the first draft row;
+            -- translations are added later), not whichever row happens to be newest.
             row_number() over (
               partition by coalesce(b.document_id, b.slug, b.id::text)
-              order by b.id desc
+              order by (b.published_at is null) desc, b.id asc
             ) as rn
           from public.boats b
           where (

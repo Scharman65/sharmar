@@ -19,6 +19,9 @@ export const BOAT_CATEGORY_LABELS: Record<AdminLang, Record<BoatCategory | "all"
 
 const T = {
   ru: {
+    liveChanges: "Владелец изменил опубликованную лодку. Гости пока видят прежнюю версию: проверьте изменения ниже и нажмите «Опубликовать изменения».",
+    liveChangesBlocked: (issue: string) => `Владелец изменил опубликованную лодку, но опубликовать изменения пока нельзя: ${issue}`,
+    liveNeedsChanges: "Ждём владельца: вы попросили доработать изменения. Гости видят прежнюю версию.",
     review: "Ждёт вашей проверки: проверьте тексты и фото и нажмите «Опубликовать».",
     reviewBlocked: (issue: string) => `Ждёт вашей проверки, но опубликовать пока нельзя: ${issue}`,
     approved: "Одобрена, но ещё не опубликована: нажмите «Опубликовать».",
@@ -30,6 +33,9 @@ const T = {
     archived: "В архиве, гости её не видят.",
   },
   en: {
+    liveChanges: "The owner changed a published boat. Guests still see the previous version: check the changes below and press “Publish changes”.",
+    liveChangesBlocked: (issue: string) => `The owner changed a published boat, but the changes cannot be published yet: ${issue}`,
+    liveNeedsChanges: "Waiting for the owner: you asked to rework the changes. Guests see the previous version.",
     review: "Waiting for your review: check the texts and photos and press “Publish”.",
     reviewBlocked: (issue: string) => `Waiting for your review, but it cannot be published yet: ${issue}`,
     approved: "Approved but not published yet: press “Publish”.",
@@ -41,6 +47,9 @@ const T = {
     archived: "Archived, guests do not see it.",
   },
   me: {
+    liveChanges: "Vlasnik je izmijenio objavljeno plovilo. Gosti za sada vide prethodnu verziju: provjerite izmjene ispod i pritisnite „Objavi izmjene“.",
+    liveChangesBlocked: (issue: string) => `Vlasnik je izmijenio objavljeno plovilo, ali se izmjene još ne mogu objaviti: ${issue}`,
+    liveNeedsChanges: "Čekamo vlasnika: zatražili ste doradu izmjena. Gosti vide prethodnu verziju.",
     review: "Čeka vašu provjeru: provjerite tekstove i fotografije i pritisnite „Objavi“.",
     reviewBlocked: (issue: string) => `Čeka vašu provjeru, ali se još ne može objaviti: ${issue}`,
     approved: "Odobreno, ali još nije objavljeno: pritisnite „Objavi“.",
@@ -53,9 +62,19 @@ const T = {
   },
 };
 
-export function boatNextStep(input: { moderationStatus: string; published: boolean; issues: string[] }, lang: AdminLang): BoatNextStep {
+export function boatNextStep(
+  input: { moderationStatus: string; published: boolean; issues: string[]; draftStatus?: string },
+  lang: AdminLang
+): BoatNextStep {
   const t = T[lang];
   const issue = input.issues[0] ?? "";
+  // A live boat whose owner sent changes: the published row says "published", the draft carries the review.
+  if (input.published && ["submitted", "under_review", "approved"].includes(input.draftStatus ?? "")) {
+    return { tone: "red", text: issue ? t.liveChangesBlocked(issue) : t.liveChanges, category: "admin" };
+  }
+  if (input.published && input.draftStatus === "needs_changes") {
+    return { tone: "yellow", text: t.liveNeedsChanges, category: "owner" };
+  }
   switch (input.moderationStatus) {
     case "submitted":
     case "under_review":

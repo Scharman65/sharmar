@@ -1045,7 +1045,9 @@ async function moderateBoat(
     };
   }
 
-  const currentStatus = rows[0]?.moderation_status || "draft";
+  // The status under review is the draft's: a published boat whose owner sent changes has a published row
+  // ("published") and a draft row ("submitted"); the row order is not fixed (24.12.2026).
+  const currentStatus = (rows.find((row) => !row.publishedAt) ?? rows[0])?.moderation_status || "draft";
   const comment = cleanComment(input.comment);
   const actor = cleanActor(input.actor);
   const transition = planBoatModerationTransition({

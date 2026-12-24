@@ -26,6 +26,8 @@ import {
 import AdminCrudManager from "./AdminCrudManager";
 import AdminAutoTranslation from "./AdminAutoTranslation";
 import AdminBoatCalendar from "./AdminBoatCalendar";
+import AdminBoatRequestChanges from "./AdminBoatRequestChanges";
+import { boatChanges, draftAndPublished, draftModerationStatus } from "@/lib/adminBoatChanges";
 import { translationProblemLines, type TranslationJob } from "@/lib/adminAutoTranslation";
 import { vesselTypeLabel } from "@/lib/boatClassification";
 import { bookingReference } from "@/lib/bookingReference";
@@ -429,6 +431,12 @@ function moderationStatusLabel(value: unknown, lang: Lang): string {
 
 const boatSearchPlaceholder = { ru: "Поиск: название лодки, марина или владелец", en: "Search: boat, marina or owner", me: "Pretraga: plovilo, marina ili vlasnik" } satisfies Record<Lang, string>;
 const publishChangesLabel = { ru: "Опубликовать изменения", en: "Publish changes", me: "Objavi izmjene" } satisfies Record<Lang, string>;
+const ownerChangesTitle = { ru: "Что изменил владелец", en: "What the owner changed", me: "Šta je vlasnik izmijenio" } satisfies Record<Lang, string>;
+const ownerChangesNone = {
+  ru: "В основных полях изменений нет: могли измениться переводы, маршруты или порядок фото.",
+  en: "No changes in the main fields: translations, routes or photo order may have changed.",
+  me: "Nema izmjena u glavnim poljima: mogli su se promijeniti prevodi, rute ili redoslijed fotografija.",
+} satisfies Record<Lang, string>;
 const editTextsLabel = { ru: "Править тексты вручную", en: "Edit texts by hand", me: "Uredi tekstove ručno" } satisfies Record<Lang, string>;
 const allIssuesTitle = { ru: "Все замечания", en: "All remarks", me: "Sve napomene" } satisfies Record<Lang, string>;
 const boatStateHead = { ru: "Что с лодкой", en: "State", me: "Stanje" } satisfies Record<Lang, string>;
@@ -627,6 +635,7 @@ export default function AdminBoatControlCenter({
             moderationStatus: asText(primary.moderation_status ?? primary.state),
             published: boat.rows.some((item) => Boolean(asText(item.publishedAt ?? item.published_at))),
             issues,
+            draftStatus: draftModerationStatus(boat.rows),
           },
           adminLang
         );
@@ -837,6 +846,10 @@ export default function AdminBoatControlCenter({
                 const computed = boatSteps.get(row.documentId);
                 const issues = computed?.issues ?? row.dataQualityIssues;
                 const nextStep = computed?.step ?? boatNextStep({ moderationStatus: "", published: false, issues }, adminLang);
+                const isLive = boat.rows.some((item) => Boolean(asText(item.publishedAt ?? item.published_at)));
+                const draftStatus = draftModerationStatus(boat.rows);
+                const pair = isLive ? draftAndPublished(boat.rows, strapiLocaleFromLang(lang)) : { draft: null, published: null };
+                const liveChanges = boatChanges(pair.draft, pair.published, adminLang);
                 return (
                   <details className="boat-line" key={boat.documentId} open={initiallyOpen(row)}>
                     <summary aria-label={`${summaryTitle}. ${nextStep.text}`}>
@@ -851,6 +864,17 @@ export default function AdminBoatControlCenter({
                     </summary>
                     <div className="boat-detail">
                       <p className={`next-step ${nextStep.tone}`}>{nextStep.text}</p>
+                      {/* A live boat with the owner's changes: what changed, draft against the published version. */}
+                      {isLive && ["submitted", "under_review", "approved", "needs_changes"].includes(draftStatus) ? (
+                        <section className="owner-changes">
+                          <h4>{ownerChangesTitle[adminLang]}</h4>
+                          {liveChanges.length ? (
+                            <ul>{liveChanges.map((line) => <li key={line}>{line}</li>)}</ul>
+                          ) : (
+                            <p className="admin-muted">{ownerChangesNone[adminLang]}</p>
+                          )}
+                        </section>
+                      ) : null}
                       {rowPreviewNotice ? <p className="admin-warning" role="status">{rowPreviewNotice}</p> : null}
 
                       {photos.length ? (
@@ -1058,10 +1082,18 @@ export default function AdminBoatControlCenter({
                           >
                             {pendingBoatAction === `publish:${boat.documentId}`
                               ? ui.loading
-                              : nextStep.category === "published"
+                              : isLive
                                 ? publishChangesLabel[adminLang]
                                 : ui.publish}
                           </button>
+                        ) : null}
+                        {nextStep.category === "admin" && canAct ? (
+                          <AdminBoatRequestChanges
+                            lang={adminLang}
+                            documentId={boat.documentId}
+                            disabled={Boolean(pendingBoatAction)}
+                            onDone={onRefresh}
+                          />
                         ) : null}
                         <a href={`/${lang}/admin/translations/preview?boatDocumentId=${encodeURIComponent(boat.documentId)}`}>
                           {editTextsLabel[adminLang]}
@@ -1406,6 +1438,15 @@ export default function AdminBoatControlCenter({
           padding: 14px;
         }
         /* Facts in one line across the card; blocks keep their own height (no empty space, 24.12.2026). */
+        .owner-changes {
+          grid-column: 1 / -1;
+          border-color: rgba(251, 191, 36, 0.45) !important;
+          background: rgba(245, 158, 11, 0.08) !important;
+        }
+        .owner-changes ul {
+          margin: 6px 0 0;
+          padding-left: 18px;
+        }
         .boat-detail > .admin-warning,
         .boat-detail > .media-strip,
         .boat-detail > .admin-fields.compact,
