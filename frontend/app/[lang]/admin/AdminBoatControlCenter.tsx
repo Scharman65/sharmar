@@ -507,12 +507,37 @@ function moderationStatusLabel(value: unknown, lang: Lang): string {
   return label || missing[lang];
 }
 
+// Plain words instead of "OK" and bare numbers in the boat list (admin restructure 24.12.2026).
+const textFilled = { ru: "название заполнено", en: "title filled in", me: "naziv popunjen" } satisfies Record<Lang, string>;
+const textMissing = { ru: "нет названия", en: "no title", me: "nema naziva" } satisfies Record<Lang, string>;
+const routeReady = { ru: "готов", en: "ready", me: "spremna" } satisfies Record<Lang, string>;
+const routeNotReady = { ru: "не готов", en: "not ready", me: "nije spremna" } satisfies Record<Lang, string>;
+
+function routesCountText(count: number, lang: Lang): string {
+  if (lang === "en") return `${count} ${count === 1 ? "route" : "routes"}`;
+  if (lang === "me") return `${count} ${count === 1 ? "ruta" : "rute"}`;
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  const word = mod10 === 1 && mod100 !== 11 ? "маршрут" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "маршрута" : "маршрутов";
+  return `${count} ${word}`;
+}
+
+const paymentStatusLabels: Record<Lang, Record<string, string>> = {
+  ru: { created: "Создан", pending: "Ожидает", checkout_created: "Начата оплата", processing: "Обрабатывается", requires_capture: "Ждёт подтверждения", succeeded: "Оплачено", paid_needs_review: "Оплачено, нужна проверка", succeeded_needs_review: "Оплачено, нужна проверка", failed: "Ошибка оплаты", canceled: "Отменён", cancelled: "Отменён", refunded: "Возвращён" },
+  en: { created: "Created", pending: "Pending", checkout_created: "Checkout started", processing: "Processing", requires_capture: "Awaiting capture", succeeded: "Paid", paid_needs_review: "Paid, needs review", succeeded_needs_review: "Paid, needs review", failed: "Payment failed", canceled: "Cancelled", cancelled: "Cancelled", refunded: "Refunded" },
+  me: { created: "Kreirano", pending: "Na čekanju", checkout_created: "Plaćanje započeto", processing: "U obradi", requires_capture: "Čeka potvrdu", succeeded: "Plaćeno", paid_needs_review: "Plaćeno, treba provjera", succeeded_needs_review: "Plaćeno, treba provjera", failed: "Greška plaćanja", canceled: "Otkazano", cancelled: "Otkazano", refunded: "Vraćeno" },
+};
+
+function paymentStatusText(status: string, lang: Lang): string {
+  return paymentStatusLabels[lang][status] ?? (status || missing[lang]);
+}
+
 function localeStatus(row: JsonRecord | null, lang: Lang): string {
   if (!row) return missing[lang];
   const status = asText(row.moderation_status ?? row.state) || (asText(row.publishedAt) ? "published" : "");
   const titleReady = Boolean(asText(row.title));
   const slugReady = Boolean(asText(row.slug));
-  return `${moderationStatusLabel(status, lang)} · ${titleReady && slugReady ? "OK" : missing[lang]}`;
+  return `${moderationStatusLabel(status, lang)} · ${titleReady && slugReady ? textFilled[lang] : textMissing[lang]}`;
 }
 
 function ownerKey(row: JsonRecord): string | null {
@@ -958,8 +983,8 @@ export default function AdminBoatControlCenter({
                       <span className="boat-title">{summaryTitle}</span>
                       <span>{display(row.marinaName, lang)}</span>
                       <span className="status-badge">{moderationStatusLabel(primary.moderation_status ?? primary.state, lang)}</span>
-                      <span>{REQUIRED_ADMIN_LOCALES.map((locale) => `${localeLabel(locale)} ${boat.locales[locale] ? "OK" : missing[lang]}`).join(" · ")}</span>
-                      <span>{boat.routes.length}</span>
+                      <span>{REQUIRED_ADMIN_LOCALES.map((locale) => `${localeLabel(locale)} ${boat.locales[locale] ? "✓" : "—"}`).join(" · ")}</span>
+                      <span>{routesCountText(boat.routes.length, lang)}</span>
                       {healthDot(systemLabels[lang][row.systemHealth], row.systemHealth)}
                       {healthDot(bookingHealthLabel, row.bookingHealth)}
                     </summary>
@@ -1029,7 +1054,7 @@ export default function AdminBoatControlCenter({
                                       <strong>{display(routePrimary.title, lang)}</strong>
                                       <p>{display(routePrimary.short_description ?? routePrimary.full_description, lang)}</p>
                                     </div>
-                                    <span>{route.ready ? "OK" : missing[lang]}</span>
+                                    <span className="status-badge">{route.ready ? routeReady[lang] : routeNotReady[lang]}</span>
                                   </div>
                                   {routePhotos.length ? (
                                     <div className="media-strip small" aria-label={ui.photos}>
@@ -1068,7 +1093,7 @@ export default function AdminBoatControlCenter({
                                   <dl className="payment-record-fields">
                                     <div><dt>{ui.provider}</dt><dd>{display(paymentProvider(payment), lang)}</dd></div>
                                     <div><dt>{ui.providerTransaction}</dt><dd>{display(paymentProviderTransactionId(payment), lang)}</dd></div>
-                                    <div><dt>{ui.paymentStatus}</dt><dd>{display(paymentStatus(payment), lang)}</dd></div>
+                                    <div><dt>{ui.paymentStatus}</dt><dd>{paymentStatusText(paymentStatus(payment), lang)}</dd></div>
                                     <div><dt>{ui.amount}</dt><dd>{display(paymentAmountMajor(payment), lang)}</dd></div>
                                     <div><dt>{ui.currency}</dt><dd>{display(payment.currency, lang)}</dd></div>
                                     <div><dt>{dateField.label}</dt><dd>{display(dateField.value, lang)}</dd></div>

@@ -77,6 +77,8 @@ function firstRawRow(result) {
 }
 
 function nullableString(value) {
+  // PostgreSQL timestamps arrive as Date objects; String(date) gave "Sun Aug 02 2026 09:40:04 GMT+0000 (…)" in the admin.
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
   return value == null ? null : String(value);
 }
 

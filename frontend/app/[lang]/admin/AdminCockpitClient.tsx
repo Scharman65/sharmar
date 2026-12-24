@@ -20,6 +20,7 @@ import AdminTranslationsSection from "./AdminTranslationsSection";
 import type { TodayBoat, TodayItem } from "@/lib/adminToday";
 import AdminTodaySection from "./AdminTodaySection";
 import AdminOwnersSection from "./AdminOwnersSection";
+import AdminJournalSection from "./AdminJournalSection";
 
 type Section = "overview" | "bookings" | "owners" | "documents" | "boats" | "routes" | "media" | "translations" | "events";
 type BoatsTab = "boats" | "routes" | "media" | "translations";
@@ -688,6 +689,14 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
       })),
     [logicalBoats, routes]
   );
+  const journalNames = useMemo(
+    () => ({
+      owners: Object.fromEntries(owners.map((owner) => [asText(owner.profile_id ?? owner.id), ownerName(owner, lang)])),
+      boats: Object.fromEntries(logicalBoats.map((boat) => [boat.documentId, asText(boat.primary.title) || boat.documentId])),
+      routes: Object.fromEntries(routes.map((route) => [asText(route.documentId), asText(route.title)]).filter(([id, title]) => id && title)),
+    }),
+    [owners, logicalBoats, routes, lang]
+  );
   const boatTitles = useMemo(
     () => Object.fromEntries(logicalBoats.map((boat) => [boat.documentId, asText(boat.primary.title) || boat.documentId])),
     [logicalBoats]
@@ -1272,14 +1281,7 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
               ) : null}
 
               {active === "events" ? (
-                <section className="admin-list">
-                  {events.length ? events.map((event, index) => (
-                    <article className="admin-card" key={`event-${index}`}>
-                      <h2>{display(event.action, lang)}</h2>
-                      <p>{display(event.occurred_at, lang)} · {display(event.entity_type, lang)}</p>
-                    </article>
-                  )) : <p className="admin-muted">{ui.empty}</p>}
-                </section>
+                <AdminJournalSection lang={lang === "ru" || lang === "me" ? lang : "en"} events={events} names={journalNames} />
               ) : null}
             </>
           ) : null}
