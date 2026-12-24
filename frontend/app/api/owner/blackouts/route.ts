@@ -93,7 +93,10 @@ export async function GET(req: NextRequest) {
     return json(403, { ok: false, error: "boat_not_found_for_owner" });
   }
 
-  return proxyJson(`/api/owner/blackouts?${new URLSearchParams({ boat_id: boatId }).toString()}`);
+  // The language only picks route names for guest requests in the calendar.
+  const langParam = url.searchParams.get("lang");
+  const lang = langParam === "ru" || langParam === "me" ? langParam : "en";
+  return proxyJson(`/api/owner/blackouts?${new URLSearchParams({ boat_id: boatId, lang }).toString()}`);
 }
 
 export async function POST(req: NextRequest) {

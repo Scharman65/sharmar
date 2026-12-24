@@ -12,7 +12,9 @@ import {
   adminSilenceEmail,
   guestRequestEmail,
   normalizeTripLang,
+  browseLink,
   guestAdminCancelledEmail,
+  guestExpiredEmail,
   ownerAdminCancelledEmail,
   ownerGuestCancelledEmail,
   ownerRequestEmail,
@@ -153,7 +155,9 @@ export type MessageKind =
   | "owner_push_guest_cancelled"
   | "guest_admin_cancelled"
   | "owner_admin_cancelled"
-  | "owner_push_admin_cancelled";
+  | "owner_push_admin_cancelled"
+  | "guest_owner_expired"
+  | "guest_payment_expired";
 
 export async function enqueue(trx: Knexish, bookingRequestId: number, kinds: MessageKind[], now: Date): Promise<void> {
   for (const kind of kinds) {
@@ -207,6 +211,36 @@ export async function enqueueOwnerNotOpenedAlerts(db: Knexish, now: Date, settin
     [nowIso, nowIso, nowIso, nowIso, settings.notOpenedMinutes]
   );
   return Number(res?.rowCount ?? 0);
+}
+
+// 4. Deadlines that pass on their own (24.12.2026): the owner did not answer, or the guest did not pay.
+// expire_booking_lifecycle() closes the request, frees the time and writes a 'system' event; here each such
+// event after guest_expiry_notices_since becomes one e-mail to the guest. Missing setting → nothing queued.
+export async function enqueueExpiryNotices(db: Knexish, now: Date): Promise<number> {
+  const res = await db.raw(
+    `INSERT INTO public.booking_trip_messages (booking_request_id, kind, created_at)
+     SELECT DISTINCT ev.booking_request_id,
+            CASE ev.to_status WHEN 'owner_expired' THEN 'guest_owner_expired' ELSE 'guest_payment_expired' END,
+            ?::timestamptz
+     FROM public.booking_request_events ev
+     WHERE ev.actor = 'system'
+       AND ev.to_status IN ('owner_expired', 'payment_expired')
+       AND ev.created_at >= (
+         SELECT (s.value #>> '{}')::timestamptz FROM public.booking_lifecycle_settings s
+         WHERE s.key = 'guest_expiry_notices_since'
+       )
+     ON CONFLICT (booking_request_id, kind) DO NOTHING`,
+    [now.toISOString()]
+  );
+  return Number(res?.rowCount ?? 0);
+}
+
+// Runs every minute whether or not e-mail is configured: deadlines must pass even when nobody opens the
+// request (before, a request expired only when someone looked at it). Sending stays in the trip cycle.
+export async function runExpiryCycle(db: Knexish, now: Date): Promise<{ expired: number; notices: number }> {
+  const r = rowsOf(await db.raw(`SELECT public.expire_booking_lifecycle() AS n`))[0];
+  const notices = await enqueueExpiryNotices(db, now);
+  return { expired: Number(r?.n ?? 0), notices };
 }
 
 type TripRow = {
@@ -326,6 +360,12 @@ function buildMessage(kind: MessageKind, trip: TripRow, deps: DeliveryDeps): Ema
       return kind === "guest_admin_cancelled"
         ? guestAdminCancelledEmail(c, trip.cancellationReason === "admin_cancelled_after_payment")
         : ownerAdminCancelledEmail(c);
+    }
+    case "guest_owner_expired":
+    case "guest_payment_expired": {
+      const expected = kind === "guest_owner_expired" ? "owner_expired" : "payment_expired";
+      if (trip.requestStatus !== expected || c.tripStart.getTime() <= deps.now.getTime()) return "skip";
+      return guestExpiredEmail(c, kind === "guest_owner_expired" ? "owner" : "payment", browseLink(deps.siteUrl, c.guestLang));
     }
     case "admin_owner_not_opened": {
       const due = trip.responseDue;

@@ -5,6 +5,8 @@
 // A closure and a guest hold for the same boat are serialised by the same per-boat advisory lock that
 // hold_booking() takes, so the two can never both succeed for overlapping time.
 
+import { bookingReferenceFromToken } from "../../booking-request/services/trip-confirmation";
+
 type Knexish = {
   raw: (sql: string, bindings?: readonly unknown[]) => Promise<any>;
 };
@@ -143,4 +145,76 @@ export async function deleteOwnerBlackout(db: Knexish, boat: LogicalBoat, id: nu
       )
     )[0] ?? null
   );
+}
+
+// ---- Guest requests and bookings in the owner's calendar (24.12.2026) ----
+// The owner saw only his own closed time, so 30.12 read "Open" while a guest request held it. These are the
+// same slots that make the time busy for guests (get_boat_availability): live holds, paid and confirmed
+// bookings. No guest name or contact is returned: the owner gets those after payment, by e-mail.
+
+export type OwnerGuestSlotKind = "booked" | "waiting_owner" | "waiting_payment" | "guest_checkout";
+
+export type OwnerGuestSlot = {
+  id: number;
+  kind: OwnerGuestSlotKind;
+  reference: string | null;
+  start_utc: string;
+  end_utc: string;
+  guests: number | null;
+  route: string | null;
+  owner_response_due_utc: string | null;
+};
+
+const STRAPI_LOCALE: Record<string, string> = { ru: "ru", en: "en", me: "sr-Latn-ME" };
+
+export function guestSlotKind(slotStatus: string, requestStatus: string | null): OwnerGuestSlotKind {
+  if (slotStatus !== "hold") return "booked";
+  if (requestStatus === "pending_owner") return "waiting_owner";
+  if (requestStatus === "awaiting_payment" || requestStatus === "approved_awaiting_payment") return "waiting_payment";
+  return "guest_checkout";
+}
+
+export async function listOwnerGuestSlots(db: Knexish, boat: LogicalBoat, lang: string, now = new Date()): Promise<OwnerGuestSlot[]> {
+  const locale = STRAPI_LOCALE[lang] ?? "en";
+  const iso = (col: string) => `to_char(${col} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+  const rows = rowsOf(
+    await db.raw(
+      `SELECT b.id, b.status AS slot_status, ${iso("b.slot_start_utc")} AS start_utc, ${iso("b.slot_end_utc")} AS end_utc,
+              br.status AS request_status, br.public_token, br.people_count,
+              to_char(br.owner_response_due_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS owner_response_due_utc,
+              COALESCE((
+                SELECT x.title FROM public.experiences x
+                WHERE x.document_id = ex.document_id AND x.locale = ? AND nullif(trim(x.title), '') IS NOT NULL
+                ORDER BY (x.published_at IS NULL), x.id LIMIT 1
+              ), ex.title) AS route
+       FROM public.bookings b
+       LEFT JOIN public.booking_requests br ON br.id = b.booking_request_id
+       LEFT JOIN LATERAL (
+         SELECT el.experience_id FROM public.booking_requests_experience_lnk el
+         WHERE el.booking_request_id = br.id ORDER BY el.id LIMIT 1
+       ) erl ON true
+       LEFT JOIN public.experiences ex ON ex.id = erl.experience_id
+       WHERE b.boat_id = ANY(?::int[])
+         AND b.status IN ('hold', 'deposit_paid', 'paid_pending_owner', 'confirmed')
+         AND NOT (b.status = 'hold' AND b.expires_at IS NOT NULL AND b.expires_at <= ?::timestamptz)
+         AND b.slot_end_utc > ?::timestamptz - interval '1 day'
+       ORDER BY b.slot_start_utc ASC, b.id ASC
+       LIMIT 300`,
+      [locale, boat.boatIds, now.toISOString(), now.toISOString()]
+    )
+  );
+  return rows.map((r) => {
+    const ref = r.public_token ? bookingReferenceFromToken(r.public_token) : null;
+    const guests = Number(r.people_count);
+    return {
+      id: Number(r.id),
+      kind: guestSlotKind(String(r.slot_status || ""), r.request_status ? String(r.request_status) : null),
+      reference: ref && ref !== "SH-?" ? ref : null,
+      start_utc: String(r.start_utc),
+      end_utc: String(r.end_utc),
+      guests: Number.isFinite(guests) && guests > 0 ? guests : null,
+      route: r.route ? String(r.route).trim() || null : null,
+      owner_response_due_utc: r.owner_response_due_utc ? String(r.owner_response_due_utc) : null,
+    };
+  });
 }

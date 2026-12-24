@@ -6,6 +6,7 @@ import {
   createOwnerBlackout,
   deleteOwnerBlackout,
   listOwnerBlackouts,
+  listOwnerGuestSlots,
 } from "../services/owner-blackouts";
 
 function cleanString(value: unknown): string {
@@ -103,6 +104,7 @@ export default {
       boat_id: logical.requestedBoatId,
       boat_document_id: logical.documentId,
       blackouts: await listOwnerBlackouts(strapi.db.connection, logical),
+      guest_slots: await listOwnerGuestSlots(strapi.db.connection, logical, cleanString(ctx.query?.lang)),
     };
   },
 

@@ -1,14 +1,36 @@
 // Scheduled jobs of the CMS. Each job checks its own switch, so deploying code never starts sending.
-import { runTripConfirmationCycle } from "../src/api/booking-request/services/trip-confirmation";
+import { runExpiryCycle, runTripConfirmationCycle } from "../src/api/booking-request/services/trip-confirmation";
 import { notificationDeps } from "../src/api/booking-request/services/notify-now";
 import { autoTranslationConfig, runAutoTranslationCycle } from "../src/api/admin-translation/services/auto-translate";
 
+let expiryCycleRunning = false;
 let tripCycleRunning = false;
 let tripConfigWarned = false;
 let translationCycleRunning = false;
 let translationConfigWarned = false;
 
 export default {
+  // Deadlines (24.12.2026): every minute the owner's answer and payment deadlines pass on their own, the
+  // time is freed and the guest's e-mail is queued (sent by the trip cycle when e-mail is configured).
+  // No switch: this only does what opening a request has always done.
+  bookingExpiry: {
+    task: async ({ strapi }: { strapi: any }) => {
+      if (expiryCycleRunning) return;
+      expiryCycleRunning = true;
+      try {
+        const result = await runExpiryCycle(strapi.db.connection, new Date());
+        if (result.expired || result.notices) {
+          strapi.log.info(`[booking-expiry] expired=${result.expired} guest_notices=${result.notices}`);
+        }
+      } catch (err: any) {
+        strapi.log.error(`[booking-expiry] cycle failed: ${err?.message || err}`);
+      } finally {
+        expiryCycleRunning = false;
+      }
+    },
+    options: { rule: "* * * * *" },
+  },
+
   // Pre-trip confirmation (D6): every 10 minutes.
   tripConfirmations: {
     task: async ({ strapi }: { strapi: any }) => {

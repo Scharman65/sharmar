@@ -2,11 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  GUEST_SLOT_LABELS,
   blackoutCoversLocalDay,
   blackoutErrorText,
   blackoutReasonText,
   formatBlackoutRange,
+  guestSlotHint,
+  guestSlotLine,
+  guestSlotsOnDay,
   localDayKey,
+  slotTimeOnDay,
+  type OwnerGuestSlot,
 } from "./ownerBlackouts.ts";
 
 // Closed time is shown to the owner in Montenegro time: UTC+1 in winter, UTC+2 in summer.
@@ -44,4 +50,40 @@ test("API codes become readable messages in the owner's language", () => {
   assert.equal(blackoutReasonText("owner_blocked", "ru"), "Закрыто владельцем");
   assert.equal(blackoutReasonText("", "en"), "Closed by the owner");
   assert.equal(blackoutReasonText("rented by phone", "ru"), "rented by phone");
+});
+
+// Guest requests and bookings in the owner's calendar (24.12.2026): 30.12 read "Open" while a guest request
+// held 10:00–16:00.
+const slot = (over: Partial<OwnerGuestSlot> = {}): OwnerGuestSlot => ({
+  id: 1,
+  kind: "waiting_owner",
+  reference: "SH-B4C9907E",
+  start_utc: "2026-12-30T09:00:00Z",
+  end_utc: "2026-12-30T15:00:00Z",
+  guests: 1,
+  route: "Петровац",
+  owner_response_due_utc: "2026-12-24T18:45:00Z",
+  ...over,
+});
+
+test("a guest request shows on its day in Montenegro time", () => {
+  assert.equal(guestSlotsOnDay([slot()], "2026-12-30").length, 1);
+  assert.equal(guestSlotsOnDay([slot()], "2026-12-31").length, 0);
+  assert.equal(slotTimeOnDay(slot().start_utc, slot().end_utc, "2026-12-30", "ru"), "10:00–16:00");
+  // Over midnight: "from" on the first day, "until" on the next.
+  const night = slot({ start_utc: "2026-12-30T21:00:00Z", end_utc: "2026-12-31T03:00:00Z" });
+  assert.equal(slotTimeOnDay(night.start_utc, night.end_utc, "2026-12-30", "ru"), "с 22:00");
+  assert.equal(slotTimeOnDay(night.start_utc, night.end_utc, "2026-12-31", "ru"), "до 04:00");
+});
+
+test("the list says what it is and what the owner should do, without guest contacts", () => {
+  assert.equal(guestSlotLine(slot(), "ru"), "SH-B4C9907E · 30 дек. 2026 г., 10:00–16:00 · Петровац · 1 гость");
+  assert.equal(guestSlotLine(slot({ guests: 3, route: null }), "en"), "SH-B4C9907E · 30 Dec 2026, 10:00–16:00 · 3 guests");
+  assert.equal(GUEST_SLOT_LABELS.waiting_owner.ru, "Заявка — ждёт вашего ответа");
+  assert.equal(
+    guestSlotHint(slot(), "ru"),
+    "Ответьте по ссылке из письма до 24 дек. 2026 г., 19:45. Без ответа заявка закроется, а время освободится."
+  );
+  assert.match(String(guestSlotHint(slot({ kind: "booked" }), "ru")), /Контакты гостя — в письме о брони/);
+  assert.equal(guestSlotHint(slot({ kind: "guest_checkout" }), "ru"), null);
 });

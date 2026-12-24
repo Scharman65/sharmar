@@ -450,6 +450,64 @@ export function ownerAdminCancelledEmail(c: TripContext): EmailMessage | null {
   };
 }
 
+// ---- A deadline passed on its own (24.12.2026, ADR-0003 §11) --------------------------------------
+
+export function browseLink(siteUrl: string, lang: TripLang): string {
+  return `${siteUrl.replace(/\/+$/, "")}/${lang}/boats`;
+}
+
+const EXPIRED_COPY = {
+  ru: {
+    ownerSubject: (c: TripContext) => `Владелец не ответил вовремя: ${c.boatTitle}, ${c.reference}`,
+    owner: "К сожалению, владелец лодки не ответил на вашу заявку вовремя, поэтому она закрыта. Вы ничего не оплачивали.",
+    paymentSubject: (c: TripContext) => `Срок оплаты истёк: ${c.boatTitle}, ${c.reference}`,
+    payment: "Сбор за бронирование не был оплачен вовремя, поэтому бронь не состоялась, а время снова свободно. Деньги не списывались.",
+    browse: "Выбрать другую дату или лодку",
+    hello: (name: string | null) => (name ? `Здравствуйте, ${name}!` : "Здравствуйте!"),
+    boat: "Лодка", when: "Дата и время", ref: "Номер",
+  },
+  me: {
+    ownerSubject: (c: TripContext) => `Vlasnik nije odgovorio na vrijeme: ${c.boatTitle}, ${c.reference}`,
+    owner: "Nažalost, vlasnik plovila nije odgovorio na vaš zahtjev na vrijeme, pa je zahtjev zatvoren. Ništa niste platili.",
+    paymentSubject: (c: TripContext) => `Rok za plaćanje je istekao: ${c.boatTitle}, ${c.reference}`,
+    payment: "Naknada za rezervaciju nije plaćena na vrijeme, pa rezervacija nije ostvarena i termin je ponovo slobodan. Novac nije naplaćen.",
+    browse: "Izaberite drugi datum ili plovilo",
+    hello: (name: string | null) => (name ? `Zdravo, ${name}!` : "Zdravo!"),
+    boat: "Plovilo", when: "Datum i vrijeme", ref: "Broj",
+  },
+  en: {
+    ownerSubject: (c: TripContext) => `The owner did not answer in time: ${c.boatTitle}, ${c.reference}`,
+    owner: "Unfortunately, the boat owner did not answer your request in time, so it has been closed. You have not paid anything.",
+    paymentSubject: (c: TripContext) => `Payment time expired: ${c.boatTitle}, ${c.reference}`,
+    payment: "The booking fee was not paid in time, so the booking did not go through and the time is free again. Nothing was charged.",
+    browse: "Choose another date or boat",
+    hello: (name: string | null) => (name ? `Hello ${name},` : "Hello,"),
+    boat: "Boat", when: "Date and time", ref: "Number",
+  },
+} as const;
+
+export function guestExpiredEmail(c: TripContext, why: "owner" | "payment", browseUrl: string): EmailMessage | null {
+  if (!c.guestEmail) return null;
+  const t = EXPIRED_COPY[c.guestLang];
+  return {
+    to: c.guestEmail,
+    subject: why === "owner" ? t.ownerSubject(c) : t.paymentSubject(c),
+    text: lines(
+      t.hello(c.guestName || null),
+      "",
+      why === "owner" ? t.owner : t.payment,
+      "",
+      `${t.boat}: ${c.boatTitle}`,
+      `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.guestLang)}`,
+      `${t.ref}: ${c.reference}`,
+      "",
+      `${t.browse}: ${browseUrl}`,
+      "",
+      "Sharmar"
+    ),
+  };
+}
+
 // ---- Push notifications to the owner (free stage, layer 2) ------------------------------------
 
 export type PushKind = "new_request" | "trip" | "guest_cancelled" | "admin_cancelled" | "test";

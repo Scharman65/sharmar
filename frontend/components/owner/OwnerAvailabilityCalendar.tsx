@@ -1,6 +1,15 @@
 "use client";
 
-import { blackoutCoversLocalDay, localDayKey, OWNER_BLACKOUT_TIME_ZONE } from "@/lib/ownerBlackouts";
+import {
+  GUEST_SLOT_SHORT,
+  blackoutCoversLocalDay,
+  guestSlotsOnDay,
+  localDayKey,
+  slotTimeOnDay,
+  OWNER_BLACKOUT_TIME_ZONE,
+  type OwnerGuestSlot,
+  type OwnerGuestSlotKind,
+} from "@/lib/ownerBlackouts";
 
 type OwnerBlackout = {
   id: number;
@@ -14,6 +23,15 @@ type OwnerBlackout = {
 type OwnerAvailabilityCalendarProps = {
   lang: string;
   blackouts: OwnerBlackout[];
+  // Guest requests and bookings (24.12.2026): before, a day with a guest request read "Open".
+  guestSlots?: OwnerGuestSlot[];
+};
+
+const SLOT_COLORS: Record<OwnerGuestSlotKind, string> = {
+  booked: "#1d4ed8",
+  waiting_owner: "#b45309",
+  waiting_payment: "#b45309",
+  guest_checkout: "#64748b",
 };
 
 function localeForLang(lang: string): string {
@@ -30,8 +48,9 @@ function buildDayKeys(): string[] {
   return Array.from({ length: 30 }, (_, index) => new Date(base + index * 86_400_000).toISOString().slice(0, 10));
 }
 
-export function OwnerAvailabilityCalendar({ lang, blackouts }: OwnerAvailabilityCalendarProps) {
+export function OwnerAvailabilityCalendar({ lang, blackouts, guestSlots = [] }: OwnerAvailabilityCalendarProps) {
   const locale = localeForLang(lang);
+  const l = lang === "ru" || lang === "me" ? lang : "en";
   const days = buildDayKeys();
   const todayKey = localDayKey(new Date());
 
@@ -52,6 +71,9 @@ export function OwnerAvailabilityCalendar({ lang, blackouts }: OwnerAvailability
             blackoutCoversLocalDay(blackout.start_utc, blackout.end_utc, key, OWNER_BLACKOUT_TIME_ZONE)
           );
           const isClosed = dayBlackouts.length > 0;
+          const daySlots = guestSlotsOnDay(guestSlots, key, OWNER_BLACKOUT_TIME_ZONE);
+          const isBooked = daySlots.some((slot) => slot.kind === "booked");
+          const isWaiting = !isBooked && daySlots.length > 0;
 
           return (
             <div
@@ -61,15 +83,23 @@ export function OwnerAvailabilityCalendar({ lang, blackouts }: OwnerAvailability
                 borderRadius: 14,
                 border: isToday
                   ? "2px solid #0f172a"
-                  : isClosed
-                    ? "1px solid rgba(220,38,38,0.35)"
-                    : "1px solid rgba(15,23,42,0.10)",
+                  : isBooked
+                    ? "1px solid rgba(29,78,216,0.35)"
+                    : isWaiting
+                      ? "1px solid rgba(180,83,9,0.35)"
+                      : isClosed
+                        ? "1px solid rgba(220,38,38,0.35)"
+                        : "1px solid rgba(15,23,42,0.10)",
 
-                background: isClosed
-                  ? "rgba(220,38,38,0.12)"
-                  : isToday
-                    ? "rgba(15,23,42,0.08)"
-                    : "rgba(255,255,255,0.68)",
+                background: isBooked
+                  ? "rgba(29,78,216,0.12)"
+                  : isWaiting
+                    ? "rgba(245,158,11,0.16)"
+                    : isClosed
+                      ? "rgba(220,38,38,0.12)"
+                      : isToday
+                        ? "rgba(15,23,42,0.08)"
+                        : "rgba(255,255,255,0.68)",
                 padding: 10,
                 display: "grid",
                 alignContent: "space-between",
@@ -92,14 +122,16 @@ export function OwnerAvailabilityCalendar({ lang, blackouts }: OwnerAvailability
                 </div>
               </div>
 
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 800,
-                  color: isClosed ? "#991b1b" : "#166534",
-                }}
-              >
-                {isClosed ? (lang === "ru" ? "Закрыто" : lang === "me" ? "Zatvoreno" : "Closed") : (lang === "ru" ? "Открыто" : lang === "me" ? "Otvoreno" : "Open")}
+              <div style={{ display: "grid", gap: 2, fontSize: 11, fontWeight: 800 }}>
+                {daySlots.map((slot) => (
+                  <div key={slot.id} style={{ color: SLOT_COLORS[slot.kind] }}>
+                    {GUEST_SLOT_SHORT[slot.kind][l]} {slotTimeOnDay(slot.start_utc, slot.end_utc, key, lang, OWNER_BLACKOUT_TIME_ZONE)}
+                  </div>
+                ))}
+                {isClosed ? <div style={{ color: "#991b1b" }}>{l === "ru" ? "Закрыто" : l === "me" ? "Zatvoreno" : "Closed"}</div> : null}
+                {!isClosed && daySlots.length === 0 ? (
+                  <div style={{ color: "#166534" }}>{l === "ru" ? "Свободно" : l === "me" ? "Slobodno" : "Free"}</div>
+                ) : null}
               </div>
             </div>
           );

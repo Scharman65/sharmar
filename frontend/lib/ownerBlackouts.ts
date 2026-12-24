@@ -125,3 +125,88 @@ export function blackoutErrorText(code: unknown, lang: string): string {
   const key = typeof code === "string" ? code : "";
   return Object.prototype.hasOwnProperty.call(ERRORS, key) ? ERRORS[key][l] : ERROR_FALLBACK[l];
 }
+
+// ---- Guest requests and bookings in the owner's calendar (24.12.2026) ----
+// The CMS sends the slots that make the time busy for guests, without guest names or contacts.
+
+export type OwnerGuestSlotKind = "booked" | "waiting_owner" | "waiting_payment" | "guest_checkout";
+export type OwnerGuestSlot = {
+  id: number;
+  kind: OwnerGuestSlotKind;
+  reference: string | null;
+  start_utc: string;
+  end_utc: string;
+  guests: number | null;
+  route: string | null;
+  owner_response_due_utc: string | null;
+};
+
+export const GUEST_SLOT_LABELS: Record<OwnerGuestSlotKind, Record<Lang, string>> = {
+  booked: { ru: "Бронь", me: "Rezervacija", en: "Booking" },
+  waiting_owner: { ru: "Заявка — ждёт вашего ответа", me: "Zahtjev — čeka vaš odgovor", en: "Request — waiting for your answer" },
+  waiting_payment: { ru: "Вы одобрили — ждём оплату гостя", me: "Odobrili ste — čekamo plaćanje gosta", en: "You approved — waiting for the guest to pay" },
+  guest_checkout: { ru: "Гость сейчас оформляет", me: "Gost upravo rezerviše", en: "A guest is booking right now" },
+};
+
+// Short word for a calendar cell.
+export const GUEST_SLOT_SHORT: Record<OwnerGuestSlotKind, Record<Lang, string>> = {
+  booked: { ru: "Бронь", me: "Rezervacija", en: "Booked" },
+  waiting_owner: { ru: "Заявка", me: "Zahtjev", en: "Request" },
+  waiting_payment: { ru: "Ждём оплату", me: "Čeka plaćanje", en: "Awaiting payment" },
+  guest_checkout: { ru: "Оформляют", me: "Rezerviše se", en: "Being booked" },
+};
+
+export function guestSlotsOnDay(slots: OwnerGuestSlot[], dayKey: string, timeZone = OWNER_BLACKOUT_TIME_ZONE): OwnerGuestSlot[] {
+  return slots.filter((slot) => blackoutCoversLocalDay(slot.start_utc, slot.end_utc, dayKey, timeZone));
+}
+
+// "10:00–16:00" for that day; a trip over midnight shows "from 22:00" / "until 02:00".
+export function slotTimeOnDay(startUtc: string, endUtc: string, dayKey: string, lang: string, timeZone = OWNER_BLACKOUT_TIME_ZONE): string {
+  const s = parts(startUtc, timeZone);
+  const e = parts(endUtc, timeZone);
+  if (!s || !e) return "";
+  const l = normalizeLang(lang);
+  const startsToday = s.dayKey === dayKey;
+  const endsToday = e.dayKey === dayKey;
+  if (startsToday && endsToday) return `${s.time}–${e.time}`;
+  if (startsToday) return l === "ru" ? `с ${s.time}` : l === "me" ? `od ${s.time}` : `from ${s.time}`;
+  if (endsToday) return l === "ru" ? `до ${e.time}` : l === "me" ? `do ${e.time}` : `until ${e.time}`;
+  return l === "ru" ? "весь день" : l === "me" ? "cijeli dan" : "all day";
+}
+
+function guestsText(n: number, lang: Lang): string {
+  if (lang === "ru") {
+    const m10 = n % 10;
+    const m100 = n % 100;
+    const word = m10 === 1 && m100 !== 11 ? "гость" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "гостя" : "гостей";
+    return `${n} ${word}`;
+  }
+  if (lang === "me") return `${n} ${n === 1 ? "gost" : "gostiju"}`;
+  return `${n} guest${n === 1 ? "" : "s"}`;
+}
+
+// One line for the list under the calendar: "SH-8DE4216A · 12 Jan 2027, 10:00–16:00 · Petrovac · 3 guests".
+export function guestSlotLine(slot: OwnerGuestSlot, lang: string, timeZone = OWNER_BLACKOUT_TIME_ZONE): string {
+  const l = normalizeLang(lang);
+  return [slot.reference, formatBlackoutRange(slot.start_utc, slot.end_utc, lang, timeZone), slot.route, slot.guests ? guestsText(slot.guests, l) : null]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+// What the owner should do, if anything.
+export function guestSlotHint(slot: OwnerGuestSlot, lang: string, timeZone = OWNER_BLACKOUT_TIME_ZONE): string | null {
+  const l = normalizeLang(lang);
+  if (slot.kind === "waiting_owner") {
+    const due = slot.owner_response_due_utc ? parts(slot.owner_response_due_utc, timeZone) : null;
+    const when = due ? `${formatDay(due.date, lang, timeZone)}, ${due.time}` : null;
+    if (l === "ru") return `Ответьте по ссылке из письма${when ? ` до ${when}` : ""}. Без ответа заявка закроется, а время освободится.`;
+    if (l === "me") return `Odgovorite preko linka iz e-maila${when ? ` do ${when}` : ""}. Bez odgovora zahtjev se zatvara, a termin oslobađa.`;
+    return `Answer through the link in the e-mail${when ? ` by ${when}` : ""}. Without an answer the request closes and the time is freed.`;
+  }
+  if (slot.kind === "booked") {
+    if (l === "ru") return "Сбор оплачен. Контакты гостя — в письме о брони.";
+    if (l === "me") return "Naknada je plaćena. Kontakti gosta su u e-mailu o rezervaciji.";
+    return "The fee is paid. The guest's contacts are in the booking e-mail.";
+  }
+  return null;
+}

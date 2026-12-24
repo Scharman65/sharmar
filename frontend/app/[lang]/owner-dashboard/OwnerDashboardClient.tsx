@@ -6,7 +6,16 @@ import type { CSSProperties } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { MARKETPLACE_FEE_RATE, applyMarketplaceFee } from "@/lib/pricing";
 import { OwnerAvailabilityCalendar } from "@/components/owner/OwnerAvailabilityCalendar";
-import { blackoutErrorText, blackoutReasonText, formatBlackoutRange, OWNER_BLACKOUT_TIME_ZONE } from "@/lib/ownerBlackouts";
+import {
+  GUEST_SLOT_LABELS,
+  blackoutErrorText,
+  blackoutReasonText,
+  formatBlackoutRange,
+  guestSlotHint,
+  guestSlotLine,
+  OWNER_BLACKOUT_TIME_ZONE,
+  type OwnerGuestSlot,
+} from "@/lib/ownerBlackouts";
 import { hoursText, listingTypeLabel, ownerDateTimeText, priceText, routeHoursText, routePriceLabel } from "@/lib/ownerDashboardLabels";
 import { OwnerContactVerificationPanel } from "@/components/owner/OwnerContactVerificationPanel";
 import { OwnerPushCard } from "@/components/owner/OwnerPushCard";
@@ -1170,6 +1179,7 @@ export default function OwnerDashboardClient() {
   const [documentError, setDocumentError] = useState<Partial<Record<OwnerDocumentType, string>>>({});
 
   const [boatBlackouts, setBoatBlackouts] = useState<Record<number, OwnerBlackout[]>>({});
+  const [boatGuestSlots, setBoatGuestSlots] = useState<Record<number, OwnerGuestSlot[]>>({});
   const [blackoutLoading, setBlackoutLoading] = useState<Record<number, boolean>>({});
   const [blackoutError, setBlackoutError] = useState<Record<number, string>>({});
   // An old message must not look like it is about the values the owner is typing now.
@@ -1221,7 +1231,7 @@ export default function OwnerDashboardClient() {
         [boatId]: true,
       }));
 
-      const res = await fetch(`/api/owner/blackouts?boat_id=${boatId}`, {
+      const res = await fetch(`/api/owner/blackouts?boat_id=${boatId}&lang=${encodeURIComponent(lang)}`, {
         cache: "no-store",
       });
 
@@ -1234,6 +1244,10 @@ export default function OwnerDashboardClient() {
       setBoatBlackouts((prev) => ({
         ...prev,
         [boatId]: Array.isArray(json?.blackouts) ? json.blackouts : [],
+      }));
+      setBoatGuestSlots((prev) => ({
+        ...prev,
+        [boatId]: Array.isArray(json?.guest_slots) ? json.guest_slots : [],
       }));
 
       setBlackoutError((prev) => ({
@@ -3352,7 +3366,36 @@ useEffect(() => {
                             <OwnerAvailabilityCalendar
                               lang={lang}
                               blackouts={boatBlackouts[Number(boat.id)] || []}
+                              guestSlots={boatGuestSlots[Number(boat.id)] || []}
                             />
+
+                            {boatGuestSlots[Number(boat.id)]?.length ? (
+                              <div style={{ display: "grid", gap: 8 }}>
+                                <div style={{ fontSize: 15, fontWeight: 800 }}>
+                                  {lang === "ru" ? "Заявки и брони гостей" : lang === "me" ? "Zahtjevi i rezervacije gostiju" : "Guest requests and bookings"}
+                                </div>
+                                {boatGuestSlots[Number(boat.id)].map((slot) => {
+                                  const hint = guestSlotHint(slot, lang);
+                                  return (
+                                    <div
+                                      key={slot.id}
+                                      style={{
+                                        padding: 10,
+                                        borderRadius: 12,
+                                        background: slot.kind === "booked" ? "rgba(29,78,216,0.10)" : slot.kind === "guest_checkout" ? "rgba(255,255,255,0.04)" : "rgba(245,158,11,0.12)",
+                                        border: "1px solid rgba(255,255,255,0.08)",
+                                      }}
+                                    >
+                                      <div style={{ fontSize: 14, fontWeight: 800 }}>
+                                        {GUEST_SLOT_LABELS[slot.kind][lang === "ru" || lang === "me" ? lang : "en"]}
+                                      </div>
+                                      <div style={{ fontSize: 14, marginTop: 4 }}>{guestSlotLine(slot, lang)}</div>
+                                      {hint ? <div className="kicker" style={{ marginTop: 6 }}>{hint}</div> : null}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : null}
 
                             {boatBlackouts[Number(boat.id)]?.length ? (
                               <div style={{ display: "grid", gap: 8 }}>
