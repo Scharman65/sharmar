@@ -37,8 +37,9 @@ type Props = {
 const T = {
   ru: {
     search: "Поиск: имя, email или телефон",
-    filters: { review: "Ждут решения", approved: "Одобрены", closed: "Отклонены и заблокированные", all: "Все" },
-    todo: "Что сделать",
+    filters: { admin: "Нужно ваше действие", onboarding: "Заполняют профиль", approved: "Одобрены", closed: "Отклонены и заблокированные", all: "Все" },
+    todo: "Что сделать вам",
+    waiting: "Ждём от владельца",
     contacts: "Контакты",
     email: "Email",
     whatsapp: "WhatsApp",
@@ -63,8 +64,9 @@ const T = {
   },
   en: {
     search: "Search: name, e-mail or phone",
-    filters: { review: "Need a decision", approved: "Approved", closed: "Rejected and blocked", all: "All" },
-    todo: "To do",
+    filters: { admin: "Need your action", onboarding: "Filling in the profile", approved: "Approved", closed: "Rejected and blocked", all: "All" },
+    todo: "Your to-do",
+    waiting: "Waiting for the owner",
     contacts: "Contacts",
     email: "E-mail",
     whatsapp: "WhatsApp",
@@ -89,8 +91,9 @@ const T = {
   },
   me: {
     search: "Pretraga: ime, email ili telefon",
-    filters: { review: "Čekaju odluku", approved: "Odobreni", closed: "Odbijeni i blokirani", all: "Svi" },
-    todo: "Za uraditi",
+    filters: { admin: "Treba vaša radnja", onboarding: "Popunjavaju profil", approved: "Odobreni", closed: "Odbijeni i blokirani", all: "Svi" },
+    todo: "Vi treba da uradite",
+    waiting: "Čekamo od vlasnika",
     contacts: "Kontakti",
     email: "Email",
     whatsapp: "WhatsApp",
@@ -115,13 +118,13 @@ const T = {
   },
 };
 
-const FILTERS: OwnerFilter[] = ["review", "approved", "closed", "all"];
+const FILTERS: OwnerFilter[] = ["admin", "onboarding", "approved", "closed", "all"];
 
 export default function AdminOwnersSection({ lang: rawLang, owners, documentRows, boats, initialQuery, onRefresh }: Props) {
   const lang: AdminLang = rawLang === "ru" || rawLang === "me" ? rawLang : "en";
   const t = T[lang];
   const [query, setQuery] = useState(initialQuery ?? "");
-  const [filter, setFilter] = useState<OwnerFilter>(initialQuery ? "all" : "review");
+  const [filter, setFilter] = useState<OwnerFilter>(initialQuery ? "all" : "admin");
 
   // Opened again from "Today" with another owner: show that owner (state follows the prop without an effect).
   const [seenQuery, setSeenQuery] = useState(initialQuery);
@@ -179,15 +182,20 @@ export default function AdminOwnersSection({ lang: rawLang, owners, documentRows
               <span className={`status ${tone}`}>{ownerStatusText(owner.verification_status, lang)}</span>
             </header>
 
-            {todo.length ? (
+            {todo.admin.length ? (
               <div className="todo">
                 <strong>{t.todo}:</strong>
                 <ul>
-                  {todo.map((line) => (
+                  {todo.admin.map((line) => (
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
               </div>
+            ) : null}
+            {todo.owner.length ? (
+              <p className="waiting">
+                <strong>{t.waiting}:</strong> {todo.owner.join(", ")}
+              </p>
             ) : null}
 
             <div className="grid">
@@ -266,6 +274,7 @@ export default function AdminOwnersSection({ lang: rawLang, owners, documentRows
                 entityType="owner_profile"
                 profileId={Number.isInteger(id) ? id : undefined}
                 status={typeof owner.verification_status === "string" ? owner.verification_status : null}
+                statusText={ownerStatusText(owner.verification_status, lang)}
                 whatsappVerified={owner.whatsapp_verified === true ? true : owner.whatsapp_verified === false ? false : null}
                 onComplete={onRefresh}
               />
@@ -398,9 +407,12 @@ export default function AdminOwnersSection({ lang: rawLang, owners, documentRows
           background: rgba(255, 255, 255, 0.1);
           color: rgba(246, 243, 237, 0.75);
         }
+        .waiting {
+          color: rgba(246, 243, 237, 0.75);
+        }
         .todo {
           border-radius: 8px;
-          background: rgba(255, 210, 122, 0.1);
+          background: rgba(255, 107, 107, 0.12);
           padding: 10px 12px;
         }
         .todo ul {

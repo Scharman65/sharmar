@@ -35,8 +35,12 @@ test("who needs the admin", () => {
   assert.equal(ownerNeedsWhatsApp(owner({ whatsapp_verified: false })), true);
   assert.equal(ownerNeedsWhatsApp(owner({ whatsapp_verified: false, whatsapp_number: "" })), false);
   assert.equal(ownerNeedsWhatsApp(owner({ whatsapp_verified: false, verification_status: "blocked" })), false);
-  assert.deepEqual(ownerTodo(owner({}), "ru"), [], "approved owner has nothing to do");
-  assert.ok(ownerTodo(owner({ verification_status: "new", email_verified: false }), "ru").includes("Нет паспорта или удостоверения"));
+  assert.deepEqual(ownerTodo(owner({}), "ru"), { admin: [], owner: [] }, "approved owner has nothing to do");
+  const fresh = ownerTodo(owner({ verification_status: "new", email_verified: false, whatsapp_number: "" , whatsapp_verified: false }), "ru");
+  assert.deepEqual(fresh.admin, [], "nothing for the admin yet");
+  assert.deepEqual(fresh.owner, ["паспорт или удостоверение личности", "номер WhatsApp в профиле", "подтверждение email (письмо со ссылкой)"]);
+  const review = ownerTodo(owner({ verification_status: "documents_uploaded", whatsapp_verified: false }), "ru");
+  assert.deepEqual(review.admin, ["Проверить документы и решить: одобрить или отклонить", "Написать владельцу в WhatsApp и подтвердить номер"]);
 });
 
 test("search and filters", () => {
@@ -44,8 +48,13 @@ test("search and filters", () => {
   assert.equal(ownerMatchesQuery(owner({ phone: "+382 67 123 456" }), "67123"), true);
   assert.equal(ownerMatchesQuery(owner({}), "nobody"), false);
   assert.equal(ownerMatchesFilter(owner({}), "approved"), true);
-  assert.equal(ownerMatchesFilter(owner({}), "review"), false);
+  assert.equal(ownerMatchesFilter(owner({}), "admin"), false);
+  assert.equal(ownerMatchesFilter(owner({ whatsapp_verified: false }), "admin"), true, "approved but WhatsApp not confirmed");
+  assert.equal(ownerMatchesFilter(owner({ verification_status: "email_verified" }), "onboarding"), true);
+  assert.equal(ownerMatchesFilter(owner({ verification_status: "email_verified" }), "admin"), false);
   assert.equal(ownerMatchesFilter(owner({ verification_status: "rejected" }), "closed"), true);
+  assert.equal(ownerTone(owner({ verification_status: "email_verified" })), "yellow");
+  assert.equal(ownerTone(owner({ verification_status: "documents_uploaded" })), "red");
 });
 
 test("Today lists what needs doing, urgent first, with a link", () => {

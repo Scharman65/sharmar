@@ -14,6 +14,8 @@ type Props = {
   status?: string | null;
   /** Owners only: false shows "WhatsApp number confirmed" (admin confirmation while no code service runs). */
   whatsappVerified?: boolean | null;
+  /** Plain-words status for the "Current status" line; the code is shown only if absent. */
+  statusText?: string;
   onComplete?: () => void | Promise<void>;
 };
 
@@ -138,8 +140,9 @@ const EXPERIENCE_ACTIONS: Record<string, ActionDefinition[]> = {
 };
 
 const OWNER_ACTIONS: Record<string, ActionDefinition[]> = {
+  // One click to approve (the CMS "verify": documents_uploaded → approved); the extra "start review" step only added work.
   documents_uploaded: [
-    { id: "start_review" },
+    { id: "verify" },
     {
       id: "reject",
       needsComment: true,
@@ -192,6 +195,7 @@ const copy = {
       unpublish: "Снять с публикации",
       block: "Заблокировать",
       confirm_whatsapp: "Номер WhatsApp подтверждён",
+      verify: "Одобрить владельца",
     },
     experienceActions: {
       start_review: "Отправить на дополнительную проверку",
@@ -252,6 +256,7 @@ const copy = {
       unpublish: "Unpublish",
       block: "Block",
       confirm_whatsapp: "WhatsApp number confirmed",
+      verify: "Approve owner",
     },
     experienceActions: {
       start_review: "Send for extra review",
@@ -312,6 +317,7 @@ const copy = {
       unpublish: "Povuci objavu",
       block: "Blokiraj",
       confirm_whatsapp: "WhatsApp broj potvrđen",
+      verify: "Odobri vlasnika",
     },
     experienceActions: {
       start_review: "Pošalji na dodatnu provjeru",
@@ -390,6 +396,7 @@ export default function AdminModerationActions({
   documentId,
   profileId,
   status,
+  statusText,
   whatsappVerified,
   onComplete,
 }: Props) {
@@ -491,7 +498,7 @@ export default function AdminModerationActions({
   return (
     <div className="admin-moderation-actions">
       <div className="admin-moderation-current">
-        {ui.current}: <strong>{status || "-"}</strong>
+        {ui.current}: <strong>{statusText || status || "-"}</strong>
       </div>
 
       {actions.some((action) => action.needsComment) ? (

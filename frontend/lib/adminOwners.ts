@@ -47,14 +47,14 @@ export function ownerStatusText(status: unknown, lang: AdminLang): string {
   return OWNER_STATUS_LABELS[lang][key] ?? (key ? OWNER_STATUS_LABELS[lang].new : UNKNOWN[lang]);
 }
 
-/** Colour of the owner status: red = needs the admin, yellow = waiting for the owner, green = fine, grey = closed. */
+/** Colour of the owner card: red = the admin has to act, yellow = waiting for the owner, green = fine, grey = closed. */
 export type Tone = "red" | "yellow" | "green" | "grey";
 
 export function ownerTone(owner: JsonRecord): Tone {
   const status = text(owner.verification_status);
-  if (status === "approved") return "green";
   if (status === "rejected" || status === "blocked" || text(owner.archived_at)) return "grey";
-  if (ownerNeedsReview(owner)) return "red";
+  if (ownerNeedsAdmin(owner)) return "red";
+  if (status === "approved") return "green";
   return "yellow";
 }
 
@@ -104,14 +104,21 @@ export function ownerNeedsWhatsApp(owner: JsonRecord): boolean {
   return owner.whatsapp_verified !== true && text(owner.whatsapp_number) !== "";
 }
 
-export type OwnerFilter = "review" | "approved" | "closed" | "all";
+/** Something only the admin can do now: decide on documents or confirm the WhatsApp number. */
+export function ownerNeedsAdmin(owner: JsonRecord): boolean {
+  return ownerNeedsReview(owner) || ownerNeedsWhatsApp(owner);
+}
+
+export type OwnerFilter = "admin" | "onboarding" | "approved" | "closed" | "all";
 
 export function ownerMatchesFilter(owner: JsonRecord, filter: OwnerFilter): boolean {
   const status = text(owner.verification_status);
+  const closed = status === "rejected" || status === "blocked" || Boolean(text(owner.archived_at));
   if (filter === "all") return true;
-  if (filter === "approved") return status === "approved";
-  if (filter === "closed") return status === "rejected" || status === "blocked" || Boolean(text(owner.archived_at));
-  return ownerNeedsReview(owner) || ownerNeedsWhatsApp(owner) || !CLOSED.has(status);
+  if (filter === "closed") return closed;
+  if (filter === "admin") return !closed && ownerNeedsAdmin(owner);
+  if (filter === "approved") return !closed && status === "approved";
+  return !closed && status !== "approved" && !ownerNeedsAdmin(owner);
 }
 
 export function ownerMatchesQuery(owner: JsonRecord, query: string): boolean {
@@ -130,21 +137,26 @@ export function ownerDisplayName(owner: JsonRecord, lang: AdminLang): string {
   return text(owner.display_name) || text(owner.username) || text(owner.email) || UNKNOWN[lang];
 }
 
-/** What the admin still has to do or check for this owner, in plain words. */
-export function ownerTodo(owner: JsonRecord, lang: AdminLang): string[] {
-  const todo: string[] = [];
+/** What the admin has to do, and what we are waiting for from the owner, in plain words. */
+export function ownerTodo(owner: JsonRecord, lang: AdminLang): { admin: string[]; owner: string[] } {
   const t = {
-    ru: { docs: "Проверить документы и решить: одобрить или отклонить", noDocs: "Нет паспорта или удостоверения", wa: "Подтвердить номер WhatsApp", email: "Email не подтверждён", password: "Должен сменить пароль при входе" },
-    en: { docs: "Check the documents and decide: approve or reject", noDocs: "No passport or identity document", wa: "Confirm the WhatsApp number", email: "Email not verified", password: "Must change the password at sign-in" },
-    me: { docs: "Provjeriti dokumente i odlučiti: odobriti ili odbiti", noDocs: "Nema pasoša ni lične karte", wa: "Potvrditi WhatsApp broj", email: "Email nije potvrđen", password: "Mora promijeniti lozinku pri prijavi" },
+    ru: { docs: "Проверить документы и решить: одобрить или отклонить", wa: "Написать владельцу в WhatsApp и подтвердить номер", noDocs: "паспорт или удостоверение личности", noWa: "номер WhatsApp в профиле", email: "подтверждение email (письмо со ссылкой)", password: "смену временного пароля при входе" },
+    en: { docs: "Check the documents and decide: approve or reject", wa: "Message the owner on WhatsApp and confirm the number", noDocs: "a passport or identity document", noWa: "a WhatsApp number in the profile", email: "e-mail confirmation (the link in the e-mail)", password: "a change of the temporary password at sign-in" },
+    me: { docs: "Provjeriti dokumente i odlučiti: odobriti ili odbiti", wa: "Pisati vlasniku na WhatsApp i potvrditi broj", noDocs: "pasoš ili ličnu kartu", noWa: "WhatsApp broj u profilu", email: "potvrdu emaila (link iz mejla)", password: "promjenu privremene lozinke pri prijavi" },
   }[lang];
   const status = text(owner.verification_status);
-  if (ownerNeedsReview(owner)) todo.push(t.docs);
-  if (!CLOSED.has(status) && !hasIdentity(owner)) todo.push(t.noDocs);
-  if (ownerNeedsWhatsApp(owner)) todo.push(t.wa);
-  if (status !== "approved" && owner.email_verified !== true && !CLOSED.has(status)) todo.push(t.email);
-  if (owner.must_change_password === true) todo.push(t.password);
-  return todo;
+  const admin: string[] = [];
+  const waiting: string[] = [];
+  if (CLOSED.has(status) && status !== "approved") return { admin, owner: waiting };
+  if (ownerNeedsReview(owner)) admin.push(t.docs);
+  if (ownerNeedsWhatsApp(owner)) admin.push(t.wa);
+  if (status !== "approved") {
+    if (!hasIdentity(owner)) waiting.push(t.noDocs);
+    if (owner.whatsapp_verified !== true && !text(owner.whatsapp_number)) waiting.push(t.noWa);
+    if (owner.email_verified !== true) waiting.push(t.email);
+  }
+  if (owner.must_change_password === true) waiting.push(t.password);
+  return { admin, owner: waiting };
 }
 
 export function ownerDate(value: unknown, lang: AdminLang): string {
