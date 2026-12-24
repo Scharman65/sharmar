@@ -11,6 +11,7 @@ import {
   resolveLogicalBoatSourceLocale,
   asNumber,
   asText,
+  requestRouteTitle,
   type LogicalBoat,
   type JsonRecord,
 } from "@/lib/adminUnifiedBoatWorkflow";
@@ -983,7 +984,7 @@ export default function AdminBoatControlCenter({
                               <li key={String(request.id ?? request.public_token)}>
                                 <strong>{bookingReference(String(request.public_token ?? "")) || `#${String(request.id ?? "—")}`}</strong>
                                 {" · "}{bookingStatusLabel(lang, String(request.status ?? ""))}
-                                {" · "}{display(request.experience_title, lang)}
+                                {" · "}{display(requestRouteTitle(boat.routes, request), lang)}
                                 {" · "}{ownerDateTimeText(String(request.created_at ?? request.createdAt ?? ""), lang)}
                                 {" · "}{adminMoney(asNumber(request.customer_total_amount), asText(request.currency) || "EUR")}
                                 {refundRelevant(request) ? (
@@ -1392,12 +1393,15 @@ export default function AdminBoatControlCenter({
         .boat-detail {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
+          align-items: start;
           gap: 12px;
           border-top: 1px solid rgba(255, 255, 255, 0.1);
           padding: 14px;
         }
+        /* Facts in one line across the card; blocks keep their own height (no empty space, 24.12.2026). */
         .boat-detail > .admin-warning,
         .boat-detail > .media-strip,
+        .boat-detail > .admin-fields.compact,
         .boat-detail > .boat-action-row {
           grid-column: 1 / -1;
         }

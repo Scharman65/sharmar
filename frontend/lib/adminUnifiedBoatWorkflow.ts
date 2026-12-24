@@ -543,3 +543,16 @@ export function routePriceInvariantRows(routes: JsonRecord[]) {
 export function routeDisplayTitle(route: LogicalRoute, lang: AdminLang): string {
   return routeTitle(route, lang);
 }
+
+// Route of a booking request in the admin's language: the request links to one language row of the route
+// (often English), so "Petrovac" showed up in the Russian admin (24.12.2026). Falls back to the stored title.
+export function requestRouteTitle(routes: LogicalRoute[], request: JsonRecord): string | null {
+  const rowId = Number(request.experience_id);
+  if (Number.isInteger(rowId) && rowId > 0) {
+    const route = routes.find((item) => item.rows.some((row) => Number(row.id) === rowId));
+    const title = route ? String(route.primary.title ?? "").trim() : "";
+    if (title) return title;
+  }
+  const stored = String(request.experience_title ?? "").trim();
+  return stored || null;
+}

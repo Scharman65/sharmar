@@ -10,6 +10,7 @@ import {
   parseAdminAction,
   parseAdminBookingFilter,
 } from "../services/admin-bookings";
+import { buildAdminReport, parseReportLang, parseReportRange } from "../services/admin-reports";
 import { expireLifecycle } from "../../booking-request/services/lifecycle-db";
 import { loadTripSettings } from "../../booking-request/services/trip-confirmation";
 import { deliverBookingMessagesNow } from "../../booking-request/services/notify-now";
@@ -838,6 +839,26 @@ export default {
     });
     ctx.set("cache-control", "no-store");
     ctx.body = { ok: true, filter, now: now.toISOString(), ...result };
+  },
+
+  // Reports for a period (stage D): money, what happened to requests, boats and owners, rows for Excel.
+  async reports(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const range = parseReportRange(ctx.query?.from, ctx.query?.to);
+    if (!range) {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "invalid_period" };
+      return;
+    }
+    const knex = strapi.db.connection;
+    try {
+      await expireLifecycle(knex);
+    } catch (err) {
+      strapi.log.warn(`[admin-reports] expire before report failed: ${String((err as Error)?.message || err)}`);
+    }
+    const report = await buildAdminReport(knex, range, parseReportLang(ctx.query?.lang));
+    ctx.set("cache-control", "no-store");
+    ctx.body = { ok: true, generatedAt: new Date().toISOString(), ...report };
   },
 
   // Owner document (passport, ID, licence) for the admin site; never cached, never run as a page.

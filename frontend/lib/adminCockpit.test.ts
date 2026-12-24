@@ -97,11 +97,12 @@ test("admin write routes include same-origin CSRF checks", () => {
 });
 
 test("admin navigation: six plain sections, documents inside Owners, routes/photos/translations inside Boats", () => {
-  // Restructure 24.12.2026: "Today" (to-do list), "Requests and bookings", "Owners", "Boats", "Log"; "Reports" comes later.
-  ["Сегодня", "Заявки и брони", "Владельцы", "Лодки", "Маршруты", "Переводы", "Журнал", "Выйти"].forEach((text) =>
+  // Restructure 24.12.2026: "Today" (to-do list), "Requests and bookings", "Owners", "Boats", "Reports", "Log".
+  ["Сегодня", "Заявки и брони", "Владельцы", "Лодки", "Маршруты", "Переводы", "Отчёты", "Журнал", "Выйти"].forEach((text) =>
     assert.ok(cockpit.includes(text), `${text} missing`)
   );
-  assert.match(cockpit, /const MAIN_SECTIONS: Section\[\] = \["overview", "bookings", "owners", "boats", "events"\];/);
+  assert.match(cockpit, /const MAIN_SECTIONS: Section\[\] = \["overview", "bookings", "owners", "boats", "reports", "events"\];/);
+  assert.match(cockpit, /<AdminReportsSection/);
   assert.match(cockpit, /if \(section === "documents"\) return \{ section: "owners", boatsTab: null \};/);
   assert.match(cockpit, /<AdminTodaySection/);
   assert.match(cockpit, /<AdminOwnersSection/);

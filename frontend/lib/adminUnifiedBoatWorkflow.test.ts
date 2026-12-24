@@ -10,6 +10,7 @@ import {
   groupLogicalBoats,
   logicalDocumentCount,
   mergeBoatOwnerLinks,
+  requestRouteTitle,
   routePriceInvariantRows,
   type JsonRecord,
 } from "./adminUnifiedBoatWorkflow.ts";
@@ -157,6 +158,17 @@ test("routes are grouped under the correct logical boat", () => {
 
   assert.equal(logicalBoats.length, 1);
   assert.deepEqual(logicalBoats[0].routes.map((item) => item.documentId).sort(), ["petrovac-doc", "sveti-stefan-doc"]);
+});
+
+test("a request shows its route in the admin's language, not in the language of the linked row", () => {
+  const routes = [
+    route("petrovac-doc", "en", { id: 29, title: "Petrovac" }),
+    route("petrovac-doc", "ru", { id: 30, title: "Петровац" }),
+  ];
+  const [russian] = groupLogicalBoats([boat("ru"), boat("en"), boat("sr-Latn-ME")], routes, "ru");
+  assert.equal(requestRouteTitle(russian.routes, { experience_id: 29, experience_title: "Petrovac" }), "Петровац");
+  assert.equal(requestRouteTitle(russian.routes, { experience_id: 99, experience_title: "Old route" }), "Old route");
+  assert.equal(requestRouteTitle(russian.routes, {}), null);
 });
 
 test("missing boat or route locales block batch publication readiness", () => {

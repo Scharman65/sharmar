@@ -20,10 +20,11 @@ import type { TodayBoat, TodayItem } from "@/lib/adminToday";
 import AdminTodaySection from "./AdminTodaySection";
 import AdminOwnersSection from "./AdminOwnersSection";
 import AdminJournalSection from "./AdminJournalSection";
+import AdminReportsSection from "./AdminReportsSection";
 
-type Section = "overview" | "bookings" | "owners" | "documents" | "boats" | "routes" | "media" | "translations" | "events";
+type Section = "overview" | "bookings" | "owners" | "documents" | "boats" | "routes" | "media" | "translations" | "reports" | "events";
 type BoatsTab = "boats" | "routes" | "media" | "translations";
-const MAIN_SECTIONS: Section[] = ["overview", "bookings", "owners", "boats", "events"];
+const MAIN_SECTIONS: Section[] = ["overview", "bookings", "owners", "boats", "reports", "events"];
 const BOATS_TABS: BoatsTab[] = ["boats", "routes", "media", "translations"];
 
 const boatsPhotosLabel = { ru: "Фото", en: "Photos", me: "Fotografije" } as const;
@@ -87,6 +88,7 @@ const copy = {
       routes: "Маршруты",
       media: "Медиа",
       translations: "Переводы",
+      reports: "Отчёты",
       events: "Журнал",
     },
     cards: {
@@ -227,6 +229,7 @@ const copy = {
       routes: "Routes",
       media: "Media",
       translations: "Translations",
+      reports: "Reports",
       events: "Log",
     },
     cards: {
@@ -367,6 +370,7 @@ const copy = {
       routes: "Rute",
       media: "Mediji",
       translations: "Prevodi",
+      reports: "Izvještaji",
       events: "Dnevnik",
     },
     cards: {
@@ -1016,7 +1020,12 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
               <AdminBookingsSection lang={lang} canAct={session.permissions.includes("moderation")} initialQuery={bookingsQuery} />
             </section>
           ) : null}
-          {!data && active !== "bookings" ? <p className="admin-muted">{loading ? ui.loading : ui.noData}</p> : null}
+          {active === "reports" ? (
+            <section className="admin-card">
+              <AdminReportsSection lang={lang === "ru" || lang === "me" ? lang : "en"} />
+            </section>
+          ) : null}
+          {!data && active !== "bookings" && active !== "reports" ? <p className="admin-muted">{loading ? ui.loading : ui.noData}</p> : null}
 
           {data ? (
             <>
