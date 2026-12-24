@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "@/i18n";
-import { BOAT_CATEGORY_LABELS, boatNextStep, type BoatCategory, type BoatNextStep } from "@/lib/adminBoatStatus";
+import { BOAT_CATEGORY_LABELS, BOAT_ROW_LABELS, boatNextStep, type BoatCategory, type BoatNextStep } from "@/lib/adminBoatStatus";
 import {
   REQUIRED_ADMIN_LOCALES,
   localeLabel,
@@ -396,8 +396,6 @@ const moderationStatusLabels: Record<Lang, Record<string, string>> = {
   me: { draft: "Nacrt", submitted: "Čeka provjeru", under_review: "U provjeri", needs_changes: "Potrebna dorada", documents_uploaded: "Dokumenti čekaju provjeru", approved: "Spremno za objavu", published: "Objavljeno", rejected: "Odbijeno", archived: "Arhivirano" },
 };
 
-const noBlockers = { ru: "Нет блокеров", en: "No blockers", me: "Nema blokera" } satisfies Record<Lang, string>;
-
 const guestsWord = { ru: "гостей", en: "guests", me: "gostiju" } satisfies Record<Lang, string>;
 
 // Owner verification statuses (the boat labels said "Ready to publish" for an approved owner).
@@ -427,6 +425,7 @@ function moderationStatusLabel(value: unknown, lang: Lang): string {
 }
 
 const boatSearchPlaceholder = { ru: "Поиск: название лодки, марина или владелец", en: "Search: boat, marina or owner", me: "Pretraga: plovilo, marina ili vlasnik" } satisfies Record<Lang, string>;
+const allIssuesTitle = { ru: "Все замечания", en: "All remarks", me: "Sve napomene" } satisfies Record<Lang, string>;
 const boatStateHead = { ru: "Что с лодкой", en: "State", me: "Stanje" } satisfies Record<Lang, string>;
 
 // Plain words instead of "OK" and bare numbers in the boat list (admin restructure 24.12.2026).
@@ -768,7 +767,7 @@ export default function AdminBoatControlCenter({
       </div>
 
       <div className="boat-groups">
-        {filteredGroups.length ? (
+        {filteredGroups.length && boatPageCount > 1 ? (
           <nav className="boat-pagination" aria-label={ui.pagination}>
             <span aria-live="polite">{pageStatus}</span>
             <button
@@ -841,7 +840,7 @@ export default function AdminBoatControlCenter({
                         {contact.name ? <small>{contact.name}</small> : null}
                       </span>
                       <span>{display(row.marinaName, lang)}</span>
-                      <span className={`step-badge ${nextStep.tone}`}>{BOAT_CATEGORY_LABELS[adminLang][nextStep.category]}</span>
+                      <span className={`step-badge ${nextStep.tone}`}>{BOAT_ROW_LABELS[adminLang][nextStep.category]}</span>
                       <span>{REQUIRED_ADMIN_LOCALES.map((locale) => `${localeLabel(locale)} ${boat.locales[locale] ? "✓" : "—"}`).join(" · ")}</span>
                       <span>{routesCountText(boat.routes.length, lang)}</span>
                     </summary>
@@ -866,29 +865,35 @@ export default function AdminBoatControlCenter({
                           </dd>
                         </div>
                         <div><dt>{ui.marina}</dt><dd>{display(row.marinaName, lang)}</dd></div>
-                        <div><dt>{ui.bookings}</dt><dd>{rowBookingPreviewComplete ? counters.requests : "—"}</dd></div>
-                        <div><dt>{ui.paidAmount}</dt><dd>{rowFinancialPreviewComplete ? amountLines(row.financialByCurrency, "bookingPaid") || missing[lang] : "—"}</dd></div>
-                        <div><dt>{ui.fee}</dt><dd>{rowFinancialPreviewComplete ? amountLines(row.financialByCurrency, "marketplaceFee") || missing[lang] : "—"}</dd></div>
-                        <div><dt>{ui.payout}</dt><dd>{rowFinancialPreviewComplete ? amountLines(row.financialByCurrency, "ownerPayout") || missing[lang] : "—"}</dd></div>
+                        <div><dt>{ui.owner}</dt><dd>{display(contact.name, lang)} · {ownerStatusLabel(contact.status, lang)}</dd></div>
+                        {/* Money only once something is paid; "No data" three times said nothing (24.12.2026). */}
+                        {counters.paid > 0 ? (
+                          <>
+                            <div><dt>{ui.paidAmount}</dt><dd>{rowFinancialPreviewComplete ? amountLines(row.financialByCurrency, "bookingPaid") || missing[lang] : "—"}</dd></div>
+                            <div><dt>{ui.fee}</dt><dd>{rowFinancialPreviewComplete ? amountLines(row.financialByCurrency, "marketplaceFee") || missing[lang] : "—"}</dd></div>
+                            <div><dt>{ui.payout}</dt><dd>{rowFinancialPreviewComplete ? amountLines(row.financialByCurrency, "ownerPayout") || missing[lang] : "—"}</dd></div>
+                          </>
+                        ) : null}
                       </dl>
 
-                      <section>
-                        <h4>{ui.blockers}</h4>
-                        {issues.length ? (
+                      {issues.length > 1 ? (
+                        <section>
+                          <h4>{allIssuesTitle[adminLang]}</h4>
                           <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
-                        ) : (
-                          <p className="admin-success">{noBlockers[lang]}</p>
-                        )}
-                      </section>
+                        </section>
+                      ) : null}
 
-                      <section className="locale-grid" aria-label={ui.locales}>
-                        {REQUIRED_ADMIN_LOCALES.map((locale) => (
-                          <div className="locale-row" key={locale}>
-                            <span>{localeLabel(locale)}</span>
-                            <strong>{localeStatus(boat.locales[locale], lang)}</strong>
-                          </div>
-                        ))}
-                      </section>
+                      {/* Languages in detail only when one is missing or unfinished; the row already shows EN ✓ · RU ✓ · ME ✓. */}
+                      {REQUIRED_ADMIN_LOCALES.some((locale) => !boat.locales[locale] || !asText(boat.locales[locale]?.title)) ? (
+                        <section className="locale-grid" aria-label={ui.locales}>
+                          {REQUIRED_ADMIN_LOCALES.map((locale) => (
+                            <div className="locale-row" key={locale}>
+                              <span>{localeLabel(locale)}</span>
+                              <strong>{localeStatus(boat.locales[locale], lang)}</strong>
+                            </div>
+                          ))}
+                        </section>
+                      ) : null}
 
                       <section>
                         <h4>{ui.linkedRoutes}</h4>
@@ -908,7 +913,9 @@ export default function AdminBoatControlCenter({
                                   </div>
                                   {routePhotos.length ? (
                                     <div className="media-strip small" aria-label={ui.photos}>
-                                      {routePhotos.slice(0, 4).map((url) => <img key={url} src={url} alt="" />)}
+                                      {routePhotos.slice(0, 4).map((url) => (
+                                        <img key={url} src={url} alt="" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                                      ))}
                                     </div>
                                   ) : null}
                                 </article>
@@ -920,18 +927,27 @@ export default function AdminBoatControlCenter({
 
                       <section>
                         <h4>{ui.payments}</h4>
-                        <dl className="admin-fields compact">
-                          <div><dt>{ui.requests}</dt><dd>{rowBookingPreviewComplete ? counters.requests : "—"}</dd></div>
-                          <div className={rowBookingPreviewComplete && counters.awaitingOwner > 0 ? "external-required" : ""}><dt>{ui.awaitingOwner}</dt><dd>{rowBookingPreviewComplete ? counters.awaitingOwner : "—"}</dd></div>
-                          <div><dt>{ui.confirmed}</dt><dd>{rowBookingPreviewComplete ? counters.confirmed : "—"}</dd></div>
-                          <div><dt>{ui.paid}</dt><dd>{rowFinancialPreviewComplete ? counters.paid : "—"}</dd></div>
-                          <div><dt>{ui.pendingPayment}</dt><dd>{rowFinancialPreviewComplete ? counters.pendingPayment : "—"}</dd></div>
-                          <div><dt>{ui.cancelledRefunded}</dt><dd>{rowBookingPreviewComplete ? counters.cancelled : "—"}</dd></div>
-                          <div><dt>{ui.paymentErrors}</dt><dd>{rowPaymentPreviewComplete ? counters.paymentErrors : "—"}</dd></div>
-                          <div><dt>{ui.reviewPayments}</dt><dd>{rowPaymentPreviewComplete ? counters.paymentsNeedingReview : "—"}</dd></div>
-                          <div className={rowBookingPreviewComplete && counters.externalRefundRequired > 0 ? "external-required" : ""}><dt>{ui.externalRefundRequired}</dt><dd>{rowBookingPreviewComplete ? counters.externalRefundRequired : "—"}</dd></div>
-                          <div><dt>{ui.externalRefundCompleted}</dt><dd>{rowBookingPreviewComplete ? counters.externalRefundCompleted : "—"}</dd></div>
-                        </dl>
+                        {!rowBookingPreviewComplete ? (
+                          <p className="admin-warning" role="status">{ui.bookingPreviewUnavailable}</p>
+                        ) : (
+                          <p className="booking-line">
+                            {[
+                              [ui.requests, rowBookingPreviewComplete ? counters.requests : "—"],
+                              [ui.awaitingOwner, counters.awaitingOwner],
+                              [ui.confirmed, counters.confirmed],
+                              [ui.paid, rowFinancialPreviewComplete ? counters.paid : 0],
+                              [ui.pendingPayment, rowFinancialPreviewComplete ? counters.pendingPayment : 0],
+                              [ui.cancelledRefunded, counters.cancelled],
+                              [ui.paymentErrors, rowPaymentPreviewComplete ? counters.paymentErrors : 0],
+                              [ui.reviewPayments, rowPaymentPreviewComplete ? counters.paymentsNeedingReview : 0],
+                              [ui.externalRefundRequired, counters.externalRefundRequired],
+                              [ui.externalRefundCompleted, counters.externalRefundCompleted],
+                            ]
+                              .filter(([, value], index) => index === 0 || (typeof value === "number" && value > 0))
+                              .map(([label, value]) => `${label}: ${value}`)
+                              .join(" · ")}
+                          </p>
+                        )}
                         {!rowPaymentPreviewComplete ? (
                           <p className="admin-warning" role="status">{ui.paymentPreviewUnavailable}</p>
                         ) : row.relatedPayments.length ? (
@@ -940,14 +956,15 @@ export default function AdminBoatControlCenter({
                               const dateField = paymentDateField(payment, ui);
                               return (
                                 <li key={paymentRecordKey(payment, index)}>
-                                  <dl className="payment-record-fields">
-                                    <div><dt>{ui.provider}</dt><dd>{display(paymentProvider(payment), lang)}</dd></div>
-                                    <div><dt>{ui.providerTransaction}</dt><dd>{display(paymentProviderTransactionId(payment), lang)}</dd></div>
-                                    <div><dt>{ui.paymentStatus}</dt><dd>{paymentStatusText(paymentStatus(payment), lang)}</dd></div>
-                                    <div><dt>{ui.amount}</dt><dd>{display(paymentAmountMajor(payment), lang)}</dd></div>
-                                    <div><dt>{ui.currency}</dt><dd>{display(payment.currency, lang)}</dd></div>
-                                    <div><dt>{dateField.label}</dt><dd>{display(dateField.value, lang)}</dd></div>
-                                  </dl>
+                                  {/* The provider's payment id stays available on hover for support lookups in Dodo. */}
+                                  <span title={display(paymentProviderTransactionId(payment), lang)}>
+                                    {[
+                                      display(paymentProvider(payment), lang),
+                                      paymentStatusText(paymentStatus(payment), lang),
+                                      `${display(paymentAmountMajor(payment), lang)} ${asText(payment.currency).toUpperCase()}`,
+                                      `${dateField.label}: ${display(dateField.value, lang)}`,
+                                    ].join(" · ")}
+                                  </span>
                                   {paymentReviewRequired(payment) ? <span className="payment-review">{ui.needsReview}</span> : null}
                                 </li>
                               );
@@ -1000,18 +1017,6 @@ export default function AdminBoatControlCenter({
                             ))}
                           </ul>
                         ) : <p className="admin-muted">{missing[lang]}</p>}
-                      </section>
-
-                      <section>
-                        <h4>{ui.owner}</h4>
-                        <dl className="admin-fields compact">
-                          <div><dt>{ui.owner}</dt><dd>{display(contact.name, lang)}</dd></div>
-                          <div><dt>{ui.email}</dt><dd>{display(contact.email, lang)}</dd></div>
-                          <div><dt>{ui.phone}</dt><dd>{display(contact.phone, lang)}</dd></div>
-                          <div><dt>{ui.whatsapp}</dt><dd>{display(contact.whatsapp, lang)}</dd></div>
-                          <div><dt>{ui.viber}</dt><dd>{display(contact.viber, lang)}</dd></div>
-                          <div><dt>{ui.ownerStatus}</dt><dd><span className="status-badge">{ownerStatusLabel(contact.status, lang)}</span></dd></div>
-                        </dl>
                       </section>
 
                       <AdminAutoTranslation
@@ -1070,6 +1075,9 @@ export default function AdminBoatControlCenter({
       </details>
 
       <style jsx>{`
+        .booking-line {
+          margin: 0 0 8px;
+        }
         .control-top {
           display: grid;
           gap: 10px;

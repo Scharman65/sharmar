@@ -4,6 +4,13 @@ import type { AdminLang } from "./adminOwners";
 export type BoatCategory = "admin" | "published" | "owner" | "closed";
 export type BoatNextStep = { tone: "red" | "yellow" | "green" | "grey"; text: string; category: BoatCategory };
 
+/** Badge on one boat's row (singular; the filters use the plural BOAT_CATEGORY_LABELS). */
+export const BOAT_ROW_LABELS: Record<AdminLang, Record<BoatCategory, string>> = {
+  ru: { admin: "Нужно ваше действие", published: "Опубликована", owner: "Ждём владельца", closed: "В архиве" },
+  en: { admin: "Needs your action", published: "Published", owner: "Waiting for the owner", closed: "Archived" },
+  me: { admin: "Treba vaša radnja", published: "Objavljeno", owner: "Čekamo vlasnika", closed: "U arhivi" },
+};
+
 export const BOAT_CATEGORY_LABELS: Record<AdminLang, Record<BoatCategory | "all", string>> = {
   ru: { admin: "Нужно ваше действие", published: "Опубликованы", owner: "Ждём владельца", closed: "Архив и отклонённые", all: "Все" },
   en: { admin: "Need your action", published: "Published", owner: "Waiting for the owner", closed: "Archived and rejected", all: "All" },
