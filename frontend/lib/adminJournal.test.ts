@@ -26,3 +26,25 @@ test("log lines are plain sentences with names, local time and day headers", () 
   );
   assert.deepEqual(lines.map((l) => l.kind), ["owner", "boat", "route", "boat"]);
 });
+
+test("admin closed time reads as a sentence with the boat and the days", () => {
+  const lines = journalLines(
+    [
+      {
+        id: 7,
+        entity_type: "boat",
+        entity_document_id: "doc-A",
+        action: "admin_closed_time",
+        actor: "sharmar-admin",
+        comment: "Ремонт двигателя",
+        occurred_at: "2026-12-24T22:00:00.000Z",
+        metadata: { start_utc: "2026-12-24T23:00:00Z", end_utc: "2027-03-31T22:00:00Z" },
+      },
+    ],
+    { owners: {}, boats: { "doc-A": "Beneteau oceanis 46" }, routes: {} },
+    "ru",
+    new Date("2026-12-24T22:30:00Z")
+  );
+  assert.equal(lines[0].sentence, "Админ закрыл время у лодки «Beneteau oceanis 46» (25 дек. 2026 г. – 31 мар. 2027 г.)");
+  assert.equal(lines[0].comment, "Ремонт двигателя");
+});

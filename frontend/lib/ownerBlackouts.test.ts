@@ -3,8 +3,10 @@ import test from "node:test";
 
 import {
   GUEST_SLOT_LABELS,
+  blackoutConflictText,
   blackoutCoversLocalDay,
   blackoutErrorText,
+  closedByText,
   blackoutReasonText,
   formatBlackoutRange,
   guestSlotHint,
@@ -86,4 +88,28 @@ test("the list says what it is and what the owner should do, without guest conta
   );
   assert.match(String(guestSlotHint(slot({ kind: "booked" }), "ru")), /Контакты гостя — в письме о брони/);
   assert.equal(guestSlotHint(slot({ kind: "guest_checkout" }), "ru"), null);
+});
+
+test("admin closures and conflicts say who and when, in words", () => {
+  assert.equal(closedByText("admin", "ru"), "Закрыто администратором Sharmar");
+  assert.equal(closedByText("owner", "ru"), "Закрыто владельцем");
+  assert.equal(
+    blackoutConflictText(
+      "active_booking_conflict",
+      { id: 3, reference: "SH-8DE4216A", start_utc: "2027-01-12T09:00:00Z", end_utc: "2027-01-12T15:00:00Z", closed_by: null },
+      "ru"
+    ),
+    "На это время есть заявка или бронь гостя (SH-8DE4216A, 12 янв. 2027 г., 10:00–16:00). Выберите другие даты или сначала решите вопрос с этой заявкой."
+  );
+  assert.equal(
+    blackoutConflictText(
+      "blackout_overlap",
+      { id: 4, reference: null, start_utc: "2027-01-10T08:00:00Z", end_utc: "2027-01-10T16:00:00Z", closed_by: "owner" },
+      "ru"
+    ),
+    "Это время уже закрыто: закрыто владельцем, 10 янв. 2027 г., 09:00–17:00."
+  );
+  assert.match(blackoutErrorText("blackout_closed_by_admin", "ru"), /Открыть его может только администратор/);
+  assert.match(blackoutErrorText("blackout_overlap_admin", "en"), /closed by the Sharmar admin/);
+  assert.equal(blackoutConflictText("reason_required", null, "ru"), "Напишите причину: её увидят владелец и журнал.");
 });

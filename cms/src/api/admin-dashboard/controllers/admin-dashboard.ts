@@ -11,9 +11,37 @@ import {
   parseAdminBookingFilter,
 } from "../services/admin-bookings";
 import { buildAdminReport, parseReportLang, parseReportRange } from "../services/admin-reports";
+import {
+  AdminClosedTimeRejection,
+  adminBoatCalendar,
+  adminCloseTime,
+  adminOpenTime,
+  type JournalWriter,
+} from "../services/admin-closed-time";
 import { expireLifecycle } from "../../booking-request/services/lifecycle-db";
 import { loadTripSettings } from "../../booking-request/services/trip-confirmation";
 import { deliverBookingMessagesNow } from "../../booking-request/services/notify-now";
+
+// Log entries for admin closed time, in the same table as other admin decisions.
+function adminClosedTimeJournal(actorRaw: unknown): JournalWriter {
+  const actor = typeof actorRaw === "string" && actorRaw.trim() ? actorRaw.trim().slice(0, 160) : "sharmar-admin";
+  return async (entry) => {
+    await strapi.db.query("api::moderation-event.moderation-event").create({
+      data: {
+        entity_type: "boat",
+        entity_document_id: entry.documentId,
+        entity_id: null,
+        action: entry.action,
+        previous_status: entry.action === "admin_closed_time" ? "open" : "closed",
+        new_status: entry.action === "admin_closed_time" ? "closed" : "open",
+        comment: entry.comment,
+        actor,
+        metadata: entry.metadata,
+        occurred_at: new Date().toISOString(),
+      },
+    });
+  };
+}
 
 // "Not opened" threshold for the admin list; falls back to the shipped default if the setting is unreadable.
 async function adminNotOpenedMinutes(knex): Promise<number> {
@@ -839,6 +867,63 @@ export default {
     });
     ctx.set("cache-control", "no-store");
     ctx.body = { ok: true, filter, now: now.toISOString(), ...result };
+  },
+
+  // Boat calendar for the admin: closed time and guest requests/bookings, no guest contacts (24.12.2026).
+  async boatCalendar(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const lang = ctx.query?.lang === "ru" || ctx.query?.lang === "me" ? ctx.query.lang : "en";
+    const calendar = await adminBoatCalendar(strapi.db.connection, String(ctx.params?.documentId || ""), lang);
+    ctx.set("cache-control", "no-store");
+    if (!calendar) {
+      ctx.status = 404;
+      ctx.body = { ok: false, code: "boat_not_found" };
+      return;
+    }
+    ctx.body = { ok: true, ...calendar };
+  },
+
+  // Admin closes time on a boat (reason required); same checks and lock as the owner's closures; Log entry.
+  async boatCloseTime(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const body = ctx.request?.body || {};
+    try {
+      const blackout = await adminCloseTime(
+        strapi.db.connection,
+        { documentId: String(ctx.params?.documentId || ""), startUtc: body.start_utc, endUtc: body.end_utc, reason: body.reason },
+        adminClosedTimeJournal(body.actor)
+      );
+      ctx.status = 201;
+      ctx.body = { ok: true, blackout };
+    } catch (err) {
+      if (err instanceof AdminClosedTimeRejection) {
+        ctx.status = err.status;
+        ctx.body = { ok: false, code: err.code, conflict: err.conflict };
+        return;
+      }
+      throw err;
+    }
+  },
+
+  // Admin opens time he closed; an owner's closure is never removed here.
+  async boatOpenTime(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const body = ctx.request?.body || {};
+    try {
+      const blackout = await adminOpenTime(
+        strapi.db.connection,
+        { documentId: String(ctx.params?.documentId || ""), id: Number(ctx.params?.id) },
+        adminClosedTimeJournal(body.actor)
+      );
+      ctx.body = { ok: true, blackout };
+    } catch (err) {
+      if (err instanceof AdminClosedTimeRejection) {
+        ctx.status = err.status;
+        ctx.body = { ok: false, code: err.code };
+        return;
+      }
+      throw err;
+    }
   },
 
   // Reports for a period (stage D): money, what happened to requests, boats and owners, rows for Excel.

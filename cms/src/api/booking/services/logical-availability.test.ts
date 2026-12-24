@@ -121,10 +121,10 @@ test(
     );
 
     // Every read, insert check and delete covers all locale rows of the boat; so do the guest requests and
-    // bookings shown in the owner's calendar (24.12.2026).
+    // bookings in the owner's calendar and the "who closed it" check on delete (24.12.2026).
     assert.equal(
       (blackoutService.match(/boat_id = ANY\(\?::int\[\]\)/g) || []).length,
-      5
+      6
     );
   }
 );

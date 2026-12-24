@@ -1,5 +1,6 @@
 // Admin "Log": admin decisions as plain sentences with names, grouped by day (admin restructure 24.12.2026).
 import { ADMIN_BOOKINGS_TIME_ZONE } from "./adminBookings";
+import { periodText } from "./adminReports";
 import type { AdminLang } from "./adminOwners";
 
 type JsonRecord = Record<string, unknown>;
@@ -21,6 +22,8 @@ const ACTIONS: Record<AdminLang, Record<string, string>> = {
     block: "заблокировал",
     confirm_whatsapp: "подтвердил номер WhatsApp владельца",
     publish_logical_boat: "опубликовал со всеми языками и маршрутами",
+    admin_closed_time: "закрыл время",
+    admin_opened_time: "открыл время",
   },
   en: {
     start_review: "started reviewing",
@@ -34,6 +37,8 @@ const ACTIONS: Record<AdminLang, Record<string, string>> = {
     block: "blocked",
     confirm_whatsapp: "confirmed the WhatsApp number of",
     publish_logical_boat: "published with all languages and routes:",
+    admin_closed_time: "closed time",
+    admin_opened_time: "opened time",
   },
   me: {
     start_review: "preuzeo na provjeru",
@@ -47,6 +52,8 @@ const ACTIONS: Record<AdminLang, Record<string, string>> = {
     block: "blokirao",
     confirm_whatsapp: "potvrdio WhatsApp broj vlasnika",
     publish_logical_boat: "objavio sa svim jezicima i rutama:",
+    admin_closed_time: "zatvorio vrijeme",
+    admin_opened_time: "otvorio vrijeme",
   },
 };
 
@@ -73,6 +80,16 @@ function dayKey(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: ADMIN_BOOKINGS_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
+// "у лодки «Oceanis» (25 дек. 2026 г. – 31 мар. 2027 г.)" for admin closed time (24.12.2026).
+function closedTimeObject(metadata: unknown, name: string, lang: AdminLang): string {
+  const m = metadata && typeof metadata === "object" ? (metadata as JsonRecord) : {};
+  const start = text(m.start_utc);
+  const end = text(m.end_utc);
+  const period = start && end && !Number.isNaN(Date.parse(start)) && !Number.isNaN(Date.parse(end)) ? ` (${periodText({ from: start, to: end }, lang)})` : "";
+  const boat = lang === "ru" ? "у лодки" : lang === "me" ? "za plovilo" : "for boat";
+  return `${boat} «${name}»${period}`;
+}
+
 export function journalLines(
   events: JsonRecord[],
   names: { owners: Record<string, string>; boats: Record<string, string>; routes: Record<string, string> },
@@ -93,7 +110,12 @@ export function journalLines(
       const verb = ACTIONS[lang][action] ?? action.replace(/_/g, " ");
       const actorRaw = text(event.actor);
       const actor = !actorRaw || /admin/i.test(actorRaw) ? ADMIN[lang] : actorRaw;
-      const object = action === "confirm_whatsapp" ? `«${name || SOMEONE[lang]}»` : `${NOUNS[lang][kind]} «${name || SOMEONE[lang]}»`;
+      const object =
+        action === "confirm_whatsapp"
+          ? `«${name || SOMEONE[lang]}»`
+          : action === "admin_closed_time" || action === "admin_opened_time"
+            ? closedTimeObject(event.metadata, name || SOMEONE[lang], lang)
+            : `${NOUNS[lang][kind]} «${name || SOMEONE[lang]}»`;
       const valid = !Number.isNaN(at.getTime());
       const key = valid ? dayKey(at) : "";
       const day = !valid

@@ -37,6 +37,7 @@ const MIGRATIONS = [
   "20261218180000-adr3-booking-calendar-window.js",
   "20261220120000-turnaround-between-trips.js",
   "20261220150000-guest-pending-request-limit.js",
+  "20261225100000-admin-closed-time.js",
 ];
 
 // Slots are placed relative to today: hold_booking() rejects past starts and starts beyond the horizon.

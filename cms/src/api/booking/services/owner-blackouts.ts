@@ -61,6 +61,7 @@ const BLACKOUT_COLUMNS = `
   to_char(start_utc, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS start_utc,
   to_char(end_utc, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS end_utc,
   reason,
+  closed_by,
   created_at`;
 
 export type LogicalBoat = { requestedBoatId: number; documentId: string; boatIds: number[] };
@@ -78,16 +79,28 @@ export async function listOwnerBlackouts(db: Knexish, boat: LogicalBoat): Promis
   );
 }
 
+// What blocks a closure, so the admin can see which request or closure it is (24.12.2026).
+export type BlackoutConflict = {
+  id: number;
+  reference: string | null;
+  start_utc: string;
+  end_utc: string;
+  closed_by: "owner" | "admin" | null;
+};
+
 export type CreateBlackoutResult =
   | { ok: true; blackout: any }
-  | { ok: false; code: "active_booking_conflict" | "blackout_overlap"; conflictId: number };
+  | { ok: false; code: "active_booking_conflict" | "blackout_overlap"; conflictId: number; conflict: BlackoutConflict };
+
+export type ClosedBy = "owner" | "admin";
 
 // Must run inside a transaction: the advisory lock is held until it ends.
 export async function createOwnerBlackout(
   trx: Knexish,
   boat: LogicalBoat,
   range: { start: Date; end: Date },
-  reason: string
+  reason: string,
+  closedBy: ClosedBy = "owner"
 ): Promise<CreateBlackoutResult> {
   const startIso = range.start.toISOString();
   const endIso = range.end.toISOString();
@@ -97,22 +110,40 @@ export async function createOwnerBlackout(
   // Live guest bookings and holds block the closure; a hold whose time ran out does not.
   const booking = rowsOf(
     await trx.raw(
-      `SELECT id FROM public.bookings
-       WHERE boat_id = ANY(?::int[])
-         AND status IN ('hold', 'deposit_paid', 'paid_pending_owner', 'confirmed')
-         AND NOT (status = 'hold' AND expires_at IS NOT NULL AND expires_at <= now())
-         AND slot_start_utc < ?::timestamptz
-         AND slot_end_utc > ?::timestamptz
-       ORDER BY slot_start_utc
+      `SELECT bk.id, br.public_token,
+              to_char(bk.slot_start_utc AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS start_utc,
+              to_char(bk.slot_end_utc AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS end_utc
+       FROM public.bookings bk
+       LEFT JOIN public.booking_requests br ON br.id = bk.booking_request_id
+       WHERE bk.boat_id = ANY(?::int[])
+         AND bk.status IN ('hold', 'deposit_paid', 'paid_pending_owner', 'confirmed')
+         AND NOT (bk.status = 'hold' AND bk.expires_at IS NOT NULL AND bk.expires_at <= now())
+         AND bk.slot_start_utc < ?::timestamptz
+         AND bk.slot_end_utc > ?::timestamptz
+       ORDER BY bk.slot_start_utc
        LIMIT 1`,
       [boat.boatIds, endIso, startIso]
     )
   )[0];
-  if (booking) return { ok: false, code: "active_booking_conflict", conflictId: Number(booking.id) };
+  if (booking) {
+    const ref = booking.public_token ? bookingReferenceFromToken(booking.public_token) : null;
+    return {
+      ok: false,
+      code: "active_booking_conflict",
+      conflictId: Number(booking.id),
+      conflict: {
+        id: Number(booking.id),
+        reference: ref && ref !== "SH-?" ? ref : null,
+        start_utc: String(booking.start_utc),
+        end_utc: String(booking.end_utc),
+        closed_by: null,
+      },
+    };
+  }
 
   const overlap = rowsOf(
     await trx.raw(
-      `SELECT id FROM public.boat_blackouts
+      `SELECT ${BLACKOUT_COLUMNS} FROM public.boat_blackouts
        WHERE boat_id = ANY(?::int[])
          AND start_utc < (?::timestamptz AT TIME ZONE 'UTC')
          AND end_utc > (?::timestamptz AT TIME ZONE 'UTC')
@@ -121,30 +152,58 @@ export async function createOwnerBlackout(
       [boat.boatIds, endIso, startIso]
     )
   )[0];
-  if (overlap) return { ok: false, code: "blackout_overlap", conflictId: Number(overlap.id) };
+  if (overlap) {
+    return {
+      ok: false,
+      code: "blackout_overlap",
+      conflictId: Number(overlap.id),
+      conflict: {
+        id: Number(overlap.id),
+        reference: null,
+        start_utc: String(overlap.start_utc),
+        end_utc: String(overlap.end_utc),
+        closed_by: overlap.closed_by === "admin" ? "admin" : "owner",
+      },
+    };
+  }
 
   const inserted = rowsOf(
     await trx.raw(
-      `INSERT INTO public.boat_blackouts (boat_id, start_utc, end_utc, reason, created_at)
-       VALUES (?, (?::timestamptz AT TIME ZONE 'UTC'), (?::timestamptz AT TIME ZONE 'UTC'), ?, now())
+      `INSERT INTO public.boat_blackouts (boat_id, start_utc, end_utc, reason, closed_by, created_at)
+       VALUES (?, (?::timestamptz AT TIME ZONE 'UTC'), (?::timestamptz AT TIME ZONE 'UTC'), ?, ?, now())
        RETURNING ${BLACKOUT_COLUMNS}`,
-      [boat.requestedBoatId, startIso, endIso, reason]
+      [boat.requestedBoatId, startIso, endIso, reason, closedBy]
     )
   )[0];
   return { ok: true, blackout: inserted ?? null };
 }
 
+// The owner removes only his own closures; the admin only the admin's. A closure the other side made is
+// refused with a code, never deleted (an owner's closure may stand for a rental outside Sharmar).
+export type DeleteBlackoutResult =
+  | { ok: true; blackout: any }
+  | { ok: false; code: "blackout_not_found" | "blackout_closed_by_admin" | "blackout_closed_by_owner" };
+
+export async function deleteBlackoutAs(db: Knexish, boat: LogicalBoat, id: number, by: ClosedBy): Promise<DeleteBlackoutResult> {
+  const deleted = rowsOf(
+    await db.raw(
+      `DELETE FROM public.boat_blackouts
+       WHERE id = ? AND boat_id = ANY(?::int[]) AND closed_by = ?
+       RETURNING ${BLACKOUT_COLUMNS}`,
+      [id, boat.boatIds, by]
+    )
+  )[0];
+  if (deleted) return { ok: true, blackout: deleted };
+  const other = rowsOf(
+    await db.raw(`SELECT closed_by FROM public.boat_blackouts WHERE id = ? AND boat_id = ANY(?::int[])`, [id, boat.boatIds])
+  )[0];
+  if (!other) return { ok: false, code: "blackout_not_found" };
+  return { ok: false, code: other.closed_by === "admin" ? "blackout_closed_by_admin" : "blackout_closed_by_owner" };
+}
+
 export async function deleteOwnerBlackout(db: Knexish, boat: LogicalBoat, id: number): Promise<any | null> {
-  return (
-    rowsOf(
-      await db.raw(
-        `DELETE FROM public.boat_blackouts
-         WHERE id = ? AND boat_id = ANY(?::int[])
-         RETURNING ${BLACKOUT_COLUMNS}`,
-        [id, boat.boatIds]
-      )
-    )[0] ?? null
-  );
+  const r = await deleteBlackoutAs(db, boat, id, "owner");
+  return "code" in r ? null : r.blackout;
 }
 
 // ---- Guest requests and bookings in the owner's calendar (24.12.2026) ----

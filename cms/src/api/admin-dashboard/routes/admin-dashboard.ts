@@ -52,6 +52,24 @@ export default {
     },
     {
       method: "GET",
+      path: "/admin-dashboard/boats/:documentId/calendar",
+      handler: "admin-dashboard.boatCalendar",
+      config: { auth: false },
+    },
+    {
+      method: "POST",
+      path: "/admin-dashboard/boats/:documentId/closed-time",
+      handler: "admin-dashboard.boatCloseTime",
+      config: { auth: false },
+    },
+    {
+      method: "POST",
+      path: "/admin-dashboard/boats/:documentId/closed-time/:id/open",
+      handler: "admin-dashboard.boatOpenTime",
+      config: { auth: false },
+    },
+    {
+      method: "GET",
       path: "/admin-dashboard/reports",
       handler: "admin-dashboard.reports",
       config: { auth: false },

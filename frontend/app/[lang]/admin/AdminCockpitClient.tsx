@@ -1074,6 +1074,7 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
                   pendingBoatAction={pendingBoatAction}
                   onPublish={publishLogicalBoat}
                   onRefresh={loadDashboard}
+                  canAct={session.permissions.includes("moderation")}
                 />
               ) : null}
 

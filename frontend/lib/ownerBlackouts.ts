@@ -112,6 +112,27 @@ const ERRORS: Record<string, Record<Lang, string>> = {
     me: "Ovo zatvaranje je već obrisano.",
     en: "This closure was already deleted.",
   },
+  // Closed time set by the Sharmar admin (24.12.2026).
+  blackout_closed_by_admin: {
+    ru: "Это время закрыл администратор Sharmar. Открыть его может только администратор — напишите в поддержку Sharmar.",
+    me: "Ovo vrijeme je zatvorio administrator Sharmar-a. Otvoriti ga može samo administrator — pišite podršci Sharmar-a.",
+    en: "This time was closed by the Sharmar admin. Only the admin can open it — please write to Sharmar support.",
+  },
+  blackout_overlap_admin: {
+    ru: "Это время уже закрыл администратор Sharmar.",
+    me: "Ovo vrijeme je već zatvorio administrator Sharmar-a.",
+    en: "This time is already closed by the Sharmar admin.",
+  },
+  blackout_closed_by_owner: {
+    ru: "Это время закрыл владелец. Открыть его может только владелец в своём кабинете.",
+    me: "Ovo vrijeme je zatvorio vlasnik. Otvoriti ga može samo vlasnik u svom nalogu.",
+    en: "The owner closed this time. Only the owner can open it in his account.",
+  },
+  reason_required: {
+    ru: "Напишите причину: её увидят владелец и журнал.",
+    me: "Napišite razlog: vidjeće ga vlasnik i dnevnik.",
+    en: "Write a reason: the owner and the log will see it.",
+  },
 };
 
 const ERROR_FALLBACK: Record<Lang, string> = {
@@ -124,6 +145,36 @@ export function blackoutErrorText(code: unknown, lang: string): string {
   const l = normalizeLang(lang);
   const key = typeof code === "string" ? code : "";
   return Object.prototype.hasOwnProperty.call(ERRORS, key) ? ERRORS[key][l] : ERROR_FALLBACK[l];
+}
+
+export type ClosedBy = "owner" | "admin";
+export type BlackoutConflict = { id: number; reference: string | null; start_utc: string; end_utc: string; closed_by: ClosedBy | null };
+
+// Who closed the time, in the cabinet and the admin.
+export function closedByText(closedBy: unknown, lang: string): string {
+  const l = normalizeLang(lang);
+  if (closedBy === "admin") return l === "ru" ? "Закрыто администратором Sharmar" : l === "me" ? "Zatvorio administrator Sharmar-a" : "Closed by the Sharmar admin";
+  return REASON_DEFAULT[l];
+}
+
+// The refusal with what blocks it: which guest request and when, or whose closure.
+export function blackoutConflictText(code: unknown, conflict: BlackoutConflict | null | undefined, lang: string): string {
+  const l = normalizeLang(lang);
+  if (!conflict) return blackoutErrorText(code, lang);
+  const when = formatBlackoutRange(conflict.start_utc, conflict.end_utc, lang);
+  if (code === "active_booking_conflict") {
+    const ref = conflict.reference ? `${conflict.reference}, ` : "";
+    if (l === "ru") return `На это время есть заявка или бронь гостя (${ref}${when}). Выберите другие даты или сначала решите вопрос с этой заявкой.`;
+    if (l === "me") return `Za ovo vrijeme postoji zahtjev ili rezervacija gosta (${ref}${when}). Izaberite druge datume ili prvo riješite taj zahtjev.`;
+    return `A guest request or booking holds this time (${ref}${when}). Choose other dates or settle that request first.`;
+  }
+  if (code === "blackout_overlap") {
+    const who = conflict.closed_by === "admin" ? closedByText("admin", lang) : l === "ru" ? "Закрыто владельцем" : l === "me" ? "Zatvorio vlasnik" : "Closed by the owner";
+    if (l === "ru") return `Это время уже закрыто: ${who.toLowerCase()}, ${when}.`;
+    if (l === "me") return `Ovo vrijeme je već zatvoreno: ${who.toLowerCase()}, ${when}.`;
+    return `This time is already closed: ${who.toLowerCase()}, ${when}.`;
+  }
+  return blackoutErrorText(code, lang);
 }
 
 // ---- Guest requests and bookings in the owner's calendar (24.12.2026) ----

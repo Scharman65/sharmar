@@ -25,6 +25,7 @@ import {
 } from "@/lib/adminMarketplaceControlCenter";
 import AdminCrudManager from "./AdminCrudManager";
 import AdminAutoTranslation from "./AdminAutoTranslation";
+import AdminBoatCalendar from "./AdminBoatCalendar";
 import { translationProblemLines, type TranslationJob } from "@/lib/adminAutoTranslation";
 import { vesselTypeLabel } from "@/lib/boatClassification";
 import { bookingReference } from "@/lib/bookingReference";
@@ -44,6 +45,8 @@ type Props = {
   pendingBoatAction: string | null;
   onPublish: (boat: LogicalBoat) => void | Promise<void>;
   onRefresh: () => void | Promise<void>;
+  // May close and open time (moderation permission).
+  canAct?: boolean;
 };
 
 type ServerAnalyticsSummary = {
@@ -564,6 +567,7 @@ export default function AdminBoatControlCenter({
   pendingBoatAction,
   onPublish,
   onRefresh,
+  canAct = false,
 }: Props) {
   const ui = copy[lang];
   // Boats page shows all-time counts per boat; period reports move to "Reports" (restructure 24.12.2026).
@@ -1035,6 +1039,8 @@ export default function AdminBoatControlCenter({
                           await onRefresh();
                         }}
                       />
+
+                      <AdminBoatCalendar lang={adminLang} documentId={boat.documentId} canAct={canAct} />
 
                       {message ? <p className={message.includes("published") || message.includes("готов") ? "admin-success" : "admin-warning"} role="status">{message}</p> : null}
 

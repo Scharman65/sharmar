@@ -10,6 +10,7 @@ import {
   GUEST_SLOT_LABELS,
   blackoutErrorText,
   blackoutReasonText,
+  closedByText,
   formatBlackoutRange,
   guestSlotHint,
   guestSlotLine,
@@ -661,6 +662,7 @@ type OwnerBlackout = {
   start_utc: string;
   end_utc: string;
   reason?: string;
+  closed_by?: string;
   created_at?: string;
 };
 
@@ -1315,7 +1317,12 @@ export default function OwnerDashboardClient() {
       const json = await res.json();
 
       if (!res.ok || !json?.ok) {
-        throw new Error(json?.error || "blackout_create_failed");
+        // Overlap with time the Sharmar admin closed gets its own words (24.12.2026).
+        throw new Error(
+          json?.error === "blackout_overlap" && json?.conflict?.closed_by === "admin"
+            ? "blackout_overlap_admin"
+            : json?.error || "blackout_create_failed"
+        );
       }
 
       setBlackoutForm((prev) => ({
@@ -3413,19 +3420,32 @@ useEffect(() => {
                                       {formatBlackoutRange(blackout.start_utc, blackout.end_utc, lang)}
                                     </div>
 
+                                    {/* Time the Sharmar admin closed: shown with the admin's reason, not removable here. */}
                                     <div className="kicker" style={{ marginTop: 6 }}>
-                                      {blackoutReasonText(blackout.reason, lang)}
+                                      {blackout.closed_by === "admin"
+                                        ? `${closedByText("admin", lang)}${blackout.reason ? `: ${blackout.reason}` : ""}`
+                                        : blackoutReasonText(blackout.reason, lang)}
                                     </div>
 
-                                    <button
-                                      className="button secondary"
-                                      type="button"
-                                      disabled={Boolean(blackoutBusy[Number(boat.id)])}
-                                      onClick={() => deleteBlackoutForBoat(Number(boat.id), blackout.id)}
-                                      style={{ marginTop: 8 }}
-                                    >
-                                      {copy.delete}
-                                    </button>
+                                    {blackout.closed_by === "admin" ? (
+                                      <div className="kicker" style={{ marginTop: 6 }}>
+                                        {lang === "ru"
+                                          ? "Открыть это время может только администратор — напишите в поддержку Sharmar."
+                                          : lang === "me"
+                                            ? "Ovo vrijeme može otvoriti samo administrator — pišite podršci Sharmar-a."
+                                            : "Only the admin can open this time — please write to Sharmar support."}
+                                      </div>
+                                    ) : (
+                                      <button
+                                        className="button secondary"
+                                        type="button"
+                                        disabled={Boolean(blackoutBusy[Number(boat.id)])}
+                                        onClick={() => deleteBlackoutForBoat(Number(boat.id), blackout.id)}
+                                        style={{ marginTop: 8 }}
+                                      >
+                                        {copy.delete}
+                                      </button>
+                                    )}
                                   </div>
                                 ))}
                               </div>

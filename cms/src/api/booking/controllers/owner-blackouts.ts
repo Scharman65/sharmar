@@ -4,7 +4,7 @@ import {
   blackoutReason,
   checkBlackoutRange,
   createOwnerBlackout,
-  deleteOwnerBlackout,
+  deleteBlackoutAs,
   listOwnerBlackouts,
   listOwnerGuestSlots,
 } from "../services/owner-blackouts";
@@ -145,7 +145,7 @@ export default {
 
     if ("code" in result) {
       ctx.status = 409;
-      ctx.body = { ok: false, error: result.code, conflict_id: result.conflictId };
+      ctx.body = { ok: false, error: result.code, conflict_id: result.conflictId, conflict: result.conflict };
       return;
     }
 
@@ -183,16 +183,17 @@ export default {
       return;
     }
 
-    const deleted = await deleteOwnerBlackout(strapi.db.connection, logical, id);
-    if (!deleted) {
-      ctx.status = 404;
-      ctx.body = { ok: false, error: "blackout_not_found" };
+    // Time closed by the Sharmar admin stays closed until the admin opens it (24.12.2026).
+    const result = await deleteBlackoutAs(strapi.db.connection, logical, id, "owner");
+    if ("code" in result) {
+      ctx.status = result.code === "blackout_closed_by_admin" ? 403 : 404;
+      ctx.body = { ok: false, error: result.code === "blackout_closed_by_admin" ? result.code : "blackout_not_found" };
       return;
     }
 
     ctx.body = {
       ok: true,
-      deleted,
+      deleted: result.blackout,
     };
   },
 };
