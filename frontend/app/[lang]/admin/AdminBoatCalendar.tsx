@@ -21,7 +21,7 @@ import {
 
 type Lang = "ru" | "en" | "me";
 type Blackout = { id: number; boat_id: number; start_utc: string; end_utc: string; reason?: string; closed_by?: string };
-type Props = { lang: Lang; documentId: string; canAct: boolean };
+type Props = { lang: Lang; documentId: string; canAct: boolean; boatTitle?: string };
 
 const T = {
   ru: {
@@ -48,6 +48,7 @@ const T = {
     ownerOnly: "Закрыл владелец — открыть может только он",
     guests: "Заявки и брони гостей",
     noGuests: "Заявок и броней гостей нет.",
+    refresh: "Обновить календарь",
   },
   en: {
     title: "Calendar and closed time",
@@ -73,6 +74,7 @@ const T = {
     ownerOnly: "Closed by the owner — only the owner can open it",
     guests: "Guest requests and bookings",
     noGuests: "No guest requests or bookings.",
+    refresh: "Refresh the calendar",
   },
   me: {
     title: "Kalendar i zatvoreno vrijeme",
@@ -98,10 +100,11 @@ const T = {
     ownerOnly: "Zatvorio vlasnik — otvoriti može samo on",
     guests: "Zahtjevi i rezervacije gostiju",
     noGuests: "Nema zahtjeva ni rezervacija gostiju.",
+    refresh: "Osvježi kalendar",
   },
 };
 
-export default function AdminBoatCalendar({ lang, documentId, canAct }: Props) {
+export default function AdminBoatCalendar({ lang, documentId, canAct, boatTitle }: Props) {
   const t = T[lang];
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -206,16 +209,25 @@ export default function AdminBoatCalendar({ lang, documentId, canAct }: Props) {
     <details
       className="boat-calendar"
       onToggle={(event) => {
-        if ((event.currentTarget as HTMLDetailsElement).open && !loaded && !loading) void load();
+        // Fresh every time it is opened: a calendar loaded once could show old days (25.12.2026).
+        if ((event.currentTarget as HTMLDetailsElement).open && !loading) void load();
       }}
     >
-      <summary>{t.title}</summary>
+      <summary>
+        {t.title}
+        {boatTitle ? <span className="boat-name"> · {boatTitle}</span> : null}
+      </summary>
       <div className="body">
         {loading && !loaded ? <p className="muted">{t.loading}</p> : null}
         {loadFailed ? <p className="bad">{t.loadFailed}</p> : null}
         {loaded ? (
           <>
-            <p className="muted">{t.next60}</p>
+            <div className="row">
+              <p className="muted">{t.next60}</p>
+              <button type="button" disabled={loading || busy} onClick={() => void load()}>
+                {loading ? t.loading : t.refresh}
+              </button>
+            </div>
             <OwnerAvailabilityCalendar lang={lang} blackouts={blackouts} guestSlots={slots} days={60} />
 
             {canAct ? (
@@ -315,12 +327,22 @@ export default function AdminBoatCalendar({ lang, documentId, canAct }: Props) {
           padding: 12px;
           color: #dff3ff;
         }
-        summary::after {
-          content: " ▾";
-          color: rgba(223, 243, 255, 0.7);
+        summary {
+          list-style: none;
         }
-        .boat-calendar[open] summary::after {
-          content: " ▴";
+        summary::-webkit-details-marker {
+          display: none;
+        }
+        summary::before {
+          content: "▸ ";
+          color: rgba(223, 243, 255, 0.8);
+        }
+        .boat-calendar[open] summary::before {
+          content: "▾ ";
+        }
+        .boat-name {
+          color: rgba(246, 243, 237, 0.75);
+          font-weight: 700;
         }
         .body {
           display: grid;

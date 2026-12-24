@@ -882,7 +882,7 @@ export default function AdminBoatControlCenter({
                       </dl>
 
                       {/* Calendar and closed time right under the facts, where the admin looks first (25.12.2026). */}
-                      <AdminBoatCalendar lang={adminLang} documentId={boat.documentId} canAct={canAct} />
+                      <AdminBoatCalendar lang={adminLang} documentId={boat.documentId} canAct={canAct} boatTitle={summaryTitle} />
 
                       {issues.length > 1 ? (
                         <section>
