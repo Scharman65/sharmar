@@ -100,10 +100,14 @@ export async function createOwnerBlackout(
   boat: LogicalBoat,
   range: { start: Date; end: Date },
   reason: string,
-  closedBy: ClosedBy = "owner"
+  closedBy: ClosedBy = "owner",
+  // Guest trips are checked from here (default: the start). The admin closes whole days from today:
+  // a trip that already ended earlier today must not block it.
+  bookingsFrom?: Date
 ): Promise<CreateBlackoutResult> {
   const startIso = range.start.toISOString();
   const endIso = range.end.toISOString();
+  const bookingsFromIso = (bookingsFrom && bookingsFrom.getTime() > range.start.getTime() ? bookingsFrom : range.start).toISOString();
 
   await trx.raw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, [`sharmar:boat-slot:${boat.documentId}`]);
 
@@ -122,7 +126,7 @@ export async function createOwnerBlackout(
          AND bk.slot_end_utc > ?::timestamptz
        ORDER BY bk.slot_start_utc
        LIMIT 1`,
-      [boat.boatIds, endIso, startIso]
+      [boat.boatIds, endIso, bookingsFromIso]
     )
   )[0];
   if (booking) {

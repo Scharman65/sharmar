@@ -881,6 +881,9 @@ export default function AdminBoatControlCenter({
                         ) : null}
                       </dl>
 
+                      {/* Calendar and closed time right under the facts, where the admin looks first (25.12.2026). */}
+                      <AdminBoatCalendar lang={adminLang} documentId={boat.documentId} canAct={canAct} />
+
                       {issues.length > 1 ? (
                         <section>
                           <h4>{allIssuesTitle[adminLang]}</h4>
@@ -1039,8 +1042,6 @@ export default function AdminBoatControlCenter({
                           await onRefresh();
                         }}
                       />
-
-                      <AdminBoatCalendar lang={adminLang} documentId={boat.documentId} canAct={canAct} />
 
                       {message ? <p className={message.includes("published") || message.includes("готов") ? "admin-success" : "admin-warning"} role="status">{message}</p> : null}
 

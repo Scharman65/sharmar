@@ -74,11 +74,11 @@ export async function adminCloseTime(
   const now = input.now ?? new Date();
   const checked = checkBlackoutRange(input.startUtc, input.endUtc, now);
   if ("code" in checked) throw new AdminClosedTimeRejection(checked.code, 400);
-  // "From today" starts now: a trip that already ended earlier today must not block the closure.
-  const range = { start: checked.start.getTime() < now.getTime() ? now : checked.start, end: checked.end };
+  // Whole days as chosen (from today 00:00); a trip that already ended earlier today does not block it.
+  const range = { start: checked.start, end: checked.end };
   const boat = await logicalBoatByDocument(db, input.documentId);
   if (!boat) throw new AdminClosedTimeRejection("boat_not_found", 404);
-  const result = await db.transaction((trx) => createOwnerBlackout(trx, boat, range, reason, "admin"));
+  const result = await db.transaction((trx) => createOwnerBlackout(trx, boat, range, reason, "admin", now));
   if ("code" in result) throw new AdminClosedTimeRejection(result.code, 409, result.conflict);
   await journal({
     documentId: input.documentId,

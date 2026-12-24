@@ -48,6 +48,21 @@ export function formatBlackoutRange(startUtc: string, endUtc: string, lang: stri
   return `${formatDay(s.date, lang, timeZone)}, ${s.time} – ${formatDay(e.date, lang, timeZone)}, ${e.time}`;
 }
 
+// Closed time as people say it (24.12.2026): whole days read "25 Dec 2026 – 11 Jan 2027 (included)" instead of
+// "00:00 – 12 Jan 00:00"; a time is shown only where it is not midnight.
+export function formatClosedPeriod(startUtc: string, endUtc: string, lang: string, timeZone = OWNER_BLACKOUT_TIME_ZONE): string {
+  const s = parts(startUtc, timeZone);
+  const e = parts(endUtc, timeZone);
+  if (!s || !e) return `${startUtc} – ${endUtc}`;
+  if (e.time !== "00:00") return formatBlackoutRange(startUtc, endUtc, lang, timeZone);
+  const l = normalizeLang(lang);
+  const lastDay = parts(new Date(e.date.getTime() - 60_000).toISOString(), timeZone)!;
+  const start = s.time === "00:00" ? formatDay(s.date, lang, timeZone) : `${formatDay(s.date, lang, timeZone)}, ${s.time}`;
+  const included = l === "ru" ? "включительно" : l === "me" ? "uključivo" : "included";
+  if (s.time === "00:00" && s.dayKey === lastDay.dayKey) return `${start} (${l === "ru" ? "весь день" : l === "me" ? "cijeli dan" : "all day"})`;
+  return `${start} – ${formatDay(lastDay.date, lang, timeZone)} (${included})`;
+}
+
 // Does closed time cover any part of the given local calendar day?
 export function blackoutCoversLocalDay(startUtc: string, endUtc: string, dayKey: string, timeZone = OWNER_BLACKOUT_TIME_ZONE): boolean {
   const start = Date.parse(startUtc);
@@ -169,10 +184,11 @@ export function blackoutConflictText(code: unknown, conflict: BlackoutConflict |
     return `A guest request or booking holds this time (${ref}${when}). Choose other dates or settle that request first.`;
   }
   if (code === "blackout_overlap") {
-    const who = conflict.closed_by === "admin" ? closedByText("admin", lang) : l === "ru" ? "Закрыто владельцем" : l === "me" ? "Zatvorio vlasnik" : "Closed by the owner";
-    if (l === "ru") return `Это время уже закрыто: ${who.toLowerCase()}, ${when}.`;
-    if (l === "me") return `Ovo vrijeme je već zatvoreno: ${who.toLowerCase()}, ${when}.`;
-    return `This time is already closed: ${who.toLowerCase()}, ${when}.`;
+    const period = formatClosedPeriod(conflict.start_utc, conflict.end_utc, lang);
+    const admin = conflict.closed_by === "admin";
+    if (l === "ru") return `Эти дни уже закрыты ${admin ? "администратором Sharmar" : "владельцем"}: ${period}. Выберите другие даты.`;
+    if (l === "me") return `Ovi dani su već zatvoreni (${admin ? "administrator Sharmar-a" : "vlasnik"}): ${period}. Izaberite druge datume.`;
+    return `These days are already closed by ${admin ? "the Sharmar admin" : "the owner"}: ${period}. Choose other dates.`;
   }
   return blackoutErrorText(code, lang);
 }

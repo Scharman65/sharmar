@@ -11,7 +11,7 @@ import {
   blackoutErrorText,
   blackoutReasonText,
   closedByText,
-  formatBlackoutRange,
+  formatClosedPeriod,
   guestSlotHint,
   guestSlotLine,
   OWNER_BLACKOUT_TIME_ZONE,
@@ -3417,7 +3417,7 @@ useEffect(() => {
                                     }}
                                   >
                                     <div style={{ fontSize: 14, fontWeight: 700 }}>
-                                      {formatBlackoutRange(blackout.start_utc, blackout.end_utc, lang)}
+                                      {formatClosedPeriod(blackout.start_utc, blackout.end_utc, lang)}
                                     </div>
 
                                     {/* Time the Sharmar admin closed: shown with the admin's reason, not removable here. */}

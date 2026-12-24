@@ -9,6 +9,7 @@ import {
   closedByText,
   blackoutReasonText,
   formatBlackoutRange,
+  formatClosedPeriod,
   guestSlotHint,
   guestSlotLine,
   guestSlotsOnDay,
@@ -107,8 +108,20 @@ test("admin closures and conflicts say who and when, in words", () => {
       { id: 4, reference: null, start_utc: "2027-01-10T08:00:00Z", end_utc: "2027-01-10T16:00:00Z", closed_by: "owner" },
       "ru"
     ),
-    "Это время уже закрыто: закрыто владельцем, 10 янв. 2027 г., 09:00–17:00."
+    "Эти дни уже закрыты владельцем: 10 янв. 2027 г., 09:00–17:00. Выберите другие даты."
   );
+  // Whole days read as days, the last one included; "Sharmar" keeps its capital letter.
+  assert.equal(
+    blackoutConflictText(
+      "blackout_overlap",
+      { id: 5, reference: null, start_utc: "2026-12-24T23:00:00Z", end_utc: "2027-01-11T23:00:00Z", closed_by: "admin" },
+      "ru"
+    ),
+    "Эти дни уже закрыты администратором Sharmar: 25 дек. 2026 г. – 11 янв. 2027 г. (включительно). Выберите другие даты."
+  );
+  assert.equal(formatClosedPeriod("2027-02-01T23:00:00Z", "2027-02-02T23:00:00Z", "ru"), "2 февр. 2027 г. (весь день)");
+  assert.equal(formatClosedPeriod("2026-12-24T23:10:00Z", "2027-01-11T23:00:00Z", "en"), "25 Dec 2026, 00:10 – 11 Jan 2027 (included)");
+  assert.equal(formatClosedPeriod("2027-01-10T08:00:00Z", "2027-01-10T16:00:00Z", "ru"), "10 янв. 2027 г., 09:00–17:00");
   assert.match(blackoutErrorText("blackout_closed_by_admin", "ru"), /Открыть его может только администратор/);
   assert.match(blackoutErrorText("blackout_overlap_admin", "en"), /closed by the Sharmar admin/);
   assert.equal(blackoutConflictText("reason_required", null, "ru"), "Напишите причину: её увидят владелец и журнал.");

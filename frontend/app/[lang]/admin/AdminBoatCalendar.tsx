@@ -3,7 +3,7 @@
 // Admin: the boat's calendar and "Close time" (24.12.2026). The admin sees closed time (the owner's and his
 // own) and guest requests/bookings for 60 days, closes whole days with a reason (repair, documents, a
 // complaint) and opens only what he closed. Loaded when the block is opened, so the boat list stays fast.
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { OwnerAvailabilityCalendar } from "@/components/owner/OwnerAvailabilityCalendar";
 import { customRange, montenegroDay } from "@/lib/adminReports";
@@ -13,7 +13,7 @@ import {
   blackoutErrorText,
   blackoutReasonText,
   closedByText,
-  formatBlackoutRange,
+  formatClosedPeriod,
   guestSlotLine,
   type BlackoutConflict,
   type OwnerGuestSlot,
@@ -38,7 +38,7 @@ const T = {
     closing: "Закрываю…",
     closeHint: "Гости не смогут забронировать эти дни. Владелец увидит закрытие и причину, но снять его не сможет. До 400 дней за раз; чтобы убрать лодку совсем, используйте архив.",
     badDates: "Выберите обе даты; первая не позже второй.",
-    closedOk: "Время закрыто. Запись добавлена в журнал.",
+    closedOk: "Закрыто, запись в журнале:",
     closures: "Закрытое время",
     noClosures: "Закрытого времени нет.",
     open: "Открыть время",
@@ -63,7 +63,7 @@ const T = {
     closing: "Closing…",
     closeHint: "Guests cannot book these days. The owner sees the closure and the reason but cannot remove it. Up to 400 days at a time; to remove the boat entirely, archive it.",
     badDates: "Choose both dates; the first one not after the second.",
-    closedOk: "Time closed. Added to the log.",
+    closedOk: "Closed, added to the log:",
     closures: "Closed time",
     noClosures: "No closed time.",
     open: "Open time",
@@ -88,7 +88,7 @@ const T = {
     closing: "Zatvaram…",
     closeHint: "Gosti neće moći da rezervišu ove dane. Vlasnik vidi zatvaranje i razlog, ali ga ne može ukloniti. Do 400 dana odjednom; da potpuno uklonite plovilo, arhivirajte ga.",
     badDates: "Izaberite oba datuma; prvi ne poslije drugog.",
-    closedOk: "Vrijeme je zatvoreno. Dodato u dnevnik.",
+    closedOk: "Zatvoreno, dodato u dnevnik:",
     closures: "Zatvoreno vrijeme",
     noClosures: "Nema zatvorenog vremena.",
     open: "Otvori vrijeme",
@@ -114,6 +114,9 @@ export default function AdminBoatCalendar({ lang, documentId, canAct }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirmId, setConfirmId] = useState<number | null>(null);
+  // A double click sent the closure twice: the first closed the days, the second showed "already closed"
+  // (seen on Preview 25.12.2026). The ref blocks a second send before the button re-renders as busy.
+  const sending = useRef(false);
 
   async function load() {
     setLoading(true);
@@ -146,6 +149,8 @@ export default function AdminBoatCalendar({ lang, documentId, canAct }: Props) {
       setMessage({ ok: false, text: blackoutErrorText("reason_required", lang) });
       return;
     }
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     try {
       const response = await fetch(`/api/admin/boats/${encodeURIComponent(documentId)}/closed-time`, {
@@ -160,14 +165,20 @@ export default function AdminBoatCalendar({ lang, documentId, canAct }: Props) {
         return;
       }
       setReason("");
-      setMessage({ ok: true, text: t.closedOk });
+      const today = montenegroDay(new Date());
+      setFrom(today);
+      setTo(today);
+      setMessage({ ok: true, text: `${t.closedOk} ${formatClosedPeriod(body.blackout?.start_utc ?? range.from, body.blackout?.end_utc ?? range.to, lang)}` });
       await load();
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
 
   async function openTime(id: number) {
+    if (sending.current) return;
+    sending.current = true;
     setMessage(null);
     setBusy(true);
     try {
@@ -186,6 +197,7 @@ export default function AdminBoatCalendar({ lang, documentId, canAct }: Props) {
       setMessage({ ok: true, text: t.openedOk });
       await load();
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -240,7 +252,7 @@ export default function AdminBoatCalendar({ lang, documentId, canAct }: Props) {
                 <ul>
                   {blackouts.map((b) => (
                     <li key={b.id}>
-                      <strong>{formatBlackoutRange(b.start_utc, b.end_utc, lang)}</strong>
+                      <strong>{formatClosedPeriod(b.start_utc, b.end_utc, lang)}</strong>
                       <span className="muted">
                         {b.closed_by === "admin"
                           ? `${closedByText("admin", lang)}${b.reason ? `: ${b.reason}` : ""}`
@@ -293,14 +305,22 @@ export default function AdminBoatCalendar({ lang, documentId, canAct }: Props) {
       <style jsx>{`
         .boat-calendar {
           grid-column: 1 / -1;
-          border: 1px solid rgba(255, 255, 255, 0.09);
+          border: 1px solid rgba(159, 216, 255, 0.35);
           border-radius: 10px;
-          background: rgba(255, 255, 255, 0.025);
+          background: rgba(159, 216, 255, 0.07);
         }
         summary {
           cursor: pointer;
           font-weight: 800;
           padding: 12px;
+          color: #dff3ff;
+        }
+        summary::after {
+          content: " ▾";
+          color: rgba(223, 243, 255, 0.7);
+        }
+        .boat-calendar[open] summary::after {
+          content: " ▴";
         }
         .body {
           display: grid;

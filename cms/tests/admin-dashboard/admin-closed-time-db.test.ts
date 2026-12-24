@@ -96,7 +96,13 @@ test("admin closes, the owner cannot open; the owner closes, the admin cannot op
         e.conflict?.reference === "SH-A1B2C3D4"
     );
 
-    // From today (start already passed) for 100 days, before the request: closed, starting now.
+    // A guest trip that ended this morning does not block closing today.
+    await knex.raw(
+      `INSERT INTO public.bookings (boat_id, slot_start_utc, slot_end_utc, status, deposit_rate, currency)
+       VALUES (11, ?, ?, 'confirmed', 0, 'EUR')`,
+      [iso(new Date(NOW.getTime() - 4 * 3_600_000)), iso(new Date(NOW.getTime() - 3_600_000))]
+    );
+    // From today 00:00 (already passed) until day 15, before the request: closed, the chosen start is kept.
     const closed = await adminCloseTime(
       knex,
       { documentId: "boat-A", startUtc: iso(day(0)), endUtc: iso(day(15)), reason: "Нет страховки", now: NOW },
@@ -104,7 +110,7 @@ test("admin closes, the owner cannot open; the owner closes, the admin cannot op
     );
     assert.equal(closed.closed_by, "admin");
     assert.equal(closed.boat_id, 11);
-    assert.equal(closed.start_utc, NOW.toISOString().replace(".000Z", "Z"));
+    assert.equal(closed.start_utc, day(0).toISOString().replace(".000Z", "Z"));
     assert.deepEqual(journal.map((j) => [j.action, j.comment]), [["admin_closed_time", "Нет страховки"]]);
 
     // The owner cannot remove it; the owner's own closure stands next to it.
@@ -126,7 +132,11 @@ test("admin closes, the owner cannot open; the owner closes, the admin cannot op
     // The calendar shows both closures and the guest request, without contacts.
     const cal = await adminBoatCalendar(knex, "boat-A", "ru", NOW);
     assert.deepEqual(cal!.blackouts.map((b: any) => b.closed_by), ["admin", "owner"]);
-    assert.deepEqual(cal!.guest_slots.map((s) => [s.kind, s.reference, s.route]), [["waiting_owner", "SH-A1B2C3D4", "Петровац"]]);
+    // Today's trip that ended this morning is still shown for today; then the guest request.
+    assert.deepEqual(cal!.guest_slots.map((s) => [s.kind, s.reference, s.route]), [
+      ["booked", null, null],
+      ["waiting_owner", "SH-A1B2C3D4", "Петровац"],
+    ]);
 
     // The admin opens his closure; the Log says so.
     const opened = await adminOpenTime(knex, { documentId: "boat-A", id: Number(closed.id) }, write);
