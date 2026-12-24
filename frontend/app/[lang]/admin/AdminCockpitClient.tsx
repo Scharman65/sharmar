@@ -683,7 +683,8 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
       logicalBoats.map((boat) => ({
         documentId: boat.documentId,
         title: asText(boat.primary.title) || boat.documentId,
-        pendingReview: boat.rows.some(awaitingBoat),
+        // "approved but not published" also waits for the admin's "Publish".
+        pendingReview: boat.rows.some((row) => awaitingBoat(row) || asText(row.moderation_status) === "approved"),
         pendingRoutes: logicalDocumentCount(routes.filter((route) => asText(route.boatDocumentId) === boat.documentId && ["submitted", "under_review"].includes(asText(route.moderation_status)))),
         blockers: boat.blockers,
       })),

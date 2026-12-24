@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang } from "@/i18n";
+import { boatNextStep } from "@/lib/adminBoatStatus";
 import {
   REQUIRED_ADMIN_LOCALES,
   localeLabel,
@@ -977,6 +978,20 @@ export default function AdminBoatControlCenter({
                   externalRefundRequired: serverBoatSummary?.externalRefundRequired ?? row.counters.externalRefundRequired,
                   externalRefundCompleted: serverBoatSummary?.externalRefundCompleted ?? row.counters.externalRefundCompleted,
                 };
+                const job = translationJobs[boat.documentId] ?? null;
+                const translationIssues = translationProblemLines(job, lang, (routeDocumentId) => {
+                  const route = boat.routes.find((item) => item.documentId === routeDocumentId);
+                  return route ? asText(route.primary.title) || null : null;
+                });
+                const issues = [...row.dataQualityIssues, ...translationIssues];
+                const nextStep = boatNextStep(
+                  {
+                    moderationStatus: asText(primary.moderation_status ?? primary.state),
+                    published: boat.rows.some((item) => Boolean(asText(item.publishedAt ?? item.published_at))),
+                    issues,
+                  },
+                  lang === "ru" || lang === "me" ? lang : "en"
+                );
                 return (
                   <details className="boat-line" key={boat.documentId} open={initiallyOpen(row)}>
                     <summary aria-label={`${summaryTitle}. ${systemLabels[lang][row.systemHealth]}. ${bookingHealthLabel}`}>
@@ -989,6 +1004,7 @@ export default function AdminBoatControlCenter({
                       {healthDot(bookingHealthLabel, row.bookingHealth)}
                     </summary>
                     <div className="boat-detail">
+                      <p className={`next-step ${nextStep.tone}`}>{nextStep.text}</p>
                       {rowPreviewNotice ? <p className="admin-warning" role="status">{rowPreviewNotice}</p> : null}
 
                       {photos.length ? (
@@ -1016,19 +1032,11 @@ export default function AdminBoatControlCenter({
 
                       <section>
                         <h4>{ui.blockers}</h4>
-                        {(() => {
-                          const job = translationJobs[boat.documentId] ?? null;
-                          const translationIssues = translationProblemLines(job, lang, (routeDocumentId) => {
-                            const route = boat.routes.find((item) => item.documentId === routeDocumentId);
-                            return route ? asText(route.primary.title) || null : null;
-                          });
-                          const issues = [...row.dataQualityIssues, ...translationIssues];
-                          return issues.length ? (
-                            <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
-                          ) : (
-                            <p className="admin-success">{noBlockers[lang]}</p>
-                          );
-                        })()}
+                        {issues.length ? (
+                          <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
+                        ) : (
+                          <p className="admin-success">{noBlockers[lang]}</p>
+                        )}
                       </section>
 
                       <section className="locale-grid" aria-label={ui.locales}>
@@ -1220,6 +1228,26 @@ export default function AdminBoatControlCenter({
       </details>
 
       <style jsx>{`
+        .next-step {
+          margin: 0 0 12px;
+          border-left: 4px solid rgba(255, 255, 255, 0.25);
+          border-radius: 8px;
+          background: rgba(255, 255, 255, 0.05);
+          padding: 10px 12px;
+          font-weight: 700;
+        }
+        .next-step.red {
+          border-left-color: #ff6b6b;
+          background: rgba(255, 107, 107, 0.1);
+        }
+        .next-step.yellow {
+          border-left-color: #ffd27a;
+          background: rgba(255, 210, 122, 0.08);
+        }
+        .next-step.green {
+          border-left-color: #6fdc8c;
+          background: rgba(111, 220, 140, 0.08);
+        }
         .boat-control-center,
         .boat-groups {
           display: grid;
