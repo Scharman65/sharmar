@@ -48,7 +48,7 @@ test("actions are checked before sending, with the same rules as the CMS", () =>
 test("the section is wired: own tab, own API routes, actions only with the moderation permission", () => {
   const cockpit = read("app", "[lang]", "admin", "AdminCockpitClient.tsx");
   assert.match(cockpit, /bookings: "Заявки и брони"/);
-  assert.match(cockpit, /<AdminBookingsSection lang=\{lang\} canAct=\{session\.permissions\.includes\("moderation"\)\} \/>/);
+  assert.match(cockpit, /<AdminBookingsSection lang=\{lang\} canAct=\{session\.permissions\.includes\("moderation"\)\} initialQuery=\{bookingsQuery\} \/>/);
   const actions = read("app", "api", "admin", "bookings", "[id]", "actions", "route.ts");
   assert.match(actions, /permissions\.includes\("moderation"\)/);
   assert.match(actions, /sameOriginRequest\(req\)/);

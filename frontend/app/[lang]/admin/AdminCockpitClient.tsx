@@ -11,16 +11,29 @@ import {
   strapiLocaleFromLang,
   type LogicalBoat,
 } from "@/lib/adminUnifiedBoatWorkflow";
-import { ownerWhatsAppConfirmLink } from "@/lib/adminOwnerWhatsApp";
 import { publishBlockerText } from "@/lib/adminPublishBlockers";
 import AdminBoatControlCenter from "./AdminBoatControlCenter";
 import AdminCrudManager from "./AdminCrudManager";
 import AdminModerationActions from "./AdminModerationActions";
 import AdminBookingsSection from "./AdminBookingsSection";
 import AdminTranslationsSection from "./AdminTranslationsSection";
-import { ownerDocumentHref } from "@/lib/adminOwnerDocuments";
+import type { TodayBoat, TodayItem } from "@/lib/adminToday";
+import AdminTodaySection from "./AdminTodaySection";
+import AdminOwnersSection from "./AdminOwnersSection";
 
 type Section = "overview" | "bookings" | "owners" | "documents" | "boats" | "routes" | "media" | "translations" | "events";
+type BoatsTab = "boats" | "routes" | "media" | "translations";
+const MAIN_SECTIONS: Section[] = ["overview", "bookings", "owners", "boats", "events"];
+const BOATS_TABS: BoatsTab[] = ["boats", "routes", "media", "translations"];
+
+const boatsPhotosLabel = { ru: "Фото", en: "Photos", me: "Fotografije" } as const;
+
+/** Old links (?section=documents / routes / media / translations) open the merged sections. */
+function normalizeSection(section: Section): { section: Section; boatsTab: BoatsTab | null } {
+  if (section === "documents") return { section: "owners", boatsTab: null };
+  if (section === "routes" || section === "media" || section === "translations") return { section: "boats", boatsTab: section };
+  return { section, boatsTab: section === "boats" ? "boats" : null };
+}
 type JsonRecord = Record<string, unknown>;
 
 type SessionState = {
@@ -44,7 +57,6 @@ type DashboardData = {
   warnings?: string[];
 };
 
-const DOCUMENT_REQUIREMENT_DECISION_REQUIRED = false;
 
 const copy = {
   ru: {
@@ -67,7 +79,7 @@ const copy = {
     },
     retry: "Обновить данные",
     sections: {
-      overview: "Обзор",
+      overview: "Сегодня",
       bookings: "Заявки и брони",
       owners: "Владельцы",
       documents: "Документы",
@@ -75,7 +87,7 @@ const copy = {
       routes: "Маршруты",
       media: "Медиа",
       translations: "Переводы",
-      events: "Журнал действий",
+      events: "Журнал",
     },
     cards: {
       ownersPending: "Владельцы ожидают проверки",
@@ -207,7 +219,7 @@ const copy = {
     },
     retry: "Refresh data",
     sections: {
-      overview: "Overview",
+      overview: "Today",
       bookings: "Requests & bookings",
       owners: "Owners",
       documents: "Documents",
@@ -215,7 +227,7 @@ const copy = {
       routes: "Routes",
       media: "Media",
       translations: "Translations",
-      events: "Action log",
+      events: "Log",
     },
     cards: {
       ownersPending: "Owners awaiting review",
@@ -347,7 +359,7 @@ const copy = {
     },
     retry: "Osvježi podatke",
     sections: {
-      overview: "Pregled",
+      overview: "Danas",
       bookings: "Zahtjevi i rezervacije",
       owners: "Vlasnici",
       documents: "Dokumenti",
@@ -355,7 +367,7 @@ const copy = {
       routes: "Rute",
       media: "Mediji",
       translations: "Prevodi",
-      events: "Dnevnik radnji",
+      events: "Dnevnik",
     },
     cards: {
       ownersPending: "Vlasnici čekaju provjeru",
@@ -547,33 +559,14 @@ function docList(owner: JsonRecord): JsonRecord[] {
   return Array.isArray(owner.documents) ? owner.documents.filter((item): item is JsonRecord => typeof item === "object" && item !== null) : [];
 }
 
-function hasDocument(owner: JsonRecord, field: string): boolean {
-  return docList(owner).some((doc) => asText(doc.field) === field);
-}
-
-function documentFieldLabel(lang: Lang, field: unknown): string {
-  const value = asText(field);
-  if (value === "passport_document") return copy[lang].labels.passport;
-  if (value === "identity_document") return copy[lang].labels.identity;
-  return display(field, lang);
-}
-
 function textArray(value: unknown): string[] {
   return Array.isArray(value)
     ? value.map(asText).filter(Boolean)
     : [];
 }
 
-function awaitingOwner(owner: JsonRecord): boolean {
-  return ["documents_uploaded", "under_review"].includes(asText(owner.verification_status));
-}
-
 function awaitingBoat(boat: JsonRecord): boolean {
   return ["submitted", "under_review"].includes(asText(boat.moderation_status));
-}
-
-function routeNeedsAttention(route: JsonRecord): boolean {
-  return ["submitted", "under_review"].includes(asText(route.moderation_status)) || !asText(route.boatDocumentId);
 }
 
 function routeEvents(route: JsonRecord, events: JsonRecord[]): JsonRecord[] {
@@ -600,6 +593,9 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
   const [session, setSession] = useState<SessionState>({ authenticated: false, permissions: [], expiresAt: null });
   const [password, setPassword] = useState("");
   const [active, setActive] = useState<Section>("overview");
+  const [boatsSub, setBoatsSub] = useState<BoatsTab>("boats");
+  const [ownersQuery, setOwnersQuery] = useState<string | undefined>(undefined);
+  const [bookingsQuery, setBookingsQuery] = useState<string | undefined>(undefined);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(false);
   const [authPending, setAuthPending] = useState(false);
@@ -675,24 +671,31 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
       updated_at: document.updated_at ?? owner.documents_uploaded_at ?? owner.updated_at,
     }))
   );
-  const ownersPending = owners.filter(awaitingOwner).length;
-  const documentsPending = owners.filter((owner) => docList(owner).length > 0 && awaitingOwner(owner)).length;
-  const boatsPending = logicalBoats.filter((boat) => boat.rows.some(awaitingBoat)).length;
-  const routesPending = asNumber(data?.summary?.experiencesAwaitingReview) ?? routes.filter(routeNeedsAttention).length;
-  const routesRejected = asNumber(data?.summary?.experiencesRejected) ?? routes.filter((route) => asText(route.moderation_status) === "rejected").length;
-  const routesReady = asNumber(data?.summary?.experiencesReadyToPublish) ?? routes.filter((route) => asText(route.moderation_status) === "approved").length;
-  const routesPublished = asNumber(data?.summary?.experiencesPublished) ?? routes.filter((route) => asText(route.moderation_status) === "published").length;
-  const routesWithoutBoat = asNumber(data?.summary?.experiencesWithoutBoat) ?? routes.filter((route) => !asText(route.boatDocumentId)).length;
-  const routesIncompleteTranslations = asNumber(data?.summary?.experiencesWithIncompleteTranslations) ?? routes.filter((route) => !route.translation_complete).length;
-  const translationsNeedingAttention = logicalBoats.filter((boat) => !boat.ready).length;
-  const logicalRouteCount = logicalDocumentCount(routes);
 
+  // Six sections (admin restructure 24.12.2026): documents are inside "Owners"; routes, photos and translations inside "Boats".
   const nav = useMemo(
-    () => (Object.keys(ui.sections) as Section[]).map((id) => ({ id, label: ui.sections[id] })),
+    () => MAIN_SECTIONS.map((id) => ({ id, label: ui.sections[id] })),
     [ui.sections]
   );
+  const todayBoats = useMemo<TodayBoat[]>(
+    () =>
+      logicalBoats.map((boat) => ({
+        documentId: boat.documentId,
+        title: asText(boat.primary.title) || boat.documentId,
+        pendingReview: boat.rows.some(awaitingBoat),
+        pendingRoutes: logicalDocumentCount(routes.filter((route) => asText(route.boatDocumentId) === boat.documentId && ["submitted", "under_review"].includes(asText(route.moderation_status)))),
+        blockers: boat.blockers,
+      })),
+    [logicalBoats, routes]
+  );
+  const boatTitles = useMemo(
+    () => Object.fromEntries(logicalBoats.map((boat) => [boat.documentId, asText(boat.primary.title) || boat.documentId])),
+    [logicalBoats]
+  );
 
-  const setActiveSection = useCallback((section: Section) => {
+  const setActiveSection = useCallback((requested: Section) => {
+    const { section, boatsTab } = normalizeSection(requested);
+    if (boatsTab) setBoatsSub(boatsTab);
     setActive(section);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -700,6 +703,16 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
       window.history.replaceState(null, "", url);
     }
   }, []);
+
+  const openTodayTarget = useCallback(
+    (target: TodayItem["target"]) => {
+      if (target.section === "owners") setOwnersQuery(target.query);
+      if (target.section === "bookings") setBookingsQuery(target.query);
+      setActiveSection(target.section === "boats" ? (target.sub && target.sub !== "boats" ? target.sub : "boats") : target.section);
+      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    [setActiveSection]
+  );
 
   const updateSession = useCallback((nextSession: SessionState) => {
     authenticated.current = nextSession.authenticated;
@@ -1004,7 +1017,9 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
     if (typeof window === "undefined") return;
     const section = new URLSearchParams(window.location.search).get("section");
     if (section && (Object.keys(ui.sections) as string[]).includes(section)) {
-      setActive(section as Section);
+      const normalized = normalizeSection(section as Section);
+      if (normalized.boatsTab) setBoatsSub(normalized.boatsTab);
+      setActive(normalized.section);
     }
   }, [ui.sections]);
 
@@ -1061,7 +1076,7 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
           {error ? <p className="admin-error" role="alert">{error}</p> : null}
           {active === "bookings" ? (
             <section className="admin-card">
-              <AdminBookingsSection lang={lang} canAct={session.permissions.includes("moderation")} />
+              <AdminBookingsSection lang={lang} canAct={session.permissions.includes("moderation")} initialQuery={bookingsQuery} />
             </section>
           ) : null}
           {!data && active !== "bookings" ? <p className="admin-muted">{loading ? ui.loading : ui.noData}</p> : null}
@@ -1069,126 +1084,38 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
           {data ? (
             <>
               {active === "overview" ? (
-                <section className="admin-grid">
-                  {[
-                    [ui.cards.ownersPending, ownersPending],
-                    [ui.cards.documentsPending, documentsPending],
-                    [ui.cards.boatsPending, boatsPending],
-                    [ui.sections.boats, logicalBoats.length],
-                    [ui.sections.routes, logicalRouteCount],
-                    [ui.cards.routesPending, routesPending],
-                    [ui.cards.routesRejected, routesRejected],
-                    [ui.cards.routesReady, routesReady],
-                    [ui.cards.routesPublished, routesPublished],
-                    [ui.cards.routesWithoutBoat, routesWithoutBoat],
-                    [ui.cards.routesIncompleteTranslations, routesIncompleteTranslations],
-                    [ui.cards.translationsAttention, translationsNeedingAttention],
-                    [ui.cards.recentActions, events.length],
-                  ].map(([label, value]) => (
-                    <article className="admin-card metric" key={String(label)}>
-                      <span>{label}</span>
-                      <strong>{value}</strong>
-                    </article>
-                  ))}
-                  <article className="admin-card wide">
-                    <h2>{ui.sections.overview}</h2>
-                    <p>{ui.safeErrors}</p>
-                    {DOCUMENT_REQUIREMENT_DECISION_REQUIRED ? <p>{ui.documentRuleNeeded}</p> : null}
-                  </article>
-                </section>
+                <AdminTodaySection
+                  lang={lang === "ru" || lang === "me" ? lang : "en"}
+                  owners={owners}
+                  boats={todayBoats}
+                  payments={payments}
+                  boatTitles={boatTitles}
+                  onOpen={openTodayTarget}
+                />
               ) : null}
 
               {active === "owners" ? (
-                <section className="admin-list">
-                  <AdminCrudManager lang={lang} entity="owner" dashboardRows={owners} onRefresh={loadDashboard} />
-                  {owners.map((owner, index) => (
-                    <article className="admin-card" key={`${display(owner.profile_id ?? owner.id, lang)}-${index}`}>
-                      <div className="admin-row">
-                        <div>
-                          <h2>{ownerName(owner, lang)}</h2>
-                          <p>{display(owner.email, lang)} · {display(owner.phone, lang)}</p>
-                        </div>
-                        <strong>{statusLabel(lang, owner.verification_status)}</strong>
-                      </div>
-                      <dl className="admin-fields">
-                        <div><dt>{ui.labels.registered}</dt><dd>{display(owner.created_at, lang)}</dd></div>
-                        <div><dt>{ui.labels.language}</dt><dd>{display(owner.preferred_language, lang)}</dd></div>
-                        <div>
-                          <dt>{ui.labels.emailVerified}</dt>
-                          <dd>{owner.email_verified === true ? `✅ ${ui.labels.contactConfirmed}` : `⏳ ${ui.labels.contactNotConfirmed}`}</dd>
-                        </div>
-                        <div>
-                          <dt>{ui.labels.whatsapp}</dt>
-                          <dd>
-                            {owner.whatsapp_verified === true ? `✅ ${ui.labels.contactConfirmed}` : `⏳ ${ui.labels.contactNotConfirmed}`}
-                            {owner.whatsapp_number ? ` · ${display(owner.whatsapp_number, lang)}` : ""}
-                          </dd>
-                        </div>
-                        <div><dt>{ui.labels.notes}</dt><dd>{display(owner.notes, lang)}</dd></div>
-                        <div><dt>{ui.labels.rejectionReason}</dt><dd>{display(owner.rejection_reason, lang)}</dd></div>
-                      </dl>
-                      {owner.whatsapp_verified !== true && owner.verification_status !== "blocked" ? (() => {
-                        const link = ownerWhatsAppConfirmLink(owner.whatsapp_number, owner.preferred_language);
-                        return link ? (
-                          <p className="admin-muted">
-                            <a className="button secondary" href={link} target="_blank" rel="noopener noreferrer">
-                              {ui.labels.writeWhatsApp}
-                            </a>{" "}
-                            {ui.labels.whatsappConfirmHint}
-                          </p>
-                        ) : null;
-                      })() : null}
-                      <AdminModerationActions
-                        lang={lang}
-                        entityType="owner_profile"
-                        profileId={asNumber(owner.profile_id ?? owner.id) ?? undefined}
-                        status={asText(owner.verification_status)}
-                        whatsappVerified={owner.whatsapp_verified === true ? true : owner.whatsapp_verified === false ? false : null}
-                        onComplete={loadDashboard}
-                      />
-                    </article>
-                  ))}
-                  {!owners.length ? <p className="admin-muted">{ui.empty}</p> : null}
-                </section>
-              ) : null}
-
-              {active === "documents" ? (
-                <section className="admin-list">
-                  <AdminCrudManager lang={lang} entity="document" dashboardRows={documents} onRefresh={loadDashboard} />
-                  {owners.map((owner, index) => (
-                    <article className="admin-card" key={`docs-${display(owner.profile_id ?? owner.id, lang)}-${index}`}>
-                      <div className="admin-row">
-                        <div>
-                          <h2>{ownerName(owner, lang)}</h2>
-                          <p>{statusLabel(lang, owner.verification_status)}</p>
-                        </div>
-                        <strong>{docList(owner).length}</strong>
-                      </div>
-                      <dl className="admin-fields">
-                        <div><dt>{ui.labels.passport}</dt><dd>{hasDocument(owner, "passport_document") ? "✓" : "—"}</dd></div>
-                        <div><dt>{ui.labels.identity}</dt><dd>{hasDocument(owner, "identity_document") ? "✓" : "—"}</dd></div>
-                        <div><dt>{ui.labels.uploadedAt}</dt><dd>{display(owner.documents_uploaded_at, lang)}</dd></div>
-                      </dl>
-                      <ul className="document-list">
-                        {docList(owner).map((document, docIndex) => {
-                          const url = ownerDocumentHref(document);
-                          return (
-                            <li key={`${display(document.id ?? document.name, lang)}-${docIndex}`}>
-                              {url ? (
-                                <a href={url} target="_blank" rel="noreferrer">{ui.actions.openDocument}: {documentFieldLabel(lang, document.field)}</a>
-                              ) : (
-                                <span>{documentFieldLabel(lang, document.field)}: {display(document.name, lang)}</span>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </article>
-                  ))}
-                </section>
+                <AdminOwnersSection
+                  lang={lang}
+                  owners={owners}
+                  documentRows={documents}
+                  boats={logicalBoats}
+                  initialQuery={ownersQuery}
+                  onRefresh={loadDashboard}
+                />
               ) : null}
 
               {active === "boats" ? (
+                <nav className="admin-subnav" aria-label={ui.sections.boats}>
+                  {BOATS_TABS.map((tab) => (
+                    <button key={tab} type="button" className={boatsSub === tab ? "active" : ""} onClick={() => setBoatsSub(tab)}>
+                      {tab === "boats" ? ui.sections.boats : tab === "media" ? boatsPhotosLabel[lang === "ru" || lang === "me" ? lang : "en"] : ui.sections[tab]}
+                    </button>
+                  ))}
+                </nav>
+              ) : null}
+
+              {active === "boats" && boatsSub === "boats" ? (
                 <AdminBoatControlCenter
                   lang={lang}
                   logicalBoats={logicalBoats}
@@ -1205,7 +1132,7 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
                 />
               ) : null}
 
-              {active === "routes" ? (
+              {active === "boats" && boatsSub === "routes" ? (
                 <section className="admin-list">
                   <details className="advanced-area">
                     <summary>
@@ -1336,11 +1263,11 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
                 </section>
               ) : null}
 
-              {active === "media" ? (
+              {active === "boats" && boatsSub === "media" ? (
                 <AdminCrudManager lang={lang} entity="media" dashboardRows={[]} onRefresh={loadDashboard} />
               ) : null}
 
-              {active === "translations" ? (
+              {active === "boats" && boatsSub === "translations" ? (
                 <AdminTranslationsSection lang={lang} logicalBoats={logicalBoats} onRefresh={loadDashboard} />
               ) : null}
 
@@ -1438,6 +1365,23 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
         }
         .admin-nav button.active {
           border-color: rgba(159, 216, 255, 0.36);
+          background: rgba(159, 216, 255, 0.14);
+          color: #dff3ff;
+        }
+        .admin-subnav {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .admin-subnav button {
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          border-radius: 8px;
+          background: transparent;
+          color: rgba(246, 243, 237, 0.85);
+          padding: 7px 12px;
+        }
+        .admin-subnav button.active {
+          border-color: rgba(159, 216, 255, 0.4);
           background: rgba(159, 216, 255, 0.14);
           color: #dff3ff;
         }

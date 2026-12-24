@@ -125,7 +125,8 @@ test("Experience moderation writes create safe moderation events without token/s
 test("Translation workflow is linked from route detail without performing AI calls", () => {
   assert.ok(cockpit.includes("/admin/translations/preview?boatDocumentId="));
   assert.ok(previewApi.includes("populate[experiences]"));
-  assert.ok(cockpit.includes("translation_complete"));
+  // Route translation state is computed by the dashboard API; the cockpit shows it per route (restructure 24.12.2026).
+  assert.ok(read("app/api/admin/dashboard/route.ts").includes("translation_complete"));
   assert.ok(cockpit.includes("Перевод не завершён"));
 });
 

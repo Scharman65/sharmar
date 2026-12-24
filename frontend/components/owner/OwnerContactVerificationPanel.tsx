@@ -9,6 +9,7 @@ type Props = {
     email_verified?: boolean | null;
     whatsapp_verified?: boolean | null;
     whatsapp_number?: string | null;
+    verification_status?: string | null;
   };
   /** false: no code service is configured; the Sharmar admin confirms the number in WhatsApp instead. */
   whatsappCodeAvailable?: boolean;
@@ -21,6 +22,7 @@ function copy(lang: string) {
       required: "Для отправки лодки на проверку обязательно подтвердите email и WhatsApp.",
       requiredEmailOnly: "Для отправки лодки на проверку подтвердите email. WhatsApp подтвердит администратор.",
       adminWillMessage: "Администратор Sharmar напишет вам в WhatsApp на этот номер, чтобы подтвердить его. Это нужно до одобрения профиля.",
+      adminWillMessageApproved: "Администратор Sharmar напишет вам в WhatsApp на этот номер, чтобы подтвердить его.",
       email: "Email",
       whatsapp: "WhatsApp",
       verified: "подтверждён",
@@ -44,6 +46,7 @@ function copy(lang: string) {
       required: "Prije slanja plovila na provjeru morate potvrditi email i WhatsApp.",
       requiredEmailOnly: "Da biste poslali brod na provjeru, potvrdite email. WhatsApp će potvrditi administrator.",
       adminWillMessage: "Administrator Sharmar će vam pisati na WhatsApp na ovaj broj da ga potvrdi. To je potrebno prije odobrenja profila.",
+      adminWillMessageApproved: "Administrator Sharmar će vam pisati na WhatsApp na ovaj broj da ga potvrdi.",
       email: "Email",
       whatsapp: "WhatsApp",
       verified: "potvrđen",
@@ -66,6 +69,7 @@ function copy(lang: string) {
     required: "Verify both email and WhatsApp before submitting a boat for review.",
     requiredEmailOnly: "To send a boat for review, verify your email. The Sharmar admin will confirm your WhatsApp.",
     adminWillMessage: "The Sharmar admin will message you on WhatsApp at this number to confirm it. This is needed before your profile is approved.",
+    adminWillMessageApproved: "The Sharmar admin will message you on WhatsApp at this number to confirm it.",
     email: "Email",
     whatsapp: "WhatsApp",
     verified: "verified",
@@ -244,7 +248,10 @@ export function OwnerContactVerificationPanel({
             {profile.whatsapp_number ? ` · ${profile.whatsapp_number}` : ""}
           </div>
           {!whatsappVerified && !whatsappCodeAvailable ? (
-            <p className="kicker" style={{ margin: "8px 0 0" }}>{ui.adminWillMessage}</p>
+            <p className="kicker" style={{ margin: "8px 0 0" }}>
+              {/* An approved owner is not told that approval still depends on it (24.12.2026). */}
+              {profile.verification_status === "approved" ? ui.adminWillMessageApproved : ui.adminWillMessage}
+            </p>
           ) : null}
           {!whatsappVerified && whatsappCodeAvailable ? (
             <>

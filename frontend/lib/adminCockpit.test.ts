@@ -96,28 +96,23 @@ test("admin write routes include same-origin CSRF checks", () => {
   });
 });
 
-test("simple admin navigation covers daily moderation sections", () => {
-  [
-    "Обзор",
-    "Владельцы",
-    "Документы",
-    "Лодки",
-    "Маршруты",
-    "Переводы",
-    "Журнал действий",
-    "Выйти",
-  ].forEach((text) => assert.ok(cockpit.includes(text), `${text} missing`));
+test("admin navigation: six plain sections, documents inside Owners, routes/photos/translations inside Boats", () => {
+  // Restructure 24.12.2026: "Today" (to-do list), "Requests and bookings", "Owners", "Boats", "Log"; "Reports" comes later.
+  ["Сегодня", "Заявки и брони", "Владельцы", "Лодки", "Маршруты", "Переводы", "Журнал", "Выйти"].forEach((text) =>
+    assert.ok(cockpit.includes(text), `${text} missing`)
+  );
+  assert.match(cockpit, /const MAIN_SECTIONS: Section\[\] = \["overview", "bookings", "owners", "boats", "events"\];/);
+  assert.match(cockpit, /if \(section === "documents"\) return \{ section: "owners", boatsTab: null \};/);
+  assert.match(cockpit, /<AdminTodaySection/);
+  assert.match(cockpit, /<AdminOwnersSection/);
 });
 
-test("dashboard cards cover pending owners, documents, boats, routes, translations, and recent actions", () => {
-  [
-    "Владельцы ожидают проверки",
-    "Документы ожидают проверки",
-    "Лодки ожидают проверки",
-    "Маршруты ожидают проверки",
-    "Переводы требуют внимания",
-    "Недавние действия",
-  ].forEach((text) => assert.ok(cockpit.includes(text), `${text} missing`));
+test("Today lists owners, boats, bookings, translations and payments that need the admin", () => {
+  const today = read("lib/adminToday.ts");
+  ["checkOwner", "confirmWa", "checkBoat", "checkRoutes", "translation", "payment"].forEach((key) => assert.ok(today.includes(key), `${key} missing`));
+  const section = read("app/[lang]/admin/AdminTodaySection.tsx");
+  assert.ok(section.includes("/api/admin/bookings?filter=attention"));
+  assert.ok(section.includes("/api/admin/translations/auto"));
 });
 
 test("Russian cockpit copy removes audited English phrases", () => {
@@ -140,21 +135,16 @@ test("ME and EN cockpit localization exists without Russian leakage in EN copy",
 });
 
 test("document review shows owner identity, document fields, statuses, and review actions", () => {
-  [
-    "passport_document",
-    "identity_document",
-    "documents_uploaded_at",
-    "verification_status",
-    "rejection_reason",
-    "openDocument",
-    "owner_profile",
-  ].forEach((text) => assert.ok(cockpit.includes(text) || moderationActions.includes(text) || dashboardApi.includes(text), `${text} missing`));
+  const owners = read("app/[lang]/admin/AdminOwnersSection.tsx");
+  const ownersLib = read("lib/adminOwners.ts");
+  ["passport_document", "identity_document", "license_document", "/api/admin/owner-documents/"].forEach((text) => assert.ok(ownersLib.includes(text), `${text} missing`));
+  ["documents_uploaded_at", "verification_status", "rejection_reason", 'entityType="owner_profile"'].forEach((text) => assert.ok(owners.includes(text), `${text} missing`));
+  assert.ok(dashboardApi.length > 0 && moderationActions.length > 0);
 });
 
-test("document requirement decision remains explicit instead of guessed", () => {
-  assert.ok(cockpit.includes("DOCUMENT_REQUIREMENT_DECISION_REQUIRED"));
-  assert.ok(cockpit.includes("passport") || cockpit.includes("passport_document"));
-  assert.ok(cockpit.includes("identity") || cockpit.includes("identity_document"));
+test("identity check: a passport or an identity document is enough, a licence alone is not", () => {
+  const ownersLib = read("lib/adminOwners.ts");
+  assert.match(ownersLib, /doc\.field === "passport_document" \|\| doc\.field === "identity_document"/);
 });
 
 test("boat moderation is connected to protected actions and CMS audit events", () => {

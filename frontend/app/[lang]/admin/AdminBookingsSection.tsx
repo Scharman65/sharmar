@@ -29,7 +29,8 @@ import {
   type AdminBookingsList,
 } from "@/lib/adminBookings";
 
-type Props = { lang: Lang; canAct: boolean };
+// initialQuery: opened from "Today" with a request number; the list is searched across all groups.
+type Props = { lang: Lang; canAct: boolean; initialQuery?: string };
 
 const T = {
   ru: {
@@ -221,12 +222,23 @@ type Pending = { kind: "cancel" | "extend_deadline" | "contacted_owner"; reason:
 
 const PAGE = 50;
 
-export default function AdminBookingsSection({ lang: rawLang, canAct }: Props) {
+export default function AdminBookingsSection({ lang: rawLang, canAct, initialQuery }: Props) {
   const lang: AdminBookingsLang = rawLang === "ru" || rawLang === "me" ? rawLang : "en";
   const t = T[lang];
-  const [filter, setFilter] = useState<AdminBookingFilter>("attention");
-  const [query, setQuery] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
+  const [filter, setFilter] = useState<AdminBookingFilter>(initialQuery ? "all" : "attention");
+  const [query, setQuery] = useState(initialQuery ?? "");
+  const [appliedQuery, setAppliedQuery] = useState(initialQuery ?? "");
+
+  // Opened again from "Today" with another request: search for it (state follows the prop without an effect).
+  const [seenQuery, setSeenQuery] = useState(initialQuery);
+  if (initialQuery !== seenQuery) {
+    setSeenQuery(initialQuery);
+    if (initialQuery) {
+      setFilter("all");
+      setQuery(initialQuery);
+      setAppliedQuery(initialQuery);
+    }
+  }
   const [list, setList] = useState<AdminBookingsList | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

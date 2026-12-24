@@ -228,6 +228,13 @@ export default {
             password_reset_used_at = ?::timestamptz,
             password_changed_at = ?::timestamptz,
             session_version = coalesce(session_version, 0) + 1,
+            -- The reset link came by e-mail, so the owner has proved the address (24.12.2026).
+            email_verified = true,
+            verification_status = case
+              when coalesce(verification_status, 'new') in ('new', 'email_verified')
+                then case when coalesce(whatsapp_verified, false) then 'whatsapp_verified' else 'email_verified' end
+              else verification_status
+            end,
             updated_at = now()
           where id = ?
           returning id, document_id as "documentId", password_changed_at, session_version
