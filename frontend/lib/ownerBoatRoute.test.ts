@@ -315,7 +315,7 @@ test("POST create route still writes owner-owned draft boats", async () => {
   assert.equal(res.status, 201);
   assert.equal(json.ok, true);
 
-  const createCall = calls.find((call) => call.path === "/api/boats?status=draft");
+  const createCall = calls.find((call) => call.path === "/api/boats?status=draft&locale=en");
   assert.ok(createCall, "Strapi create was not reached");
   assert.equal(createCall.method, "POST");
   assert.equal(createCall.authorization, "Bearer write-token");
@@ -323,4 +323,36 @@ test("POST create route still writes owner-owned draft boats", async () => {
   assert.equal(createCall.body?.data?.min_rental_hours, 3);
   assert.equal(createCall.body?.data?.moderation_status, "draft");
   assert.equal(createCall.body?.data?.publishedAt, null);
+});
+
+test("POST creates the boat in the owner's site language (Strapi 5 reads the locale from the query only)", async () => {
+  const route = await routeModulePromise;
+  for (const [sent, stored] of [["ru", "ru"], ["me", "sr-Latn-ME"]] as const) {
+    const { res, calls } = await runWithMockedStrapi(
+      async () => route.POST(await makeRequest("POST", createBody({ locale: sent })))
+    );
+    assert.equal(res.status, 201);
+    const createCall = calls.find((call) => call.path.startsWith("/api/boats?") && call.method === "POST");
+    assert.ok(createCall, "Strapi create was not reached");
+    assert.equal(createCall.path, `/api/boats?status=draft&locale=${encodeURIComponent(stored)}`);
+    assert.equal("locale" in (createCall.body?.data ?? {}), false, "data.locale is ignored by Strapi 5; the query carries it");
+  }
+});
+
+test("submit-review writes moderation through the locale the boat exists in (no empty en copy of a ru boat)", async () => {
+  const submitReview = await import("../app/api/owner/boats/submit-review/route.ts");
+  const { NextRequest } = await nextServerPromise;
+  const { res, calls } = await runWithMockedStrapi(
+    async () => submitReview.POST(new NextRequest("http://localhost/api/owner/boats/submit-review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `sharmar_owner_session=${ownerSessionCookie}` },
+      body: JSON.stringify({ documentId }),
+    })),
+    { ownedBoats: [editableBoat({ locale: "ru" })] }
+  );
+  assert.equal(res.status, 200);
+  const put = calls.find((call) => call.method === "PUT" && call.path.startsWith(`/api/boats/${documentId}`));
+  assert.ok(put, "moderation update was not sent");
+  assert.equal(put.path, `/api/boats/${documentId}?status=draft&locale=ru`);
+  assert.equal((put.body as { data?: { moderation_status?: string } })?.data?.moderation_status, "submitted");
 });

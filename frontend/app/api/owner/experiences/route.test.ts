@@ -62,6 +62,9 @@ type RunOptions = {
   deleteStatus?: number;
   deleteJson?: unknown;
   bookingDependencies?: unknown[];
+  // locale -> rows for GET /api/experiences; locales a single route exists in for GET /api/experiences/:id
+  experiencesByLocale?: Record<string, unknown[]>;
+  experienceLocales?: string[];
 };
 
 function response(json: unknown, init: ResponseInit = {}) {
@@ -219,6 +222,10 @@ async function runWithMockedCms(handler: () => Promise<Response>, options: RunOp
       return response({ ok: true, boats: options.ownerBoats ?? [ownerBoat()] });
     }
 
+    if (url.pathname === "/api/experiences" && call.method === "GET" && options.experiencesByLocale) {
+      return response({ data: options.experiencesByLocale[url.searchParams.get("locale") ?? "en"] ?? [] });
+    }
+
     if (url.pathname === "/api/experiences" && call.method === "GET") {
       const count = options.experienceCount ?? 0;
       return response({
@@ -239,6 +246,12 @@ async function runWithMockedCms(handler: () => Promise<Response>, options: RunOp
         },
         { status: options.createStatus ?? 201 }
       );
+    }
+
+    if (url.pathname === `/api/experiences/${experienceDocumentId}` && call.method === "GET" && options.experienceLocales) {
+      const locale = url.searchParams.get("locale") ?? "en";
+      if (!options.experienceLocales.includes(locale)) return response({ data: null, error: { status: 404 } }, { status: 404 });
+      return response({ data: { ...(ownerExperience() as Record<string, unknown>), locale } });
     }
 
     if (url.pathname === `/api/experiences/${experienceDocumentId}` && call.method === "GET") {
@@ -307,7 +320,7 @@ test("POST creates a route only for a boat owned by the authenticated owner", as
   // boats-by-user is protected by the owner internal token since the security audit port.
   assert.equal(boatsCall?.authorization, "Bearer owner-api-token");
 
-  const createCall = calls.find((call) => call.path === "/api/experiences" && call.method === "POST");
+  const createCall = calls.find((call) => call.path.startsWith("/api/experiences?") && call.method === "POST");
   assert.ok(createCall, "Strapi experience creation was not reached");
   assert.equal(createCall.authorization, "Bearer write-token");
   assert.equal(createCall.body?.data?.boat, 123);
@@ -323,7 +336,7 @@ test("POST rejects a route for a boat that is not returned as owned by the owner
   assert.equal(res.status, 403);
   assert.equal(json.ok, false);
   assert.equal(json.error, "Boat does not belong to owner");
-  assert.equal(calls.some((call) => call.path === "/api/experiences" && call.method === "POST"), false);
+  assert.equal(calls.some((call) => call.path.startsWith("/api/experiences?") && call.method === "POST"), false);
 });
 
 test("POST rejects route creation for a boat listed for sale", async () => {
@@ -336,7 +349,7 @@ test("POST rejects route creation for a boat listed for sale", async () => {
   assert.equal(res.status, 409);
   assert.equal(json.ok, false);
   assert.equal(json.error, "Experiences are allowed only for rental boats");
-  assert.equal(calls.some((call) => call.path === "/api/experiences" && call.method === "POST"), false);
+  assert.equal(calls.some((call) => call.path.startsWith("/api/experiences?") && call.method === "POST"), false);
 });
 
 test("POST enforces no more than three routes for one boat", async () => {
@@ -349,7 +362,7 @@ test("POST enforces no more than three routes for one boat", async () => {
   assert.equal(res.status, 409);
   assert.equal(json.ok, false);
   assert.equal(json.error, "Maximum 3 experiences per boat");
-  assert.equal(calls.some((call) => call.path === "/api/experiences" && call.method === "POST"), false);
+  assert.equal(calls.some((call) => call.path.startsWith("/api/experiences?") && call.method === "POST"), false);
 });
 
 test("POST rejects maxGuests above the boat capacity", async () => {
@@ -362,7 +375,7 @@ test("POST rejects maxGuests above the boat capacity", async () => {
   assert.equal(res.status, 409);
   assert.equal(json.ok, false);
   assert.equal(json.error, "maxGuests cannot exceed boat capacity (6)");
-  assert.equal(calls.some((call) => call.path === "/api/experiences" && call.method === "POST"), false);
+  assert.equal(calls.some((call) => call.path.startsWith("/api/experiences?") && call.method === "POST"), false);
 });
 
 test("POST without maxGuests (as the owner form sends it) saves the route with the boat capacity", async () => {
@@ -376,7 +389,7 @@ test("POST without maxGuests (as the owner form sends it) saves the route with t
 
   assert.equal(res.status, 201);
   assert.equal(json.ok, true);
-  const createCall = calls.find((call) => call.path === "/api/experiences" && call.method === "POST");
+  const createCall = calls.find((call) => call.path.startsWith("/api/experiences?") && call.method === "POST");
   assert.ok(createCall, "Strapi experience create was not reached");
   assert.equal(createCall.body?.data?.max_guests, 6);
 });
@@ -392,7 +405,7 @@ test("PATCH without maxGuests (as the owner form sends it) keeps the route at th
 
   assert.equal(res.status, 200);
   assert.equal(json.ok, true);
-  const updateCall = calls.find((call) => call.path === `/api/experiences/${experienceDocumentId}?status=draft`);
+  const updateCall = calls.find((call) => call.path.startsWith(`/api/experiences/${experienceDocumentId}?status=draft`) && call.method === "PUT");
   assert.ok(updateCall, "Strapi experience update was not reached");
   assert.equal(updateCall.body?.data?.max_guests, 6);
 });
@@ -408,7 +421,7 @@ test("POST rejects missing required route fields before ownership and CMS writes
   assert.equal(json.ok, false);
   assert.equal(json.error, "title is required");
   assert.equal(calls.some((call) => call.path === "/api/owner/boats-by-user"), false);
-  assert.equal(calls.some((call) => call.path === "/api/experiences" && call.method === "POST"), false);
+  assert.equal(calls.some((call) => call.path.startsWith("/api/experiences?") && call.method === "POST"), false);
 });
 
 test("POST verifies cover and gallery media ownership before route creation", async () => {
@@ -439,7 +452,7 @@ test("POST rejects cover media that does not belong to the owner", async () => {
     user_id: ownerId,
     file_ids: [101],
   });
-  assert.equal(calls.some((call) => call.path === "/api/experiences" && call.method === "POST"), false);
+  assert.equal(calls.some((call) => call.path.startsWith("/api/experiences?") && call.method === "POST"), false);
 });
 
 test("PATCH updates only a route whose boat belongs to the authenticated owner", async () => {
@@ -450,7 +463,7 @@ test("PATCH updates only a route whose boat belongs to the authenticated owner",
 
   assert.equal(res.status, 200);
   assert.equal(json.ok, true);
-  const updateCall = calls.find((call) => call.path === `/api/experiences/${experienceDocumentId}?status=draft`);
+  const updateCall = calls.find((call) => call.path.startsWith(`/api/experiences/${experienceDocumentId}?status=draft`) && call.method === "PUT");
   assert.ok(updateCall, "Strapi experience update was not reached");
   assert.equal(updateCall.method, "PUT");
   assert.equal(updateCall.authorization, "Bearer write-token");
@@ -483,7 +496,7 @@ test("PATCH rejects updates for a route connected to a non-owned boat", async ()
   assert.equal(res.status, 403);
   assert.equal(json.ok, false);
   assert.equal(json.error, "Boat does not belong to owner");
-  assert.equal(calls.some((call) => call.path === `/api/experiences/${experienceDocumentId}?status=draft` && call.method === "PUT"), false);
+  assert.equal(calls.some((call) => call.path.startsWith(`/api/experiences/${experienceDocumentId}?status=draft`) && call.method === "PUT"), false);
 });
 
 test("DELETE removes only a route whose boat belongs to the authenticated owner", async () => {
@@ -571,7 +584,7 @@ test("POST creates new routes inactive and unpublished", async () => {
   assert.equal(res.status, 201);
   assert.equal(json.publicationState, "draft");
   assert.equal(json.is_active, false);
-  const createCall = calls.find((call) => call.path === "/api/experiences" && call.method === "POST");
+  const createCall = calls.find((call) => call.path.startsWith("/api/experiences?") && call.method === "POST");
   assert.equal(createCall?.body?.data?.is_active, false);
   assert.equal(createCall?.body?.data?.publishedAt, null);
 });
@@ -611,4 +624,71 @@ test("a changed route of a live boat already under review is not sent twice; ano
   assert.equal(res.status, 200);
   assert.equal(json.boat_sent_for_review, true);
   assert.equal(calls.some((call) => call.path.startsWith(`/api/boats/${boatDocumentId}`) && call.method === "PUT"), false);
+});
+
+test("POST creates the route in the owner's language through the query, not data.locale", async () => {
+  const route = await routeModulePromise;
+  const { res, calls } = await runWithMockedCms(
+    async () => route.POST(await makeJsonRequest("POST", createBody({ locale: "ru" })))
+  );
+  assert.equal(res.status, 201);
+  const createCall = calls.find((call) => call.path.startsWith("/api/experiences?") && call.method === "POST");
+  assert.ok(createCall);
+  assert.equal(createCall.path, "/api/experiences?status=draft&locale=ru");
+  assert.equal("locale" in (createCall.body?.data ?? {}), false);
+});
+
+test("GET lists routes of every locale once, the owner's language first", async () => {
+  const route = await routeModulePromise;
+  const { NextRequest } = await nextServerPromise;
+  const { res, json, calls } = await runWithMockedCms(
+    async () => route.GET(new NextRequest("http://localhost/api/owner/experiences?locale=ru", {
+      headers: { Authorization: `Bearer ${userJwt}` },
+    })),
+    {
+      experiencesByLocale: {
+        en: [{ id: 1, documentId: "route-a", locale: "en", title: "Bay (en)" }],
+        ru: [{ id: 2, documentId: "route-a", locale: "ru", title: "Бухта" }, { id: 3, documentId: "route-b", locale: "ru", title: "Остров" }],
+      },
+    }
+  );
+  assert.equal(res.status, 200);
+  assert.deepEqual(json.experiences.map((row: { title: string }) => row.title), ["Бухта", "Остров"]);
+  const locales = calls.filter((call) => call.path.startsWith("/api/experiences?")).map((call) => new URL(`http://x${call.path}`).searchParams.get("locale"));
+  assert.deepEqual(locales, ["ru", "en", "sr-Latn-ME"]);
+});
+
+test("the three-routes limit counts routes written in any locale", async () => {
+  const route = await routeModulePromise;
+  const ruRoutes = [1, 2, 3].map((n) => ({ id: n, documentId: `ru-route-${n}`, locale: "ru" }));
+  const { res, json } = await runWithMockedCms(
+    async () => route.POST(await makeJsonRequest("POST", createBody({ locale: "ru" }))),
+    { experiencesByLocale: { ru: ruRoutes } }
+  );
+  assert.equal(res.status, 409);
+  assert.equal(json.error, "Maximum 3 experiences per boat");
+});
+
+test("PATCH of a route that exists only in ru updates ru (no empty en copy)", async () => {
+  const route = await routeModulePromise;
+  const body = patchBody();
+  delete (body as Record<string, unknown>).locale;
+  const { res, calls } = await runWithMockedCms(
+    async () => route.PATCH(await makeJsonRequest("PATCH", body)),
+    { experienceLocales: ["ru"] }
+  );
+  assert.equal(res.status, 200);
+  const updateCall = calls.find((call) => call.method === "PUT" && call.path.startsWith(`/api/experiences/${experienceDocumentId}`));
+  assert.ok(updateCall);
+  assert.equal(updateCall.path, `/api/experiences/${experienceDocumentId}?status=draft&locale=ru`);
+});
+
+test("DELETE finds a ru-only route and removes the whole document", async () => {
+  const route = await routeModulePromise;
+  const { res, calls } = await runWithMockedCms(
+    async () => route.DELETE(await makeDeleteRequest()),
+    { experienceLocales: ["ru"] }
+  );
+  assert.equal(res.status, 200);
+  assert.ok(calls.some((call) => call.method === "DELETE" && call.path === `/api/experiences/${experienceDocumentId}?locale=*`));
 });

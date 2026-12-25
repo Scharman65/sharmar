@@ -1781,7 +1781,8 @@ export default function OwnerDashboardClient() {
       setExperienceLoading(true);
       setExperienceError(null);
 
-      const res = await fetch("/api/owner/experiences", {
+      // The owner's writing locale first: a route shows once, in the language it was written in.
+      const res = await fetch(`/api/owner/experiences?locale=${encodeURIComponent(sourceLocale)}`, {
         cache: "no-store",
       });
 

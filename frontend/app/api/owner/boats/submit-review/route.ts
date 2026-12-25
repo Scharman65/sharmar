@@ -83,7 +83,10 @@ export async function POST(req: NextRequest) {
       || jsonError("boat_not_submittable", 409);
   }
 
-  const res = await fetch(`${getStrapiBase()}/api/boats/${encodeURIComponent(documentId)}?status=draft`, {
+  // moderation fields are shared by all locales; write through a locale the boat exists in, or Strapi 5
+  // would use the default (en) and create an empty English copy of a ru/me listing.
+  const boatLocale = asString(ownedBoat.locale) || "en";
+  const res = await fetch(`${getStrapiBase()}/api/boats/${encodeURIComponent(documentId)}?status=draft&locale=${encodeURIComponent(boatLocale)}`, {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",

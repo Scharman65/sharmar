@@ -249,6 +249,32 @@ function getExperienceStableKey(experience: unknown): string | null {
   return id !== null ? `id:${id}` : null;
 }
 
+// Strapi 5 serves one locale per request and falls back to the default locale (en) when none is given,
+// so an owner route written on the ru or me site is invisible to a locale-less query.
+const OWNER_LOCALES = ["en", "ru", "sr-Latn-ME"] as const;
+
+function localeOrder(preferred: string | null | undefined): string[] {
+  const first = normalizeOwnerLocale(preferred ?? null);
+  return first ? [first, ...OWNER_LOCALES.filter((locale) => locale !== first)] : [...OWNER_LOCALES];
+}
+
+async function fetchExperiencesInAllLocales(
+  baseQs: URLSearchParams,
+  serverToken: string,
+  preferredLocale?: string | null
+): Promise<{ ok: true; rows: JsonObject[] } | { ok: false; status: number; details: unknown }> {
+  const rows: unknown[] = [];
+  for (const locale of localeOrder(preferredLocale)) {
+    const qs = new URLSearchParams(baseQs);
+    qs.set("locale", locale);
+    const res = await strapiJson(`/api/experiences?${qs.toString()}`, { method: "GET" }, serverToken);
+    if (!res.ok) return { ok: false, status: res.status, details: res.json };
+    if (isRecord(res.json) && Array.isArray(res.json.data)) rows.push(...res.json.data);
+  }
+  // One card per route: the preferred locale comes first, its translations are dropped by documentId.
+  return { ok: true, rows: dedupeExperiences(rows) };
+}
+
 function dedupeExperiences(rows: unknown[]): JsonObject[] {
   const seen = new Set<string>();
   const deduped: JsonObject[] = [];
@@ -283,14 +309,13 @@ async function countBoatExperiences(
     qs.set("filters[boat][id][$eq]", String(fallbackBoatId));
   }
 
-  const res = await strapiJson(`/api/experiences?${qs.toString()}`, { method: "GET" }, serverToken);
+  const res = await fetchExperiencesInAllLocales(qs, serverToken, asString(boat.locale));
 
   if (!res.ok) {
-    return { ok: false, status: 502, error: "Could not count experiences", details: res.json };
+    return { ok: false, status: 502, error: "Could not count experiences", details: res.details };
   }
 
-  const rows = isRecord(res.json) && Array.isArray(res.json.data) ? res.json.data : [];
-  return { ok: true, count: dedupeExperiences(rows).length };
+  return { ok: true, count: res.rows.length };
 }
 
 export async function GET(req: NextRequest) {
@@ -366,38 +391,45 @@ export async function GET(req: NextRequest) {
   qs.append("populate[cover][fields][1]", "alternativeText");
   qs.append("populate[cover][fields][2]", "formats");
 
-  const experiencesRes = await strapiJson(`/api/experiences?${qs.toString()}`, { method: "GET" }, serverToken);
+  const experiencesRes = await fetchExperiencesInAllLocales(qs, serverToken, req.nextUrl.searchParams.get("locale"));
 
   if (!experiencesRes.ok) {
     return NextResponse.json(
-      { ok: false, error: "Could not load experiences", status: experiencesRes.status, details: experiencesRes.json },
+      { ok: false, error: "Could not load experiences", status: experiencesRes.status, details: experiencesRes.details },
       { status: 502, headers: { "cache-control": "no-store" } }
     );
   }
 
-  const rows = isRecord(experiencesRes.json) && Array.isArray(experiencesRes.json.data) ? experiencesRes.json.data : [];
-
   return NextResponse.json(
-    { ok: true, experiences: dedupeExperiences(rows) },
+    { ok: true, experiences: experiencesRes.rows },
     { status: 200, headers: { "cache-control": "no-store" } }
   );
 }
 
 
-async function loadOwnedExperience(documentId: string, ownerId: number, serverToken: string) {
-  const qs = new URLSearchParams();
-  qs.set("status", "draft");
-  qs.append("populate[boat][fields][0]", "id");
-  qs.append("populate[boat][fields][1]", "documentId");
-  const res = await strapiJson(`/api/experiences/${encodeURIComponent(documentId)}?${qs.toString()}`, { method: "GET" }, serverToken);
-  if (!res.ok || !isRecord(res.json) || !isRecord(res.json.data)) return { ok: false as const, status: 404, error: "Experience not found" };
-  const row = res.json.data;
+async function loadOwnedExperience(documentId: string, ownerId: number, serverToken: string, preferredLocale?: string | null) {
+  let row: JsonObject | null = null;
+  let rowLocale: string | null = null;
+  for (const locale of localeOrder(preferredLocale)) {
+    const qs = new URLSearchParams();
+    qs.set("status", "draft");
+    qs.set("locale", locale);
+    qs.append("populate[boat][fields][0]", "id");
+    qs.append("populate[boat][fields][1]", "documentId");
+    const res = await strapiJson(`/api/experiences/${encodeURIComponent(documentId)}?${qs.toString()}`, { method: "GET" }, serverToken);
+    if (res.ok && isRecord(res.json) && isRecord(res.json.data)) {
+      row = res.json.data;
+      rowLocale = asString(row.locale) || locale;
+      break;
+    }
+  }
+  if (!row || !rowLocale) return { ok: false as const, status: 404, error: "Experience not found" };
   const boat = isRecord(row.boat) ? row.boat : null;
   const boatId = boat ? extractNumberId(boat.id) : null;
   if (boatId === null) return { ok: false as const, status: 409, error: "Experience boat relation is missing" };
   const ownerBoat = await getOwnerBoat(boatId, ownerId, serverToken, boat ? asString(boat.documentId) : null);
   if (!ownerBoat.ok) return { ok: false as const, status: ownerBoat.status, error: ownerBoat.error };
-  return { ok: true as const, row, boatId, boat: ownerBoat.boat };
+  return { ok: true as const, row, rowLocale, boatId, boat: ownerBoat.boat };
 }
 
 export async function PATCH(req: NextRequest) {
@@ -416,7 +448,7 @@ export async function PATCH(req: NextRequest) {
   if (!documentId || !title || durationHours === null || durationHours <= 0 || durationHours > 24 || price === null || price <= 0 || (maxGuestsGiven && maxGuests === null)) {
     return NextResponse.json({ ok: false, error: "Invalid experience fields" }, { status: 400, headers: { "cache-control": "no-store" } });
   }
-  const owned = await loadOwnedExperience(documentId, freshAuth.auth.owner.id, serverToken);
+  const owned = await loadOwnedExperience(documentId, freshAuth.auth.owner.id, serverToken, asString(body.locale));
   if (!owned.ok) return NextResponse.json({ ok: false, error: owned.error }, { status: owned.status, headers: { "cache-control": "no-store" } });
   const guestLimit = validateRouteGuestLimit(
     maxGuests,
@@ -447,7 +479,8 @@ export async function PATCH(req: NextRequest) {
       ...(coverId ? { cover: coverId } : {}),
     },
   };
-  const updated = await strapiJson(`/api/experiences/${encodeURIComponent(documentId)}?status=draft`, { method: "PUT", body: JSON.stringify(payload) }, serverToken);
+  // Without ?locale= Strapi 5 would write the default locale and create an empty en copy of a ru route.
+  const updated = await strapiJson(`/api/experiences/${encodeURIComponent(documentId)}?status=draft&locale=${encodeURIComponent(owned.rowLocale)}`, { method: "PUT", body: JSON.stringify(payload) }, serverToken);
   if (!updated.ok) return NextResponse.json({ ok: false, error: "Strapi update experience failed", status: updated.status, details: updated.json }, { status: 502 });
   const boatSentForReview = await sendLiveBoatToReview(owned.boat, serverToken);
   return NextResponse.json(
@@ -575,14 +608,14 @@ export async function POST(req: NextRequest) {
       is_active: false,
       boat: p.boatId,
       publishedAt: null,
-      locale,
       ...(p.coverId ? { cover: p.coverId } : {}),
       ...(p.galleryIds.length ? { gallery: p.galleryIds } : {}),
     },
   };
 
+  // Strapi 5 takes the locale from the query only; a data.locale is replaced by the default (en).
   const createRes = await strapiJson(
-    "/api/experiences",
+    `/api/experiences?status=draft&locale=${encodeURIComponent(locale)}`,
     {
       method: "POST",
       body: JSON.stringify(createPayload),

@@ -535,7 +535,6 @@ export async function POST(req: NextRequest) {
       submitted_for_review_at: null,
       reviewed_at: null,
       publishedAt: null,
-      locale: p.locale || "en",
       ...(Array.isArray(p.imageIds) && p.imageIds.length > 0
         ? {
             cover: p.imageIds[0],
@@ -545,8 +544,10 @@ export async function POST(req: NextRequest) {
     },
   };
 
+  // Strapi 5 takes the locale from the query only; a data.locale is replaced by the default (en), which
+  // stored every owner listing as English and made auto-translation read Russian text as English.
   const createRes = await strapiFetchJson(
-    "/api/boats?status=draft",
+    `/api/boats?status=draft&locale=${encodeURIComponent(p.locale || "en")}`,
     {
       method: "POST",
       body: JSON.stringify(createPayload),
