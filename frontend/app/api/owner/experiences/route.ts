@@ -140,10 +140,10 @@ function parseCreateExperienceBody(body: unknown): { ok: true; data: ParsedCreat
   if (price == null || price <= 0 || price > 1000000) {
     return { ok: false, error: "price must be between 0 and 1000000" };
   }
-  if (maxGuests == null) {
-    return { ok: false, error: "maxGuests is required" };
+  if (body.maxGuests != null && body.maxGuests !== "" && maxGuests == null) {
+    return { ok: false, error: "maxGuests is invalid" };
   }
-  if (maxGuests < 1 || maxGuests > 200) {
+  if (maxGuests != null && (maxGuests < 1 || maxGuests > 200)) {
     return { ok: false, error: "maxGuests is out of range" };
   }
   if (sortOrder == null || sortOrder < 0 || sortOrder > 10000) {
@@ -411,8 +411,9 @@ export async function PATCH(req: NextRequest) {
   const title = asString(body.title);
   const durationHours = asNumber(body.durationHours);
   const price = asNumber(body.price);
-  const maxGuests = asInteger(body.maxGuests);
-  if (!documentId || !title || durationHours === null || durationHours <= 0 || durationHours > 24 || price === null || price <= 0 || maxGuests === null) {
+  const maxGuestsGiven = body.maxGuests != null && body.maxGuests !== "";
+  const maxGuests = maxGuestsGiven ? asInteger(body.maxGuests) : null;
+  if (!documentId || !title || durationHours === null || durationHours <= 0 || durationHours > 24 || price === null || price <= 0 || (maxGuestsGiven && maxGuests === null)) {
     return NextResponse.json({ ok: false, error: "Invalid experience fields" }, { status: 400, headers: { "cache-control": "no-store" } });
   }
   const owned = await loadOwnedExperience(documentId, freshAuth.auth.owner.id, serverToken);

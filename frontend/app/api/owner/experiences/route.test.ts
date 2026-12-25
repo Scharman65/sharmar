@@ -365,6 +365,38 @@ test("POST rejects maxGuests above the boat capacity", async () => {
   assert.equal(calls.some((call) => call.path === "/api/experiences" && call.method === "POST"), false);
 });
 
+test("POST without maxGuests (as the owner form sends it) saves the route with the boat capacity", async () => {
+  const route = await routeModulePromise;
+  const body = createBody();
+  delete (body as Record<string, unknown>).maxGuests;
+  const { res, json, calls } = await runWithMockedCms(
+    async () => route.POST(await makeJsonRequest("POST", body)),
+    { ownerBoats: [ownerBoat({ capacity: 6 })] }
+  );
+
+  assert.equal(res.status, 201);
+  assert.equal(json.ok, true);
+  const createCall = calls.find((call) => call.path === "/api/experiences" && call.method === "POST");
+  assert.ok(createCall, "Strapi experience create was not reached");
+  assert.equal(createCall.body?.data?.max_guests, 6);
+});
+
+test("PATCH without maxGuests (as the owner form sends it) keeps the route at the boat capacity", async () => {
+  const route = await routeModulePromise;
+  const body = patchBody();
+  delete (body as Record<string, unknown>).maxGuests;
+  const { res, json, calls } = await runWithMockedCms(
+    async () => route.PATCH(await makeJsonRequest("PATCH", body)),
+    { ownerBoats: [ownerBoat({ capacity: 6 })] }
+  );
+
+  assert.equal(res.status, 200);
+  assert.equal(json.ok, true);
+  const updateCall = calls.find((call) => call.path === `/api/experiences/${experienceDocumentId}?status=draft`);
+  assert.ok(updateCall, "Strapi experience update was not reached");
+  assert.equal(updateCall.body?.data?.max_guests, 6);
+});
+
 test("POST rejects missing required route fields before ownership and CMS writes", async () => {
   const route = await routeModulePromise;
   const body = createBody({ title: "" });

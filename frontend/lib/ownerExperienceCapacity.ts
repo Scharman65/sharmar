@@ -15,21 +15,31 @@ function finiteInteger(value: unknown): number | null {
     : null;
 }
 
+function isMissing(value: unknown): boolean {
+  return value === null || value === undefined || (typeof value === "string" && !value.trim());
+}
+
+// Route guest limit. The owner form has no separate field: by product decision a route
+// takes the boat's capacity. An explicit value is still accepted when it fits the boat.
 export function validateRouteGuestLimit(
   maxGuestsValue: unknown,
   boatCapacityValue: unknown
 ): RouteGuestLimitValidation {
-  const maxGuests = finiteInteger(maxGuestsValue);
-  if (maxGuests === null || maxGuests < 1) {
-    return { ok: false, error: "maxGuests is required" };
-  }
-
   const boatCapacity = finiteInteger(boatCapacityValue);
   if (boatCapacity === null || boatCapacity < 1) {
     return {
       ok: false,
       error: "Boat capacity must be configured before saving routes",
     };
+  }
+
+  if (isMissing(maxGuestsValue)) {
+    return { ok: true, maxGuests: boatCapacity, boatCapacity };
+  }
+
+  const maxGuests = finiteInteger(maxGuestsValue);
+  if (maxGuests === null || maxGuests < 1) {
+    return { ok: false, error: "maxGuests is invalid" };
   }
 
   if (maxGuests > boatCapacity) {

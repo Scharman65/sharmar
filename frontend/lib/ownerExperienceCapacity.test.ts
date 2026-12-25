@@ -3,10 +3,22 @@ import test from "node:test";
 
 import { validateRouteGuestLimit } from "./ownerExperienceCapacity.ts";
 
-test("requires maxGuests", () => {
-  assert.deepEqual(validateRouteGuestLimit(null, 8), {
+test("missing maxGuests takes the boat capacity (the owner form has no such field)", () => {
+  for (const missing of [null, undefined, "", "  "]) {
+    assert.deepEqual(validateRouteGuestLimit(missing, 8), { ok: true, maxGuests: 8, boatCapacity: 8 });
+  }
+});
+
+test("rejects an explicit invalid maxGuests", () => {
+  for (const bad of [0, -2, 2.5, "abc"]) {
+    assert.deepEqual(validateRouteGuestLimit(bad, 8), { ok: false, error: "maxGuests is invalid" });
+  }
+});
+
+test("missing maxGuests still needs a configured boat capacity", () => {
+  assert.deepEqual(validateRouteGuestLimit(null, null), {
     ok: false,
-    error: "maxGuests is required",
+    error: "Boat capacity must be configured before saving routes",
   });
 });
 
