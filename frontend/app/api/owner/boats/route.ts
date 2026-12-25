@@ -154,6 +154,32 @@ async function strapiFetchJson(
   return { ok: true, status: res.status, json };
 }
 
+const MARINA_LOCALES = ["en", "ru", "sr-Latn-ME"] as const;
+
+/**
+ * The form sends the numeric id of the marina row it listed (a published row of one locale). Linking that id
+ * tied every boat version to that single row, so translated versions showed no marina (25.12.2026, fixed by the
+ * migration 20261226110000). Strapi 5 links a documentId to the row of the boat's own locale and status.
+ */
+async function resolveMarinaDocumentId(
+  marinaId: number,
+  preferredLocale: string,
+  token: string
+): Promise<string | null> {
+  const order = [preferredLocale, ...MARINA_LOCALES.filter((locale) => locale !== preferredLocale)];
+  for (const locale of order) {
+    const res = await strapiFetchJson(
+      `/api/locations?filters[id][$eq]=${marinaId}&fields[0]=documentId&pagination[pageSize]=1&locale=${encodeURIComponent(locale)}`,
+      { method: "GET" },
+      token
+    );
+    const rows = res.ok && isRecord(res.json) && Array.isArray(res.json.data) ? res.json.data : [];
+    const documentId = isRecord(rows[0]) && typeof rows[0].documentId === "string" ? rows[0].documentId.trim() : "";
+    if (documentId) return documentId;
+  }
+  return null;
+}
+
 function parseCreateBoatBody(body: unknown): { ok: true; data: ParsedCreateBoatBody } | { ok: false; error: string } {
   if (!isRecord(body)) {
     return { ok: false, error: "Invalid JSON body" };
@@ -506,6 +532,13 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const marinaDocumentId = p.homeMarinaId
+    ? await resolveMarinaDocumentId(p.homeMarinaId, p.locale || "en", serverToken)
+    : null;
+  if (p.homeMarinaId && !marinaDocumentId) {
+    return NextResponse.json({ error: "homeMarinaId is invalid", code: "home_marina_not_found" }, { status: 400 });
+  }
+
   const createPayload = {
     data: {
       title: p.title,
@@ -525,7 +558,7 @@ export async function POST(req: NextRequest) {
       min_rental_hours: p.minRentalHours ?? 1,
       sale_price: p.salePrice ?? null,
       owner_phone: p.ownerPhone ?? "",
-      ...(p.homeMarinaId ? { home_marina: p.homeMarinaId } : {}),
+      ...(marinaDocumentId ? { home_marina: marinaDocumentId } : {}),
       owner_user_id: me.id,
       currency: p.currency ?? "EUR",
       instant_booking: p.listingType === "rent" ? p.instantBooking : false,
@@ -724,6 +757,17 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
+  const boatLocale =
+    isRecord(ownedBoat) && typeof ownedBoat.locale === "string" && ownedBoat.locale.trim()
+      ? ownedBoat.locale.trim()
+      : p.locale || "en";
+  const marinaDocumentId = p.homeMarinaId
+    ? await resolveMarinaDocumentId(p.homeMarinaId, boatLocale, serverToken)
+    : null;
+  if (p.homeMarinaId && !marinaDocumentId) {
+    return NextResponse.json({ error: "homeMarinaId is invalid", code: "home_marina_not_found" }, { status: 400 });
+  }
+
   const updatePayload = {
     data: {
       title: p.title,
@@ -743,7 +787,7 @@ export async function PATCH(req: NextRequest) {
       min_rental_hours: p.minRentalHours ?? 1,
       sale_price: p.salePrice ?? null,
       owner_phone: p.ownerPhone ?? "",
-      ...(p.homeMarinaId ? { home_marina: p.homeMarinaId } : {}),
+      ...(marinaDocumentId ? { home_marina: marinaDocumentId } : {}),
       currency: p.currency ?? "EUR",
       instant_booking: p.listingType === "rent" ? p.instantBooking : false,
       moderation_status: editPlan.moderationStatus,
@@ -752,12 +796,7 @@ export async function PATCH(req: NextRequest) {
     },
   };
 
-  const locale =
-    isRecord(ownedBoat) &&
-    typeof ownedBoat.locale === "string" &&
-    ownedBoat.locale.trim()
-      ? ownedBoat.locale.trim()
-      : p.locale || "en";
+  const locale = boatLocale;
 
   const updateRes = await strapiFetchJson(
     `/api/boats/${encodeURIComponent(documentId)}?locale=${encodeURIComponent(locale)}&status=draft`,

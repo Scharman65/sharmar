@@ -1055,6 +1055,8 @@ export default function AdminBoatControlCenter({
                         ) : <p className="admin-muted">{missing[lang]}</p>}
                       </section>
 
+                      {/* A rejected or archived boat is not shown to guests: no "translate again" there (26.12.2026). */}
+                      {nextStep.category === "closed" ? null : (
                       <AdminAutoTranslation
                         lang={lang}
                         documentId={boat.documentId}
@@ -1070,6 +1072,7 @@ export default function AdminBoatControlCenter({
                           await onRefresh();
                         }}
                       />
+                      )}
 
                       {message ? <p className={message.includes("published") || message.includes("готов") ? "admin-success" : "admin-warning"} role="status">{message}</p> : null}
 
@@ -1414,7 +1417,7 @@ export default function AdminBoatControlCenter({
           scrollbar-width: thin;
         }
         .boat-table-head,
-        .boat-line summary {
+        .boat-line > summary {
           display: grid;
           grid-template-columns:
             minmax(200px, 1.6fr)
@@ -1436,12 +1439,12 @@ export default function AdminBoatControlCenter({
           border-radius: 8px;
           background: rgba(14, 18, 24, 0.92);
         }
-        .boat-line summary {
+        .boat-line > summary {
           cursor: pointer;
           list-style: none;
           padding: 11px 12px;
         }
-        .boat-line summary::-webkit-details-marker {
+        .boat-line > summary::-webkit-details-marker {
           display: none;
         }
         .boat-title {
@@ -1607,6 +1610,20 @@ export default function AdminBoatControlCenter({
           background: rgba(255, 209, 102, 0.035);
           padding: 10px 12px;
         }
+        /* 26.12.2026: the nested block took the boat row's grid and hid marker, so it did not look clickable. */
+        .boat-more-actions {
+          margin-top: 12px;
+          border-top: 1px solid rgba(255, 255, 255, 0.1);
+          padding-top: 10px;
+        }
+        .boat-more-actions > summary {
+          cursor: pointer;
+          font-weight: 700;
+          color: rgba(246, 243, 237, 0.78);
+        }
+        .boat-more-actions[open] > summary {
+          margin-bottom: 10px;
+        }
         .advanced-area > summary {
           cursor: pointer;
           font-weight: 800;
@@ -1624,7 +1641,7 @@ export default function AdminBoatControlCenter({
           .boat-table-head {
             display: none;
           }
-          .boat-line summary {
+          .boat-line > summary {
             grid-template-columns: repeat(2, minmax(0, 1fr));
             min-width: 0;
           }
@@ -1644,7 +1661,7 @@ export default function AdminBoatControlCenter({
           }
         }
         @media (max-width: 640px) {
-          .boat-line summary,
+          .boat-line > summary,
           .boat-action-row {
             grid-template-columns: 1fr;
           }

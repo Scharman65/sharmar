@@ -19,9 +19,11 @@ type BoatGalleryProps = {
   images?: GalleryImage[];
   title: string;
   slug: string;
+  /** Media id of the cover: the hero shows a resized copy (another URL), so the same file in images is skipped by id. */
+  coverId?: number | null;
 };
 
-export function BoatGallery({ heroImg, images = [], title, slug }: BoatGalleryProps) {
+export function BoatGallery({ heroImg, images = [], title, slug, coverId = null }: BoatGalleryProps) {
   const galleryImages = useMemo(() => {
     const list: GalleryImage[] = [];
 
@@ -35,12 +37,13 @@ export function BoatGallery({ heroImg, images = [], title, slug }: BoatGalleryPr
 
     for (const img of images) {
       if (!img?.url) continue;
+      if (heroImg?.src && coverId !== null && img.id === coverId) continue;
       if (list.some((x) => x.url === img.url)) continue;
       list.push(img);
     }
 
     return list;
-  }, [heroImg, images]);
+  }, [heroImg, images, coverId]);
 
   const [selectedUrl, setSelectedUrl] = useState<string | null>(
     galleryImages[0]?.url ?? null

@@ -43,7 +43,7 @@ export type Boat = {
   sale_price?: number | null;
   deposit?: number | null;
   currency?: string | null;
-  cover?: { url: string; alternativeText?: string | null } | null;
+  cover?: { id?: number | null; url: string; alternativeText?: string | null } | null;
   images?: { id: number; url: string; alternativeText?: string | null }[];
   purposes?: { id: number; title?: string | null }[];
   experiences?: {
@@ -208,7 +208,7 @@ function normalizeBoat(item: any): Boat | null {
           country: item.home_marina.country ?? null,
         }
       : null,
-    cover: item.cover ? { url: pickBestMediaUrl(item.cover)!, alternativeText: item.cover.alternativeText ?? null } : null,
+    cover: item.cover ? { id: typeof item.cover.id === "number" ? item.cover.id : null, url: pickBestMediaUrl(item.cover)!, alternativeText: item.cover.alternativeText ?? null } : null,
     images: Array.isArray(item.images)
       ? item.images.map((i: any) => ({ id: i.id, url: absolutizeUrl(i.url), alternativeText: i.alternativeText ?? null }))
       : [],

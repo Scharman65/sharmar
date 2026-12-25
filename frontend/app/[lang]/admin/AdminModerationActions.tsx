@@ -27,6 +27,33 @@ type ActionDefinition = {
   dangerous?: boolean;
 };
 
+// The saved message showed codes ("Новый статус: rejected", 26.12.2026); plain words per language.
+const STATUS_WORDS: Record<"ru" | "en" | "me", Record<string, string>> = {
+  ru: {
+    draft: "черновик", submitted: "отправлено на проверку", under_review: "на проверке", needs_changes: "нужна доработка",
+    approved: "одобрено", published: "опубликовано", rejected: "отклонено", archived: "в архиве",
+    new: "новый", email_verified: "email подтверждён", whatsapp_verified: "WhatsApp подтверждён",
+    documents_uploaded: "документы загружены", blocked: "заблокирован", updated: "обновлено",
+  },
+  en: {
+    draft: "draft", submitted: "submitted for review", under_review: "under review", needs_changes: "changes needed",
+    approved: "approved", published: "published", rejected: "rejected", archived: "archived",
+    new: "new", email_verified: "email confirmed", whatsapp_verified: "WhatsApp confirmed",
+    documents_uploaded: "documents uploaded", blocked: "blocked", updated: "updated",
+  },
+  me: {
+    draft: "nacrt", submitted: "poslato na provjeru", under_review: "na provjeri", needs_changes: "potrebne izmjene",
+    approved: "odobreno", published: "objavljeno", rejected: "odbijeno", archived: "u arhivi",
+    new: "novo", email_verified: "email potvrđen", whatsapp_verified: "WhatsApp potvrđen",
+    documents_uploaded: "dokumenti otpremljeni", blocked: "blokirano", updated: "ažurirano",
+  },
+};
+
+export function statusWords(lang: string, code: string): string {
+  const words = STATUS_WORDS[lang === "ru" || lang === "me" ? lang : "en"];
+  return words[code] ?? code;
+}
+
 const BOAT_ACTIONS: Record<string, ActionDefinition[]> = {
   submitted: [
     { id: "start_review" },
@@ -484,11 +511,10 @@ export default function AdminModerationActions({
 
       setComment("");
       setMessage(
-        `${ui.saved}: ${
-          json.moderationStatus ||
-          json.verificationStatus ||
-          "updated"
-        }.`
+        `${ui.saved}: ${statusWords(
+          lang,
+          json.moderationStatus || json.verificationStatus || "updated"
+        )}.`
       );
 
       await onComplete?.();

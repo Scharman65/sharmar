@@ -1,5 +1,6 @@
 "use client";
 
+import { ownerErrorText } from "@/lib/ownerErrorText";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
@@ -1570,7 +1571,7 @@ export default function OwnerDashboardClient() {
       setProfileMessage(pageCopy(lang).profileSaved);
       await refreshDashboard();
     } catch (err) {
-      setProfileError(err instanceof Error ? err.message : "profile_update_failed");
+      setProfileError(ownerErrorText(lang, err instanceof Error ? err.message : "profile_update_failed"));
     } finally {
       setProfileBusy(false);
     }
@@ -1597,7 +1598,7 @@ export default function OwnerDashboardClient() {
       setSecurityForm({ currentPassword: "", password: "", confirmPassword: "" });
       setTimeout(() => router.replace(`/${lang}/owner-login`), 900);
     } catch (err) {
-      setSecurityError(err instanceof Error ? err.message : "password_change_failed");
+      setSecurityError(ownerErrorText(lang, err instanceof Error ? err.message : "password_change_failed"));
     } finally {
       setSecurityBusy(false);
     }
@@ -1697,8 +1698,9 @@ export default function OwnerDashboardClient() {
       setEditingBoatDocumentId(null);
       return true;
     } catch (e) {
-      const message = e instanceof Error ? e.message : "boat_update_failed";
-      const field = boatFieldFromError(message);
+      const raw = e instanceof Error ? e.message : "boat_update_failed";
+      const field = boatFieldFromError(raw);
+      const message = ownerErrorText(lang, raw);
 
       setBoatEditError((prev) => ({
         ...prev,
@@ -1722,12 +1724,12 @@ export default function OwnerDashboardClient() {
     if (!file) return;
 
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      setExperienceError("Only JPG, PNG and WEBP images are allowed");
+      setExperienceError(lang === "ru" ? "Подходят только фото JPG, PNG или WEBP." : lang === "me" ? "Dozvoljene su samo JPG, PNG ili WEBP fotografije." : "Only JPG, PNG and WEBP images are allowed.");
       return;
     }
 
     if (file.size > 8 * 1024 * 1024) {
-      setExperienceError("Maximum file size is 8MB");
+      setExperienceError(lang === "ru" ? "Фото должно быть не больше 8 МБ." : lang === "me" ? "Fotografija može imati najviše 8 MB." : "The photo must be 8 MB or smaller.");
       return;
     }
 
@@ -1769,7 +1771,7 @@ export default function OwnerDashboardClient() {
         },
       }));
     } catch (err) {
-      setExperienceError(err instanceof Error ? err.message : "experience_cover_upload_failed");
+      setExperienceError(ownerErrorText(lang, err instanceof Error ? err.message : "experience_cover_upload_failed"));
     } finally {
       setExperienceUploadBusy((prev) => ({ ...prev, [boatId]: false }));
     }
@@ -1805,7 +1807,7 @@ export default function OwnerDashboardClient() {
 
       setBoatExperiences(grouped);
     } catch (err) {
-      setExperienceError(err instanceof Error ? err.message : "experience_load_failed");
+      setExperienceError(ownerErrorText(lang, err instanceof Error ? err.message : "experience_load_failed"));
     } finally {
       setExperienceLoading(false);
     }
@@ -1870,8 +1872,9 @@ export default function OwnerDashboardClient() {
 
       await loadOwnerExperiences();
     } catch (err) {
-      const message = err instanceof Error ? err.message : "experience_create_failed";
-      const field = experienceFieldFromError(message);
+      const raw = err instanceof Error ? err.message : "experience_create_failed";
+      const field = experienceFieldFromError(raw);
+      const message = ownerErrorText(lang, raw);
 
       setExperienceError(message);
       setExperienceFieldErrors((prev) => ({
@@ -1931,7 +1934,7 @@ export default function OwnerDashboardClient() {
       await loadOwnerExperiences();
     } catch (err) {
       // Shown above the route list; before, a failed delete was silent (the route just stayed).
-      setExperienceError(err instanceof Error ? err.message : "experience_delete_failed");
+      setExperienceError(ownerErrorText(lang, err instanceof Error ? err.message : "experience_delete_failed"));
     } finally {
       setExperienceDeletePending((prev) => ({ ...prev, [key]: false }));
     }
@@ -1953,7 +1956,7 @@ export default function OwnerDashboardClient() {
       // requests above are the persistence result and must remain authoritative.
       await loadOwnerExperiences();
     } catch (err) {
-      setExperienceError(err instanceof Error ? err.message : "save_all_failed");
+      setExperienceError(ownerErrorText(lang, err instanceof Error ? err.message : "save_all_failed"));
       setBoatEditSaving((prev) => ({ ...prev, [documentId]: false }));
     }
   }
@@ -2146,7 +2149,7 @@ useEffect(() => {
     } catch (err) {
       setActionError((prev) => ({
         ...prev,
-        [key]: err instanceof Error ? err.message : String(err),
+        [key]: ownerErrorText(lang, err instanceof Error ? err.message : String(err)),
       }));
     } finally {
       setProcessingAction((prev) => {

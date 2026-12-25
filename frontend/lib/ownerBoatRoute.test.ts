@@ -137,6 +137,7 @@ async function runWithMockedStrapi(
     ownedBoats?: unknown[];
     updateStatus?: number;
     updateJson?: unknown;
+    marinas?: Record<number, string>;
   } = {}
 ) {
   const previousFetch = globalThis.fetch;
@@ -194,6 +195,12 @@ async function runWithMockedStrapi(
         options.updateJson ?? { data: { id: 123, documentId } },
         { status: options.updateStatus ?? 200 }
       );
+    }
+
+    if (url.pathname === "/api/locations") {
+      const marinaId = Number(url.searchParams.get("filters[id][$eq]"));
+      const rows = (options.marinas ?? { 4: "marina-budva-doc" })[marinaId];
+      return response({ data: rows ? [{ id: marinaId, documentId: rows }] : [] });
     }
 
     if (url.pathname === "/api/boats" && call.method === "POST") {
@@ -268,7 +275,7 @@ test("PATCH accepts minRentalHours=8, preserves ownership, and updates Strapi pa
       min_rental_hours: 8,
       sale_price: null,
       owner_phone: "+382 67 000 000",
-      home_marina: 4,
+      home_marina: "marina-budva-doc",
       currency: "EUR",
       instant_booking: true,
       moderation_status: "draft",
@@ -355,4 +362,30 @@ test("submit-review writes moderation through the locale the boat exists in (no 
   assert.ok(put, "moderation update was not sent");
   assert.equal(put.path, `/api/boats/${documentId}?status=draft&locale=ru`);
   assert.equal((put.body as { data?: { moderation_status?: string } })?.data?.moderation_status, "submitted");
+});
+
+test("the marina is linked by documentId, looked up in the boat's own locale first (translated versions kept no marina)", async () => {
+  const route = await routeModulePromise;
+  const created = await runWithMockedStrapi(async () => route.POST(await makeRequest("POST", createBody({ locale: "ru", homeMarinaId: 4 }))));
+  assert.equal(created.res.status, 201);
+  const lookups = created.calls.filter((call) => call.path.startsWith("/api/locations"));
+  assert.equal(new URL(`http://x${lookups[0].path}`).searchParams.get("locale"), "ru");
+  const createCall = created.calls.find((call) => call.method === "POST" && call.path.startsWith("/api/boats"));
+  assert.equal((createCall?.body as any).data.home_marina, "marina-budva-doc");
+
+  const edited = await runWithMockedStrapi(async () => route.PATCH(await makeRequest("PATCH", patchBody({ homeMarinaId: 4 }))));
+  assert.equal(edited.res.status, 200);
+  const updateCall = edited.calls.find((call) => call.method === "PUT");
+  assert.equal((updateCall?.body as any).data.home_marina, "marina-budva-doc");
+});
+
+test("an unknown marina id is refused before anything is written", async () => {
+  const route = await routeModulePromise;
+  const result = await runWithMockedStrapi(
+    async () => route.POST(await makeRequest("POST", createBody({ homeMarinaId: 999 }))),
+    { marinas: {} }
+  );
+  assert.equal(result.res.status, 400);
+  assert.equal(result.json.code, "home_marina_not_found");
+  assert.equal(result.calls.some((call) => call.method === "POST" && call.path.startsWith("/api/boats")), false);
 });

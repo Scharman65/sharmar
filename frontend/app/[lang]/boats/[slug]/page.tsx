@@ -259,7 +259,8 @@ export default async function BoatPage({ params }: Props) {
     if (!Number.isFinite(n)) return null;
     const rounded = Math.round((n + Number.EPSILON) * 100) / 100;
     const formatted = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
-    return `${formatted} ${(boat as any)?.currency ?? ""}`.trim();
+    // EUR is the only currency (boat schema); the public fetch may leave the field out ("Цена от 55" seen 25.12).
+    return `${formatted} ${(boat as any)?.currency || "EUR"}`;
   };
 
   const rows: Array<{ label: string; value: string }> = [];
@@ -352,6 +353,7 @@ export default async function BoatPage({ params }: Props) {
         <BoatGallery
           heroImg={heroImg}
           images={(boat as any).images ?? []}
+          coverId={boat.cover?.url && heroImg?.src === boat.cover.url ? boat.cover.id ?? null : null}
           title={boat.title ?? slug}
           slug={slug}
         />

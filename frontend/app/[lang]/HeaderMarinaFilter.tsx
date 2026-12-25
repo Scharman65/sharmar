@@ -4,7 +4,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { Lang } from "@/i18n";
-import { fetchLocations } from "@/lib/strapi";
 type Location = { id: number; slug: string; name: string | null };
 
 function isRentOrSale(pathname: string): "rent" | "sale" | null {
@@ -32,13 +31,10 @@ export default function HeaderMarinaFilter({ lang }: { lang: Lang }) {
     (async () => {
       setLoading(true);
       try {
-        const qs = new URLSearchParams();
-        qs.set("sort", "slug:asc");
-        qs.set("pagination[pageSize]", "200");
-        qs.set("fields[0]", "name");
-        qs.set("fields[1]", "slug");
-
-        const rowsRaw = await fetchLocations(lang);
+        // Same-origin list: the CMS CORS list does not include Preview URLs.
+        const res = await fetch(`/api/locations?lang=${encodeURIComponent(lang)}`);
+        const body = res.ok ? await res.json() : null;
+        const rowsRaw: any[] = Array.isArray(body?.data) ? body.data : [];
         const rows: Location[] = (rowsRaw ?? []).map((l: any) => ({
           id: l.id,
           slug: l.slug,
