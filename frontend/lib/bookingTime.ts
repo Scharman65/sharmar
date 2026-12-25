@@ -24,7 +24,7 @@ function intlLocale(locale: string | null | undefined): string {
   return "en-GB";
 }
 
-// "22 December 2026 at 09:00 (Europe/Podgorica)". Invalid input is returned unchanged.
+// "22 December 2026 at 09:00 (Montenegro time)". Invalid input is returned unchanged.
 export function formatBookingDateTime(
   value: string | Date | null | undefined,
   locale: string | null | undefined,
@@ -43,14 +43,26 @@ export function formatBookingDateTime(
     hourCycle: "h23",
     timeZone: zone,
   }).format(date);
-  return `${text} (${zone})`;
+  return `${text} (${zoneLabel(zone, locale)})`;
+}
+
+// Readers see "(время Черногории)" like the CMS e-mails, not the technical zone name.
+const ZONE_LABELS: Record<string, Record<string, string>> = {
+  "Europe/Podgorica": { ru: "время Черногории", me: "crnogorsko vrijeme", en: "Montenegro time" },
+};
+
+export function zoneLabel(zone: string, locale: string | null | undefined): string {
+  const l = String(locale || "").trim().toLowerCase();
+  const labels = ZONE_LABELS[zone];
+  if (!labels) return zone;
+  return labels[l === "ru" || l === "me" ? l : "en"];
 }
 
 function dayKey(date: Date, zone: string): string {
   return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: zone }).format(date);
 }
 
-// "31 December 2026, 09:00–15:00 (Europe/Podgorica)" for a one-day trip; both full dates otherwise.
+// "31 December 2026, 09:00–15:00 (Montenegro time)" for a one-day trip; both full dates otherwise.
 export function formatBookingRange(
   start: string | Date | null | undefined,
   end: string | Date | null | undefined,
@@ -67,7 +79,7 @@ export function formatBookingRange(
     new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone }).format(d);
   if (dayKey(s, zone) === dayKey(e, zone)) {
     const day = new Intl.DateTimeFormat(loc, { day: "numeric", month: "long", year: "numeric", timeZone: zone }).format(s);
-    return `${day}, ${time(s)}–${time(e)} (${zone})`;
+    return `${day}, ${time(s)}–${time(e)} (${zoneLabel(zone, locale)})`;
   }
   const full = (d: Date) =>
     new Intl.DateTimeFormat(loc, {
@@ -79,5 +91,5 @@ export function formatBookingRange(
       hourCycle: "h23",
       timeZone: zone,
     }).format(d);
-  return `${full(s)} – ${full(e)} (${zone})`;
+  return `${full(s)} – ${full(e)} (${zoneLabel(zone, locale)})`;
 }

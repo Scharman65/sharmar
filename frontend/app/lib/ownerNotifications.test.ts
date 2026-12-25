@@ -178,8 +178,8 @@ test("short owner messages include required request details", () => {
 
 test("owner messages show local Podgorica time, not raw UTC", () => {
   const text = renderShortOwnerMessage(baseRequest);
-  assert.match(text, /From: 1 August 2026 at 12:00 \(Europe\/Podgorica\)/);
-  assert.match(text, /To: 1 August 2026 at 16:00 \(Europe\/Podgorica\)/);
+  assert.match(text, /From: 1 August 2026 at 12:00 \(Montenegro time\)/);
+  assert.match(text, /To: 1 August 2026 at 16:00 \(Montenegro time\)/);
   assert.doesNotMatch(text, /2026-08-01T10:00:00/);
 });
 
@@ -209,11 +209,11 @@ test("owner request email contains no guest contacts before payment", async () =
     assert.equal(text.includes(secret), false, secret);
   }
   assert.match(text, /Guest contact details will be shared after the booking fee is paid\./);
-  assert.match(text, /1 August 2026 at 12:00 \(Europe\/Podgorica\)/);
+  assert.match(text, /1 August 2026 at 12:00 \(Montenegro time\)/);
 });
 
 test("request-mode owner messages carry the response deadline in local time", () => {
   const text = renderShortOwnerMessage({ ...baseRequest, responseDueAt: "2026-07-30T18:00:00.000Z" });
-  assert.match(text, /Please respond by: 30 July 2026 at 20:00 \(Europe\/Podgorica\)/);
+  assert.match(text, /Please respond by: 30 July 2026 at 20:00 \(Montenegro time\)/);
   assert.doesNotMatch(renderShortOwnerMessage(baseRequest), /respond by/);
 });

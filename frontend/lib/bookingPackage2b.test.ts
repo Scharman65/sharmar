@@ -70,11 +70,11 @@ test("one short request number, derived from the public token", () => {
 test("one-day trips show the date once, with the time zone", () => {
   assert.equal(
     formatBookingRange("2026-12-31T08:00:00.000Z", "2026-12-31T14:00:00.000Z", "en"),
-    "31 December 2026, 09:00–15:00 (Europe/Podgorica)"
+    "31 December 2026, 09:00–15:00 (Montenegro time)"
   );
   assert.equal(
     formatBookingRange("2026-12-31T08:00:00.000Z", "2026-12-31T14:00:00.000Z", "ru"),
-    "31 декабря 2026 г., 09:00–15:00 (Europe/Podgorica)"
+    "31 декабря 2026 г., 09:00–15:00 (время Черногории)"
   );
   assert.match(formatBookingRange("2026-12-31T08:00:00.000Z", "2027-01-01T14:00:00.000Z", "en"), / – /);
   assert.equal(formatBookingRange(null, null, "en"), "");

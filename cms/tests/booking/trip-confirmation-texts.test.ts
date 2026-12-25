@@ -14,7 +14,7 @@ import { resendSender, tripEmailConfigFromEnv, tripLinkToken } from "../../src/a
 const base: TripContext = {
   bookingRequestId: 7, reference: "SH-ABCDEF12", boatTitle: "Oceanis 46", locationName: "Budva",
   tripStart: new Date("2027-01-15T09:00:00Z"), tripEnd: new Date("2027-01-15T15:00:00Z"),
-  peopleCount: 4, ownerAmount: 400, feeAmount: 50, currency: "EUR",
+  peopleCount: 4, ownerAmount: 1400, feeAmount: 50, currency: "EUR",
   guestName: "Anna", guestEmail: "g@example.test", guestPhone: null, guestLang: "en",
   ownerName: null, ownerEmail: "o@example.test", ownerPhone: "+382", ownerWhatsapp: "+382", ownerLang: "en",
 };
@@ -42,6 +42,7 @@ test("all three languages produce complete e-mails", () => {
       assert.ok(!/undefined|null|NaN/.test(m.text), `${lang}: no empty values`);
     }
     assert.ok(g!.text.includes("50 EUR"));
+    assert.ok(g!.text.includes("1 400 EUR"), "thousands are grouped like on the site");
     assert.ok(o!.text.includes("6"));
   }
   assert.equal(ownerRequestEmail({ ...base, ownerEmail: null }, "l", 6), null);

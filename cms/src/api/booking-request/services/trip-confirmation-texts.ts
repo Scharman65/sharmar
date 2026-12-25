@@ -53,8 +53,11 @@ export function tripWhen(start: Date, end: Date, lang: TripLang): string {
   return `${day}, ${time(start)}–${time(end)} (${zone})`;
 }
 
+// "1 400 EUR" with the same grouping in every language, like the site's e-mails and pages.
 function money(amount: number | null, currency: string): string | null {
-  return amount === null || !Number.isFinite(amount) ? null : `${amount} ${currency}`;
+  if (amount === null || !Number.isFinite(amount)) return null;
+  const text = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(amount).replace(/\s/g, " ");
+  return `${text} ${currency}`;
 }
 
 function lines(...items: Array<string | null | false | undefined>): string {
