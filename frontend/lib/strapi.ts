@@ -62,6 +62,9 @@ export type Boat = {
   featured_listing?: boolean | null;
   instant_booking?: boolean | null;
   reviewed_at?: string | null;
+  // Guest reviews (stage E): visible reviews only; added by the CMS to every boat it returns.
+  review_average?: number | null;
+  review_count?: number | null;
   isDemo?: boolean;
 };
 
@@ -72,6 +75,26 @@ async function strapiFetch<T>(path: string): Promise<T> {
   const res = await fetch(`${STRAPI_URL}${path}`, { cache: "no-store", headers });
   if (!res.ok) throw new Error(`Strapi request failed: ${res.status}`);
   return (await res.json()) as T;
+}
+
+// Guest reviews (stage E): visible reviews of a boat with its average; null when the CMS cannot answer.
+export async function fetchBoatReviews(documentId: string): Promise<{
+  average: number | null;
+  count: number;
+  reviews: import("@/lib/reviews").PublicReview[];
+} | null> {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(documentId)) return null;
+  try {
+    const data = await strapiFetch<any>(`/api/reviews/boat/${documentId}`);
+    if (!data?.ok || !Array.isArray(data.reviews)) return null;
+    return {
+      average: typeof data.average === "number" ? data.average : null,
+      count: Number(data.count) || 0,
+      reviews: data.reviews,
+    };
+  } catch {
+    return null;
+  }
 }
 
 function toStrapiLocale(locale?: string | null): string | null {
@@ -173,6 +196,8 @@ function normalizeBoat(item: any): Boat | null {
     featured_listing: item.featured_listing ?? false,
     instant_booking: item.instant_booking ?? false,
     reviewed_at: item.reviewed_at ?? null,
+    review_average: typeof item.review_average === "number" ? item.review_average : null,
+    review_count: typeof item.review_count === "number" ? item.review_count : 0,
     home_marina: item.home_marina
       ? {
           id: item.home_marina.id,

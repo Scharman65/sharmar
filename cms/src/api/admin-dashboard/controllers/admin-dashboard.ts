@@ -11,6 +11,7 @@ import {
   parseAdminBookingFilter,
 } from "../services/admin-bookings";
 import { buildAdminReport, parseReportLang, parseReportRange } from "../services/admin-reports";
+import { ReviewRejection, adminReviews, adminSetHidden } from "../../review/services/reviews";
 import {
   AdminClosedTimeRejection,
   adminBoatCalendar,
@@ -867,6 +868,52 @@ export default {
     });
     ctx.set("cache-control", "no-store");
     ctx.body = { ok: true, filter, now: now.toISOString(), ...result };
+  },
+
+  // Guest reviews for the admin: all of them, hidden ones too (stage E).
+  async reviewsList(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    ctx.set("cache-control", "no-store");
+    ctx.body = { ok: true, reviews: await adminReviews(strapi.db.connection) };
+  },
+
+  // Hide a review (reason required) or show it again; both go to the Log.
+  async reviewVisibility(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const body = ctx.request?.body || {};
+    const hidden = ctx.params?.action === "hide";
+    if (!hidden && ctx.params?.action !== "show") {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "invalid_action" };
+      return;
+    }
+    try {
+      const review = await adminSetHidden(strapi.db.connection, { reviewId: Number(ctx.params?.id), hidden, reason: body.reason });
+      const actor = typeof body.actor === "string" && body.actor.trim() ? body.actor.trim().slice(0, 160) : "sharmar-admin";
+      await strapi.db.query("api::moderation-event.moderation-event").create({
+        data: {
+          entity_type: "boat",
+          entity_document_id: review.boat_document_id,
+          entity_id: null,
+          action: hidden ? "review_hidden" : "review_shown",
+          previous_status: hidden ? "visible" : "hidden",
+          new_status: hidden ? "hidden" : "visible",
+          comment: hidden ? review.reason : null,
+          actor,
+          metadata: { review_id: review.id, rating: review.rating },
+          occurred_at: new Date().toISOString(),
+        },
+      });
+      ctx.set("cache-control", "no-store");
+      ctx.body = { ok: true, review };
+    } catch (err) {
+      if (err instanceof ReviewRejection) {
+        ctx.status = err.status;
+        ctx.body = { ok: false, code: err.code };
+        return;
+      }
+      throw err;
+    }
   },
 
   // Boat calendar for the admin: closed time and guest requests/bookings, no guest contacts (24.12.2026).

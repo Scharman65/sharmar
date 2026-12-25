@@ -48,3 +48,36 @@ test("admin closed time reads as a sentence with the boat and the days", () => {
   assert.equal(lines[0].sentence, "Админ закрыл время у лодки «Beneteau oceanis 46» (25 дек. 2026 г. – 31 мар. 2027 г.)");
   assert.equal(lines[0].comment, "Ремонт двигателя");
 });
+
+test("journal: hiding and restoring a guest review (stage E)", () => {
+  const lines = journalLines(
+    [
+      {
+        id: 7,
+        entity_type: "boat",
+        entity_document_id: "doc-A",
+        action: "review_hidden",
+        actor: "sharmar-admin",
+        comment: "оскорбления",
+        occurred_at: "2026-12-25T10:00:00.000Z",
+        metadata: { review_id: 3, rating: 2 },
+      },
+      {
+        id: 8,
+        entity_type: "boat",
+        entity_document_id: "doc-A",
+        action: "review_shown",
+        actor: "sharmar-admin",
+        occurred_at: "2026-12-25T11:00:00.000Z",
+        metadata: { review_id: 3, rating: 2 },
+      },
+    ],
+    { owners: {}, boats: { "doc-A": "Oceanis 46" }, routes: {} },
+    "ru",
+    new Date("2026-12-25T12:00:00Z")
+  );
+  // Newest first.
+  assert.equal(lines[0].sentence, "Админ вернул на сайт отзыв ★★☆☆☆ о лодке «Oceanis 46»");
+  assert.equal(lines[1].sentence, "Админ скрыл отзыв ★★☆☆☆ о лодке «Oceanis 46»");
+  assert.equal(lines[1].comment, "оскорбления");
+});

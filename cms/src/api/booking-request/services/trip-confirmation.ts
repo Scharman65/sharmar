@@ -4,6 +4,7 @@ import crypto from "crypto";
 
 import { hashOwnerToken } from "../../../utils/internalSecret";
 import { recordRequestEvent } from "./lifecycle-db";
+import { enqueueReviewInvites, reviewLink, reviewToken } from "../../review/services/reviews";
 import { ownerUserIdForRequest, pushToOwner, type PushSender } from "./owner-push";
 import {
   adminGuestCancelledEmail,
@@ -15,6 +16,7 @@ import {
   browseLink,
   guestAdminCancelledEmail,
   guestExpiredEmail,
+  guestReviewInviteEmail,
   ownerAdminCancelledEmail,
   ownerGuestCancelledEmail,
   ownerRequestEmail,
@@ -157,7 +159,8 @@ export type MessageKind =
   | "owner_admin_cancelled"
   | "owner_push_admin_cancelled"
   | "guest_owner_expired"
-  | "guest_payment_expired";
+  | "guest_payment_expired"
+  | "guest_review_invite";
 
 export async function enqueue(trx: Knexish, bookingRequestId: number, kinds: MessageKind[], now: Date): Promise<void> {
   for (const kind of kinds) {
@@ -237,10 +240,15 @@ export async function enqueueExpiryNotices(db: Knexish, now: Date): Promise<numb
 
 // Runs every minute whether or not e-mail is configured: deadlines must pass even when nobody opens the
 // request (before, a request expired only when someone looked at it). Sending stays in the trip cycle.
-export async function runExpiryCycle(db: Knexish, now: Date): Promise<{ expired: number; notices: number }> {
+export async function runExpiryCycle(
+  db: Knexish,
+  now: Date
+): Promise<{ expired: number; notices: number; reviewInvites: number }> {
   const r = rowsOf(await db.raw(`SELECT public.expire_booking_lifecycle() AS n`))[0];
   const notices = await enqueueExpiryNotices(db, now);
-  return { expired: Number(r?.n ?? 0), notices };
+  // Reviews (stage E): one invitation a few hours after a paid trip ended; sent by the trip cycle.
+  const reviewInvites = await enqueueReviewInvites(db, now);
+  return { expired: Number(r?.n ?? 0), notices, reviewInvites };
 }
 
 type TripRow = {
@@ -367,6 +375,11 @@ function buildMessage(kind: MessageKind, trip: TripRow, deps: DeliveryDeps): Ema
       if (trip.requestStatus !== expected || c.tripStart.getTime() <= deps.now.getTime()) return "skip";
       return guestExpiredEmail(c, kind === "guest_owner_expired" ? "owner" : "payment", browseLink(deps.siteUrl, c.guestLang));
     }
+    case "guest_review_invite": {
+      const tripOver = ["confirmed", "completed"].includes(trip.requestStatus) && c.tripEnd.getTime() <= deps.now.getTime();
+      if (!tripOver) return "skip";
+      return guestReviewInviteEmail(c, reviewLink(deps.siteUrl, c.guestLang, reviewToken(deps.secret, c.bookingRequestId)));
+    }
     case "admin_owner_not_opened": {
       const due = trip.responseDue;
       const stillWaiting =
@@ -375,6 +388,11 @@ function buildMessage(kind: MessageKind, trip: TripRow, deps: DeliveryDeps): Ema
       return deps.adminEmail ? adminNotOpenedEmail(c, deps.adminEmail, due, deps.siteUrl) : null;
     }
   }
+}
+
+// The guest already wrote a review (e.g. from the link of another e-mail): no invitation.
+async function reviewExists(db: Knexish, bookingRequestId: number): Promise<boolean> {
+  return rowsOf(await db.raw(`SELECT 1 FROM public.boat_reviews WHERE booking_request_id = ? LIMIT 1`, [bookingRequestId])).length > 0;
 }
 
 // 3. Send queued messages. Each one is locked, sent and marked in one transaction, so two runs never
@@ -410,6 +428,8 @@ export async function deliverPendingMessages(db: KnexWithTrx, deps: DeliveryDeps
       const kind = msg.kind as MessageKind;
       let result: SendResult | "skip" | "no_address" = "failed";
       if (!trip) {
+        result = "skip";
+      } else if (kind === "guest_review_invite" && (await reviewExists(trx, Number(msg.booking_request_id)))) {
         result = "skip";
       } else if (kind.startsWith("owner_push_")) {
         result = await deliverPush(trx, kind, trip, deps);

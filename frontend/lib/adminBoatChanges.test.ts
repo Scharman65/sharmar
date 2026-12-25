@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { boatChanges, draftAndPublished, draftModerationStatus } from "./adminBoatChanges.ts";
+import { boatChanges, draftAndPublished, draftModerationStatus, routeChanges } from "./adminBoatChanges.ts";
 import { boatNextStep } from "./adminBoatStatus.ts";
 
 const published = {
@@ -42,4 +42,17 @@ test("a live boat with changes needs the admin; with a request for changes it wa
   assert.match(waiting.text, /Гости видят прежнюю версию/);
   const fine = boatNextStep({ moderationStatus: "published", published: true, issues: [], draftStatus: "published" }, "ru");
   assert.equal(fine.category, "published");
+});
+
+test("route changes of a live boat: changed fields and new routes", () => {
+  const pub = { locale: "ru", publishedAt: "2026-07-29T10:00:00.000Z", title: "Петровац", price: 500, duration_hours: 6, max_guests: 8, short_description: "Виды" };
+  const routes = [
+    { rows: [pub, { ...pub, publishedAt: null, price: 550, short_description: "Виды и ресторан" }] },
+    { rows: [{ locale: "ru", publishedAt: null, title: "Будва", price: 700 }] },
+    { rows: [pub, { ...pub, publishedAt: null }] },
+  ];
+  assert.deepEqual(routeChanges(routes, "ru", "ru"), [
+    "Маршрут «Петровац»: цена 500 → 550, описание изменено",
+    "Новый маршрут «Будва»",
+  ]);
 });

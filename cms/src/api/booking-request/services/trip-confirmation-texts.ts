@@ -508,6 +508,59 @@ export function guestExpiredEmail(c: TripContext, why: "owner" | "payment", brow
   };
 }
 
+// ---- Review invitation after the trip (stage E, 24.12.2026) ---------------------------------------
+
+const REVIEW_COPY = {
+  ru: {
+    subject: (c: TripContext) => `Как прошла прогулка на ${c.boatTitle}?`,
+    body: "Спасибо, что выбрали Sharmar! Расскажите, как прошла поездка: оценка и пара слов помогут другим гостям и владельцу лодки.",
+    cta: "Оставить отзыв (1 минута)",
+    note: "Ссылка действует 60 дней. Отзыв увидят на странице лодки; ваша фамилия и контакты не показываются.",
+    hello: (name: string | null) => (name ? `Здравствуйте, ${name}!` : "Здравствуйте!"),
+    boat: "Лодка", when: "Дата и время", ref: "Номер",
+  },
+  me: {
+    subject: (c: TripContext) => `Kako je prošla vožnja na ${c.boatTitle}?`,
+    body: "Hvala što ste izabrali Sharmar! Recite nam kako je prošla vožnja: ocjena i par riječi pomoći će drugim gostima i vlasniku plovila.",
+    cta: "Ostavite recenziju (1 minut)",
+    note: "Link važi 60 dana. Recenzija će biti na stranici plovila; vaše prezime i kontakti se ne prikazuju.",
+    hello: (name: string | null) => (name ? `Zdravo, ${name}!` : "Zdravo!"),
+    boat: "Plovilo", when: "Datum i vrijeme", ref: "Broj",
+  },
+  en: {
+    subject: (c: TripContext) => `How was your trip on ${c.boatTitle}?`,
+    body: "Thank you for choosing Sharmar! Tell us how the trip went: a rating and a few words help other guests and the boat owner.",
+    cta: "Leave a review (1 minute)",
+    note: "The link works for 60 days. The review appears on the boat page; your surname and contacts are not shown.",
+    hello: (name: string | null) => (name ? `Hello ${name},` : "Hello,"),
+    boat: "Boat", when: "Date and time", ref: "Number",
+  },
+} as const;
+
+export function guestReviewInviteEmail(c: TripContext, link: string): EmailMessage | null {
+  if (!c.guestEmail) return null;
+  const t = REVIEW_COPY[c.guestLang];
+  return {
+    to: c.guestEmail,
+    subject: t.subject(c),
+    text: lines(
+      t.hello(c.guestName ? c.guestName.split(/\s+/)[0] : null),
+      "",
+      t.body,
+      "",
+      `${t.boat}: ${c.boatTitle}`,
+      `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.guestLang)}`,
+      `${t.ref}: ${c.reference}`,
+      "",
+      `${t.cta}: ${link}`,
+      "",
+      t.note,
+      "",
+      "Sharmar"
+    ),
+  };
+}
+
 // ---- Push notifications to the owner (free stage, layer 2) ------------------------------------
 
 export type PushKind = "new_request" | "trip" | "guest_cancelled" | "admin_cancelled" | "test";

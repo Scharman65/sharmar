@@ -23,6 +23,7 @@ const MIGRATIONS = [
   "20261223180000-owner-not-opened-alert.js",
   "20261223200000-owner-push.js",
   "20261224090000-admin-booking-actions.js",
+  "20261225110000-boat-reviews.js",
   "20261225090000-expiry-guest-notices.js",
 ];
 
@@ -173,7 +174,7 @@ test("deadlines pass every minute, the time is freed, the guest is told once", {
     const checkout = await addRequest(knex, { status: "awaiting_payment", payInMinutes: 10, startInHours: 80, holdMinutes: 10 });
 
     const first = await runExpiryCycle(knex, NOW);
-    assert.deepEqual(first, { expired: 2, notices: 2 });
+    assert.deepEqual(first, { expired: 2, notices: 2, reviewInvites: 0 });
     assert.equal(await statusOf(knex, silent), "owner_expired");
     assert.equal(await statusOf(knex, unpaid), "payment_expired");
     assert.equal(await slotOf(knex, silent), "expired");
@@ -186,7 +187,7 @@ test("deadlines pass every minute, the time is freed, the guest is told once", {
     assert.ok(!(await kindsOf(knex)).some((m: any) => m.id === old), "a request that expired before the change gets no e-mail");
 
     // The next minute: nothing new, nothing twice.
-    assert.deepEqual(await runExpiryCycle(knex, plus(MIN)), { expired: 0, notices: 0 });
+    assert.deepEqual(await runExpiryCycle(knex, plus(MIN)), { expired: 0, notices: 0, reviewInvites: 0 });
 
     const sent: Array<{ to: string; subject: string; text: string }> = [];
     const counts = await deliverPendingMessages(knex, {

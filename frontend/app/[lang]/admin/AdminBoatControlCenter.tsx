@@ -27,7 +27,7 @@ import AdminCrudManager from "./AdminCrudManager";
 import AdminAutoTranslation from "./AdminAutoTranslation";
 import AdminBoatCalendar from "./AdminBoatCalendar";
 import AdminBoatRequestChanges from "./AdminBoatRequestChanges";
-import { boatChanges, draftAndPublished, draftModerationStatus } from "@/lib/adminBoatChanges";
+import { boatChanges, draftAndPublished, draftModerationStatus, routeChanges } from "@/lib/adminBoatChanges";
 import { translationProblemLines, type TranslationJob } from "@/lib/adminAutoTranslation";
 import { vesselTypeLabel } from "@/lib/boatClassification";
 import { bookingReference } from "@/lib/bookingReference";
@@ -849,7 +849,9 @@ export default function AdminBoatControlCenter({
                 const isLive = boat.rows.some((item) => Boolean(asText(item.publishedAt ?? item.published_at)));
                 const draftStatus = draftModerationStatus(boat.rows);
                 const pair = isLive ? draftAndPublished(boat.rows, strapiLocaleFromLang(lang)) : { draft: null, published: null };
-                const liveChanges = boatChanges(pair.draft, pair.published, adminLang);
+                const liveChanges = isLive
+                  ? [...boatChanges(pair.draft, pair.published, adminLang), ...routeChanges(boat.routes, strapiLocaleFromLang(lang), adminLang)]
+                  : [];
                 return (
                   <details className="boat-line" key={boat.documentId} open={initiallyOpen(row)}>
                     <summary aria-label={`${summaryTitle}. ${nextStep.text}`}>

@@ -70,6 +70,18 @@ export default {
     },
     {
       method: "GET",
+      path: "/admin-dashboard/reviews",
+      handler: "admin-dashboard.reviewsList",
+      config: { auth: false },
+    },
+    {
+      method: "POST",
+      path: "/admin-dashboard/reviews/:id/:action",
+      handler: "admin-dashboard.reviewVisibility",
+      config: { auth: false },
+    },
+    {
+      method: "GET",
       path: "/admin-dashboard/reports",
       handler: "admin-dashboard.reports",
       config: { auth: false },

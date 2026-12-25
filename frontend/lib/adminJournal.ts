@@ -24,6 +24,8 @@ const ACTIONS: Record<AdminLang, Record<string, string>> = {
     publish_logical_boat: "опубликовал со всеми языками и маршрутами",
     admin_closed_time: "закрыл время",
     admin_opened_time: "открыл время",
+    review_hidden: "скрыл отзыв",
+    review_shown: "вернул на сайт отзыв",
   },
   en: {
     start_review: "started reviewing",
@@ -39,6 +41,8 @@ const ACTIONS: Record<AdminLang, Record<string, string>> = {
     publish_logical_boat: "published with all languages and routes:",
     admin_closed_time: "closed time",
     admin_opened_time: "opened time",
+    review_hidden: "hid a review",
+    review_shown: "restored a review",
   },
   me: {
     start_review: "preuzeo na provjeru",
@@ -54,6 +58,8 @@ const ACTIONS: Record<AdminLang, Record<string, string>> = {
     publish_logical_boat: "objavio sa svim jezicima i rutama:",
     admin_closed_time: "zatvorio vrijeme",
     admin_opened_time: "otvorio vrijeme",
+    review_hidden: "sakrio recenziju",
+    review_shown: "vratio na sajt recenziju",
   },
 };
 
@@ -90,6 +96,15 @@ function closedTimeObject(metadata: unknown, name: string, lang: AdminLang): str
   return `${boat} «${name}»${period}`;
 }
 
+// "(★★☆☆☆) о лодке «Oceanis»" for hiding or restoring a guest review (stage E).
+function reviewObject(metadata: unknown, name: string, lang: AdminLang): string {
+  const m = metadata && typeof metadata === "object" ? (metadata as JsonRecord) : {};
+  const rating = Number(m.rating);
+  const stars = Number.isInteger(rating) && rating >= 1 && rating <= 5 ? `${"★".repeat(rating)}${"☆".repeat(5 - rating)} ` : "";
+  const about = lang === "ru" ? "о лодке" : lang === "me" ? "o plovilu" : "about boat";
+  return `${stars}${about} «${name}»`;
+}
+
 export function journalLines(
   events: JsonRecord[],
   names: { owners: Record<string, string>; boats: Record<string, string>; routes: Record<string, string> },
@@ -115,7 +130,9 @@ export function journalLines(
           ? `«${name || SOMEONE[lang]}»`
           : action === "admin_closed_time" || action === "admin_opened_time"
             ? closedTimeObject(event.metadata, name || SOMEONE[lang], lang)
-            : `${NOUNS[lang][kind]} «${name || SOMEONE[lang]}»`;
+            : action === "review_hidden" || action === "review_shown"
+              ? reviewObject(event.metadata, name || SOMEONE[lang], lang)
+              : `${NOUNS[lang][kind]} «${name || SOMEONE[lang]}»`;
       const valid = !Number.isNaN(at.getTime());
       const key = valid ? dayKey(at) : "";
       const day = !valid

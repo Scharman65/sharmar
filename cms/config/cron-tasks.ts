@@ -19,8 +19,10 @@ export default {
       expiryCycleRunning = true;
       try {
         const result = await runExpiryCycle(strapi.db.connection, new Date());
-        if (result.expired || result.notices) {
-          strapi.log.info(`[booking-expiry] expired=${result.expired} guest_notices=${result.notices}`);
+        if (result.expired || result.notices || result.reviewInvites) {
+          strapi.log.info(
+            `[booking-expiry] expired=${result.expired} guest_notices=${result.notices} review_invites=${result.reviewInvites}`
+          );
         }
       } catch (err: any) {
         strapi.log.error(`[booking-expiry] cycle failed: ${err?.message || err}`);

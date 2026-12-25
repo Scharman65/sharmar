@@ -21,13 +21,15 @@ import AdminTodaySection from "./AdminTodaySection";
 import AdminOwnersSection from "./AdminOwnersSection";
 import AdminJournalSection from "./AdminJournalSection";
 import AdminReportsSection from "./AdminReportsSection";
+import AdminReviewsSection from "./AdminReviewsSection";
 
 type Section = "overview" | "bookings" | "owners" | "documents" | "boats" | "routes" | "media" | "translations" | "reports" | "events";
-type BoatsTab = "boats" | "routes" | "media" | "translations";
+type BoatsTab = "boats" | "routes" | "media" | "translations" | "reviews";
 const MAIN_SECTIONS: Section[] = ["overview", "bookings", "owners", "boats", "reports", "events"];
-const BOATS_TABS: BoatsTab[] = ["boats", "routes", "media", "translations"];
+const BOATS_TABS: BoatsTab[] = ["boats", "routes", "media", "translations", "reviews"];
 
 const boatsPhotosLabel = { ru: "Фото", en: "Photos", me: "Fotografije" } as const;
+const boatsReviewsLabel = { ru: "Отзывы", en: "Reviews", me: "Recenzije" } as const;
 
 /** Old links (?section=documents / routes / media / translations) open the merged sections. */
 function normalizeSection(section: Section): { section: Section; boatsTab: BoatsTab | null } {
@@ -1055,7 +1057,13 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
                 <nav className="admin-subnav" aria-label={ui.sections.boats}>
                   {BOATS_TABS.map((tab) => (
                     <button key={tab} type="button" className={boatsSub === tab ? "active" : ""} onClick={() => setBoatsSub(tab)}>
-                      {tab === "boats" ? ui.sections.boats : tab === "media" ? boatsPhotosLabel[lang === "ru" || lang === "me" ? lang : "en"] : ui.sections[tab]}
+                      {tab === "boats"
+                        ? ui.sections.boats
+                        : tab === "media"
+                          ? boatsPhotosLabel[lang === "ru" || lang === "me" ? lang : "en"]
+                          : tab === "reviews"
+                            ? boatsReviewsLabel[lang === "ru" || lang === "me" ? lang : "en"]
+                            : ui.sections[tab]}
                     </button>
                   ))}
                 </nav>
@@ -1215,6 +1223,13 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
 
               {active === "boats" && boatsSub === "translations" ? (
                 <AdminTranslationsSection lang={lang} logicalBoats={logicalBoats} onRefresh={loadDashboard} />
+              ) : null}
+
+              {active === "boats" && boatsSub === "reviews" ? (
+                <AdminReviewsSection
+                  lang={lang === "ru" || lang === "me" ? lang : "en"}
+                  canAct={session.permissions.includes("moderation")}
+                />
               ) : null}
 
               {active === "events" ? (

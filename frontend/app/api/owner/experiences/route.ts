@@ -188,7 +188,9 @@ function getBoatOwnerId(boat: JsonObject): number | null {
   return extractNumberId(boat.owner_user_id);
 }
 
-async function getOwnerBoat(boatId: number, ownerId: number, serverToken: string) {
+// The boat is matched by its row id or by its document: a boat has draft and published rows in several
+// languages, and the route may point to another row of the same boat than the owner's list (24.12.2026).
+async function getOwnerBoat(boatId: number, ownerId: number, serverToken: string, boatDocumentId?: string | null) {
   const res = await strapiJson(
     `/api/owner/boats-by-user?user_id=${ownerId}`,
     { method: "GET" },
@@ -200,7 +202,11 @@ async function getOwnerBoat(boatId: number, ownerId: number, serverToken: string
   }
 
   const rows = isRecord(res.json) && Array.isArray(res.json.boats) ? res.json.boats : [];
-  const boat = rows.find((item) => isRecord(item) && extractNumberId(item.id) === boatId) as JsonObject | undefined;
+  const boat = rows.find(
+    (item) =>
+      isRecord(item) &&
+      (extractNumberId(item.id) === boatId || (Boolean(boatDocumentId) && asString(item.documentId) === boatDocumentId))
+  ) as JsonObject | undefined;
 
   if (!boat) {
     return { ok: false as const, status: 403, error: "Boat does not belong to owner" };
@@ -211,6 +217,26 @@ async function getOwnerBoat(boatId: number, ownerId: number, serverToken: string
   }
 
   return { ok: true as const, boat };
+}
+
+// A new or changed route of a boat that is live in the catalogue sends the boat to review (24.12.2026): the
+// admin gets the signal, the automatic translation runs, guests keep the published routes until approval.
+async function sendLiveBoatToReview(boat: JsonObject, serverToken: string): Promise<boolean> {
+  if (boat.is_live !== true) return false;
+  const status = asString(boat.moderation_status) || "draft";
+  if (status === "submitted" || status === "under_review" || status === "archived") return status !== "archived";
+  const documentId = asString(boat.documentId);
+  const locale = asString(boat.locale) || "en";
+  if (!documentId) return false;
+  const res = await strapiJson(
+    `/api/boats/${encodeURIComponent(documentId)}?locale=${encodeURIComponent(locale)}&status=draft`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ data: { moderation_status: "submitted", submitted_for_review_at: new Date().toISOString() } }),
+    },
+    serverToken
+  );
+  return res.ok;
 }
 
 function getExperienceStableKey(experience: unknown): string | null {
@@ -369,7 +395,7 @@ async function loadOwnedExperience(documentId: string, ownerId: number, serverTo
   const boat = isRecord(row.boat) ? row.boat : null;
   const boatId = boat ? extractNumberId(boat.id) : null;
   if (boatId === null) return { ok: false as const, status: 409, error: "Experience boat relation is missing" };
-  const ownerBoat = await getOwnerBoat(boatId, ownerId, serverToken);
+  const ownerBoat = await getOwnerBoat(boatId, ownerId, serverToken, boat ? asString(boat.documentId) : null);
   if (!ownerBoat.ok) return { ok: false as const, status: ownerBoat.status, error: ownerBoat.error };
   return { ok: true as const, row, boatId, boat: ownerBoat.boat };
 }
@@ -422,7 +448,11 @@ export async function PATCH(req: NextRequest) {
   };
   const updated = await strapiJson(`/api/experiences/${encodeURIComponent(documentId)}?status=draft`, { method: "PUT", body: JSON.stringify(payload) }, serverToken);
   if (!updated.ok) return NextResponse.json({ ok: false, error: "Strapi update experience failed", status: updated.status, details: updated.json }, { status: 502 });
-  return NextResponse.json({ ok: true, experience: isRecord(updated.json) ? updated.json.data ?? null : null }, { status: 200, headers: { "cache-control": "no-store" } });
+  const boatSentForReview = await sendLiveBoatToReview(owned.boat, serverToken);
+  return NextResponse.json(
+    { ok: true, experience: isRecord(updated.json) ? updated.json.data ?? null : null, boat_sent_for_review: boatSentForReview },
+    { status: 200, headers: { "cache-control": "no-store" } }
+  );
 }
 
 export async function DELETE(req: NextRequest) {
@@ -565,11 +595,13 @@ export async function POST(req: NextRequest) {
   }
 
   const createdExperience = isRecord(createRes.json) ? createRes.json.data ?? null : null;
+  const boatSentForReview = await sendLiveBoatToReview(boatRes.boat, serverToken);
 
   return NextResponse.json(
     {
       ok: true,
       experience: createdExperience,
+      boat_sent_for_review: boatSentForReview,
       boat: {
         id: p.boatId,
         documentId: asString(boatRes.boat.documentId),

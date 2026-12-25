@@ -2,6 +2,7 @@ import type { Boat } from "@/lib/strapi";
 import { applyMarketplaceFee, toPriceNumber } from "@/lib/pricing";
 import { catalogUnits } from "@/lib/boatLabels";
 import type { Lang } from "@/i18n";
+import { ratingBadge } from "@/lib/reviews";
 
 type Props = {
   boat: Boat;
@@ -16,6 +17,8 @@ function money(value?: number | null) {
 export function BoatCardSpecs({ boat, lang }: Props) {
   const units = catalogUnits(lang);
   const specs: string[] = [];
+  const rating = ratingBadge(boat.review_average, boat.review_count);
+  if (rating) specs.push(rating);
 
   if (typeof boat.length_m === "number") specs.push(`${boat.length_m} ${units.meters}`);
   if (typeof boat.engine_hp === "number") specs.push(`${boat.engine_hp} ${units.horsepower}`);

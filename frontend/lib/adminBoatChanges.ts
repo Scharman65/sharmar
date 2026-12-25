@@ -88,3 +88,35 @@ export function draftModerationStatus(rows: JsonRecord[]): string {
   const draft = rows.find((row) => !String(row.publishedAt ?? row.published_at ?? "").trim());
   return String(draft?.moderation_status ?? "").trim();
 }
+
+// Routes of a live boat: changed fields per route, new routes (no published version yet).
+const ROUTE_LABELS: Record<AdminLang, Record<string, string>> = {
+  ru: { route: "Маршрут", newRoute: "Новый маршрут", title: "название", price: "цена", duration_hours: "часов", max_guests: "гостей", short_description: "описание изменено" },
+  en: { route: "Route", newRoute: "New route", title: "title", price: "price", duration_hours: "hours", max_guests: "guests", short_description: "description changed" },
+  me: { route: "Ruta", newRoute: "Nova ruta", title: "naziv", price: "cijena", duration_hours: "sati", max_guests: "gostiju", short_description: "opis je izmijenjen" },
+};
+
+export function routeChanges(routes: Array<{ rows: JsonRecord[] }>, preferredLocale: string, lang: AdminLang): string[] {
+  const t = LABELS[lang];
+  const r = ROUTE_LABELS[lang];
+  const out: string[] = [];
+  for (const route of routes) {
+    const { draft, published } = draftAndPublished(route.rows, preferredLocale);
+    const anyDraft = draft ?? route.rows.find((row) => !String(row.publishedAt ?? row.published_at ?? "").trim()) ?? null;
+    const anyPublished = route.rows.some((row) => Boolean(String(row.publishedAt ?? row.published_at ?? "").trim()));
+    if (!anyPublished) {
+      if (anyDraft) out.push(`${r.newRoute} «${value(anyDraft, "title") || t.none}»`);
+      continue;
+    }
+    if (!draft || !published) continue;
+    const parts: string[] = [];
+    for (const key of ["title", "price", "duration_hours", "max_guests"] as const) {
+      const a = value(published, key);
+      const b = value(draft, key);
+      if (a !== b) parts.push(`${r[key]} ${a || t.none} → ${b || t.none}`);
+    }
+    if (value(published, "short_description") !== value(draft, "short_description")) parts.push(r.short_description);
+    if (parts.length) out.push(`${r.route} «${value(published, "title") || t.none}»: ${parts.join(", ")}`);
+  }
+  return out;
+}

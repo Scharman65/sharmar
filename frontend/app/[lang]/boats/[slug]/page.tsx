@@ -5,6 +5,7 @@ export const revalidate = 0;
 import { getBoatCardImage } from "@/lib/media";
 import { BoatGallery } from "@/components/boat/BoatGallery";
 import { AvailabilityCalendar } from "@/components/boat/AvailabilityCalendar";
+import { BoatReviews } from "@/components/boat/BoatReviews";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -667,6 +668,8 @@ export default async function BoatPage({ params }: Props) {
             </div>
           </div>
         ) : null}
+
+        {(boat as any).listing_type === "sale" ? null : <BoatReviews lang={lang} documentId={boat.documentId} />}
 
         <div className="actions">
           <Link className="button secondary" href={`/${lang}/boats`}>

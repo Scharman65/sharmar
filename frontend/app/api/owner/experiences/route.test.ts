@@ -259,6 +259,10 @@ async function runWithMockedCms(handler: () => Promise<Response>, options: RunOp
       );
     }
 
+    if (url.pathname === `/api/boats/${boatDocumentId}` && call.method === "PUT") {
+      return response({ data: { documentId: boatDocumentId } });
+    }
+
     if (url.pathname === "/api/booking-requests") {
       return response({ data: options.bookingDependencies ?? [] });
     }
@@ -538,4 +542,41 @@ test("POST creates new routes inactive and unpublished", async () => {
   const createCall = calls.find((call) => call.path === "/api/experiences" && call.method === "POST");
   assert.equal(createCall?.body?.data?.is_active, false);
   assert.equal(createCall?.body?.data?.publishedAt, null);
+});
+
+// A new or changed route of a live boat sends the boat to review; a boat not yet published is left alone
+// (24.12.2026). The route may point to another row of the same boat than the owner's list.
+test("a new route of a live boat sends the boat to review", async () => {
+  const route = await routeModulePromise;
+  const { res, json, calls } = await runWithMockedCms(
+    async () => route.POST(await makeJsonRequest("POST", createBody())),
+    { ownerBoats: [ownerBoat({ is_live: true, moderation_status: "published" })] }
+  );
+  assert.equal(res.status, 201);
+  assert.equal(json.boat_sent_for_review, true);
+  const resubmit = calls.find((call) => call.path.startsWith(`/api/boats/${boatDocumentId}?`) && call.method === "PUT");
+  assert.ok(resubmit, "the live boat was not sent to review");
+  assert.match(resubmit.path, /status=draft/);
+  assert.equal((resubmit.body as any)?.data?.moderation_status, "submitted");
+});
+
+test("a route of a boat that is not published does not touch the boat", async () => {
+  const route = await routeModulePromise;
+  const { json, calls } = await runWithMockedCms(async () => route.POST(await makeJsonRequest("POST", createBody())));
+  assert.equal(json.boat_sent_for_review, false);
+  assert.equal(calls.some((call) => call.path.startsWith(`/api/boats/${boatDocumentId}`) && call.method === "PUT"), false);
+});
+
+test("a changed route of a live boat already under review is not sent twice; another boat row still matches", async () => {
+  const route = await routeModulePromise;
+  const { res, json, calls } = await runWithMockedCms(
+    async () => route.PATCH(await makeJsonRequest("PATCH", patchBody())),
+    {
+      // The owner's list has the draft row 77; the route points to row 123 of the same boat.
+      ownerBoats: [ownerBoat({ id: 77, is_live: true, moderation_status: "submitted" })],
+    }
+  );
+  assert.equal(res.status, 200);
+  assert.equal(json.boat_sent_for_review, true);
+  assert.equal(calls.some((call) => call.path.startsWith(`/api/boats/${boatDocumentId}`) && call.method === "PUT"), false);
 });

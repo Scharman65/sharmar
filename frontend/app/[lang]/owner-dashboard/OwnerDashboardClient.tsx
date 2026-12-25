@@ -6,6 +6,7 @@ import type { CSSProperties } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { MARKETPLACE_FEE_RATE, applyMarketplaceFee } from "@/lib/pricing";
 import { OwnerAvailabilityCalendar } from "@/components/owner/OwnerAvailabilityCalendar";
+import OwnerReviewsSection from "./OwnerReviewsSection";
 import {
   GUEST_SLOT_LABELS,
   blackoutErrorText,
@@ -1196,6 +1197,8 @@ export default function OwnerDashboardClient() {
   const [boatExperiences, setBoatExperiences] = useState<Record<string, OwnerExperience[]>>({});
   const [experienceLoading, setExperienceLoading] = useState(false);
   const [experienceError, setExperienceError] = useState<string | null>(null);
+  // After a new route on a live boat: the boat went to review, guests keep the published routes (24.12.2026).
+  const [experienceNotice, setExperienceNotice] = useState<Record<number, string>>({});
   const [experienceBusy, setExperienceBusy] = useState<Record<number, boolean>>({});
   const [experienceUploadBusy, setExperienceUploadBusy] = useState<Record<number, boolean>>({});
   const [experienceForm, setExperienceForm] = useState<Record<number, ExperienceFormState>>({});
@@ -1848,6 +1851,20 @@ export default function OwnerDashboardClient() {
       setExperienceForm((prev) => ({
         ...prev,
         [boatId]: defaultExperienceForm(),
+      }));
+      setExperienceNotice((prev) => ({
+        ...prev,
+        [boatId]: json?.boat_sent_for_review === true
+          ? lang === "ru"
+            ? "Маршрут добавлен и отправлен на проверку. Гости увидят его после одобрения администратором."
+            : lang === "me"
+              ? "Ruta je dodata i poslata na provjeru. Gosti će je vidjeti nakon odobrenja administratora."
+              : "Route added and sent for review. Guests will see it after the admin approves it."
+          : lang === "ru"
+            ? "Маршрут добавлен."
+            : lang === "me"
+              ? "Ruta je dodata."
+              : "Route added.",
       }));
 
       await loadOwnerExperiences();
@@ -3241,6 +3258,9 @@ useEffect(() => {
                                 >
                                   {copy.saveRoute}
                                 </button>
+                                {experienceNotice[Number(boat.id)] ? (
+                                  <p className="kicker" style={{ margin: 0, color: "#15803d" }}>{experienceNotice[Number(boat.id)]}</p>
+                                ) : null}
                               </div>
                             ) : shouldShowOwnerRouteLimitMessage(
                               boat,
@@ -3499,6 +3519,8 @@ useEffect(() => {
                 <p className="kicker" style={{ margin: "8px 0 0" }}>{copy.noBoatForRoutes}</p>
               </div>
             )}
+
+            <OwnerReviewsSection lang={lang} />
 
             <section style={{ marginTop: 28 }}>
               <h2 style={{ margin: "0 0 14px", fontSize: 24 }}>{pageCopy(lang).recentBookingActivity}</h2>

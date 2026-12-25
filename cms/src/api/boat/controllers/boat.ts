@@ -1,3 +1,4 @@
+import { reviewSummaries } from "../../review/services/reviews";
 import { factories } from "@strapi/strapi";
 import { ownerContactInternalAuthorized } from "./owner-contact-auth";
 import { applyEffectiveInstantBooking } from "../../booking-request/services/lifecycle-db";
@@ -15,18 +16,42 @@ function internalSecretAuthorized(ctx: any): boolean {
   }, expected);
 }
 
+// Reviews (stage E): the catalogue shows the average rating and the number of visible reviews.
+// A failure here never breaks the catalogue: the boats are returned without a rating.
+async function applyReviewSummaries(knex: any, items: any[]): Promise<void> {
+  try {
+    const summaries = await reviewSummaries(knex, items.map((item) => String(item?.documentId ?? "")));
+    for (const item of items) {
+      const s = summaries.get(String(item?.documentId ?? ""));
+      item.review_average = s ? s.average : null;
+      item.review_count = s ? s.count : 0;
+    }
+  } catch {
+    for (const item of items) {
+      item.review_average = null;
+      item.review_count = 0;
+    }
+  }
+}
+
 export default factories.createCoreController("api::boat.boat", ({ strapi }) => ({
   // ADR-0003 §4.1: publicly, instant booking is shown only when it is actually available,
   // i.e. the boat allows it AND its owner has completed at least one rental.
   async find(ctx) {
     const response: any = await super.find(ctx);
-    if (Array.isArray(response?.data)) await applyEffectiveInstantBooking(strapi.db.connection, response.data);
+    if (Array.isArray(response?.data)) {
+      await applyEffectiveInstantBooking(strapi.db.connection, response.data);
+      await applyReviewSummaries(strapi.db.connection, response.data);
+    }
     return response;
   },
 
   async findOne(ctx) {
     const response: any = await super.findOne(ctx);
-    if (response?.data) await applyEffectiveInstantBooking(strapi.db.connection, [response.data]);
+    if (response?.data) {
+      await applyEffectiveInstantBooking(strapi.db.connection, [response.data]);
+      await applyReviewSummaries(strapi.db.connection, [response.data]);
+    }
     return response;
   },
 
