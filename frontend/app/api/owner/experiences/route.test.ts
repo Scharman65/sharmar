@@ -495,7 +495,7 @@ test("DELETE removes only a route whose boat belongs to the authenticated owner"
   assert.equal(res.status, 200);
   assert.equal(json.ok, true);
   assert.equal(json.deleted, experienceDocumentId);
-  const deleteCall = calls.find((call) => call.path === `/api/experiences/${experienceDocumentId}?status=draft`);
+  const deleteCall = calls.find((call) => call.path === `/api/experiences/${experienceDocumentId}?locale=*`);
   assert.ok(deleteCall, "Strapi experience delete was not reached");
   assert.equal(deleteCall.method, "DELETE");
   assert.equal(deleteCall.authorization, "Bearer write-token");
@@ -514,7 +514,7 @@ test("DELETE rejects routes connected to a non-owned boat before CMS deletion", 
   assert.equal(res.status, 403);
   assert.equal(json.ok, false);
   assert.equal(json.error, "Boat does not belong to owner");
-  assert.equal(calls.some((call) => call.path === `/api/experiences/${experienceDocumentId}?status=draft` && call.method === "DELETE"), false);
+  assert.equal(calls.some((call) => call.path.startsWith(`/api/experiences/${experienceDocumentId}`) && call.method === "DELETE"), false);
 });
 
 test("POST surfaces CMS errors during route creation", async () => {

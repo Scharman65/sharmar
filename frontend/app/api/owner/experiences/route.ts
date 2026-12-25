@@ -468,7 +468,9 @@ export async function DELETE(req: NextRequest) {
   const deps = await strapiJson(`/api/booking-requests?pagination[pageSize]=1&filters[experience][documentId][$eq]=${encodeURIComponent(documentId)}`, { method: "GET" }, serverToken);
   const rows = deps.ok && isRecord(deps.json) && Array.isArray(deps.json.data) ? deps.json.data : [];
   if (rows.length) return NextResponse.json({ ok: false, error: "Experience has booking dependencies" }, { status: 409 });
-  const deleted = await strapiJson(`/api/experiences/${encodeURIComponent(documentId)}?status=draft`, { method: "DELETE" }, serverToken);
+  // Strapi 5 refuses to delete only a draft ("Cannot delete a draft document"): a route is removed as a whole
+  // document, in every locale (auto-translation adds en/me copies), draft and published versions together.
+  const deleted = await strapiJson(`/api/experiences/${encodeURIComponent(documentId)}?locale=*`, { method: "DELETE" }, serverToken);
   if (!deleted.ok) return NextResponse.json({ ok: false, error: "Strapi delete experience failed", status: deleted.status, details: deleted.json }, { status: 502 });
   return NextResponse.json({ ok: true, deleted: documentId }, { status: 200, headers: { "cache-control": "no-store" } });
 }

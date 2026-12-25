@@ -1919,6 +1919,7 @@ export default function OwnerDashboardClient() {
     );
     if (!confirmed) return;
     setExperienceDeletePending((prev) => ({ ...prev, [key]: true }));
+    setExperienceError(null);
     try {
       const res = await fetch(`/api/owner/experiences?documentId=${encodeURIComponent(documentId)}`, {
         method: "DELETE",
@@ -1927,6 +1928,9 @@ export default function OwnerDashboardClient() {
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) throw new Error(json?.error || "experience_delete_failed");
       await loadOwnerExperiences();
+    } catch (err) {
+      // Shown above the route list; before, a failed delete was silent (the route just stayed).
+      setExperienceError(err instanceof Error ? err.message : "experience_delete_failed");
     } finally {
       setExperienceDeletePending((prev) => ({ ...prev, [key]: false }));
     }
@@ -3253,7 +3257,7 @@ useEffect(() => {
                                 <button
                                   className="button secondary"
                                   type="button"
-                                  disabled={Boolean(experienceBusy[Number(boat.id)])}
+                                  disabled={Boolean(experienceBusy[Number(boat.id)]) || Boolean(experienceUploadBusy[Number(boat.id)])}
                                   onClick={() => createExperienceForBoat(Number(boat.id))}
                                 >
                                   {copy.saveRoute}
