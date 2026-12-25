@@ -27,6 +27,7 @@ import AdminCrudManager from "./AdminCrudManager";
 import AdminAutoTranslation from "./AdminAutoTranslation";
 import AdminBoatCalendar from "./AdminBoatCalendar";
 import AdminBoatRequestChanges from "./AdminBoatRequestChanges";
+import AdminModerationActions from "./AdminModerationActions";
 import { boatChanges, draftAndPublished, draftModerationStatus, routeChanges } from "@/lib/adminBoatChanges";
 import { translationProblemLines, type TranslationJob } from "@/lib/adminAutoTranslation";
 import { vesselTypeLabel } from "@/lib/boatClassification";
@@ -438,6 +439,7 @@ const ownerChangesNone = {
   me: "Nema izmjena u glavnim poljima: mogli su se promijeniti prevodi, rute ili redoslijed fotografija.",
 } satisfies Record<Lang, string>;
 const editTextsLabel = { ru: "Править тексты вручную", en: "Edit texts by hand", me: "Uredi tekstove ručno" } satisfies Record<Lang, string>;
+const moreActionsLabel = { ru: "Отклонить, снять с сайта или в архив", en: "Reject, take off the site or archive", me: "Odbij, skini sa sajta ili arhiviraj" } satisfies Record<Lang, string>;
 const allIssuesTitle = { ru: "Все замечания", en: "All remarks", me: "Sve napomene" } satisfies Record<Lang, string>;
 const boatStateHead = { ru: "Что с лодкой", en: "State", me: "Stanje" } satisfies Record<Lang, string>;
 
@@ -1101,6 +1103,20 @@ export default function AdminBoatControlCenter({
                           {editTextsLabel[adminLang]}
                         </a>
                       </div>
+                      {/* Rarely needed and irreversible: reject, take off the site, archive (26.12.2026: a broken test
+                          boat could not be removed — the card had only publish / request changes). */}
+                      <details className="boat-more-actions">
+                        <summary>{moreActionsLabel[adminLang]}</summary>
+                        <AdminModerationActions
+                          lang={adminLang}
+                          entityType="boat"
+                          documentId={boat.documentId}
+                          status={draftStatus}
+                          statusText={nextStep.text}
+                          onlyActions={["reject", "unpublish", "archive"]}
+                          onComplete={onRefresh}
+                        />
+                      </details>
                     </div>
                   </details>
                 );

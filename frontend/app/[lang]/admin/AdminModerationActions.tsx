@@ -17,6 +17,8 @@ type Props = {
   /** Plain-words status for the "Current status" line; the code is shown only if absent. */
   statusText?: string;
   onComplete?: () => void | Promise<void>;
+  /** Show only these actions (the boat card already has publish / request changes); nothing if none apply. */
+  onlyActions?: string[];
 };
 
 type ActionDefinition = {
@@ -399,6 +401,7 @@ export default function AdminModerationActions({
   statusText,
   whatsappVerified,
   onComplete,
+  onlyActions,
 }: Props) {
   const ui = copy[lang];
   const actionLabels: Record<string, string> =
@@ -411,15 +414,16 @@ export default function AdminModerationActions({
 
   const actions = useMemo(() => {
     const normalized = status || "";
+    const only = (list: ActionDefinition[]) => (onlyActions ? list.filter((action) => onlyActions.includes(action.id)) : list);
 
-    if (entityType === "boat") return BOAT_ACTIONS[normalized] || [];
+    if (entityType === "boat") return only(BOAT_ACTIONS[normalized] || []);
     if (entityType === "experience") return EXPERIENCE_ACTIONS[normalized] || [];
     const ownerActions = OWNER_ACTIONS[normalized] || [];
     // The comment records how the number was checked, e.g. "WhatsApp chat 23.12, number is his".
     return whatsappVerified === false && normalized !== "blocked"
       ? [{ id: "confirm_whatsapp", needsComment: true }, ...ownerActions]
       : ownerActions;
-  }, [entityType, status, whatsappVerified]);
+  }, [entityType, status, whatsappVerified, onlyActions]);
 
   async function runAction(action: ActionDefinition) {
     setMessage(null);
@@ -494,6 +498,8 @@ export default function AdminModerationActions({
       setPendingAction(null);
     }
   }
+
+  if (onlyActions && !actions.length && !message && !error) return null;
 
   return (
     <div className="admin-moderation-actions">
