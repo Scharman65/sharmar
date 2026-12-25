@@ -566,7 +566,7 @@ export function guestReviewInviteEmail(c: TripContext, link: string): EmailMessa
 
 // ---- Push notifications to the owner (free stage, layer 2) ------------------------------------
 
-export type PushKind = "new_request" | "trip" | "guest_cancelled" | "admin_cancelled" | "test";
+export type PushKind = "new_request" | "trip" | "guest_cancelled" | "admin_cancelled" | "booking_paid" | "test";
 export type PushPayload = { title: string; body: string; url: string; tag: string };
 
 function shortWhen(start: Date, end: Date, lang: TripLang): string {
@@ -585,6 +585,8 @@ const PUSH_COPY = {
     guest_cancelled: "Гость отменил поездку",
     admin_cancelled: "Заявка отменена администратором",
     freed: "Время снова свободно.",
+    booking_paid: "Новая бронь оплачена",
+    booking_paid_body: "Гость оплатил комиссию — время закреплено за ним.",
     test_title: "Sharmar: уведомления включены",
     test_body: "Так будут приходить новые заявки и напоминания о поездках.",
   },
@@ -596,6 +598,8 @@ const PUSH_COPY = {
     guest_cancelled: "Gost je otkazao vožnju",
     admin_cancelled: "Administrator je otkazao zahtjev",
     freed: "Vrijeme je ponovo slobodno.",
+    booking_paid: "Nova plaćena rezervacija",
+    booking_paid_body: "Gost je platio naknadu — termin je njegov.",
     test_title: "Sharmar: obavještenja uključena",
     test_body: "Ovako će stizati novi zahtjevi i podsjetnici za vožnje.",
   },
@@ -607,6 +611,8 @@ const PUSH_COPY = {
     guest_cancelled: "The guest cancelled the trip",
     admin_cancelled: "Cancelled by a Sharmar administrator",
     freed: "The time is free again.",
+    booking_paid: "New paid booking",
+    booking_paid_body: "The guest paid the fee — the time is booked.",
     test_title: "Sharmar: notifications are on",
     test_body: "New requests and trip reminders will arrive like this.",
   },
@@ -639,6 +645,198 @@ export function pushNotification(
       tag: `sharmar-${c.reference}`,
     };
   }
+  if (kind === "booking_paid") {
+    return { title: `${t.booking_paid} — ${c.reference}`, body: `${what}. ${t.booking_paid_body}`, url: dashboard, tag: `sharmar-${c.reference}` };
+  }
   const title = kind === "admin_cancelled" ? t.admin_cancelled : t.guest_cancelled;
   return { title: `${title} — ${c.reference}`, body: `${what}. ${t.freed}`, url: dashboard, tag: `sharmar-${c.reference}` };
+}
+
+// ---- After the fee is paid through Dodo (stage 3, 26.12.2026) -----------------------------------
+
+function contactsLine(parts: Array<string | null | false | undefined>): string {
+  return parts.filter((x): x is string => typeof x === "string" && x.trim() !== "").join(", ");
+}
+
+const PAID_COPY = {
+  ru: {
+    guestSubject: (c: TripContext) => `Бронь подтверждена: ${c.boatTitle}, ${c.reference}`,
+    ownerSubject: (c: TripContext) => `Новая оплаченная бронь: ${c.boatTitle}, ${c.reference}`,
+    hello: (name: string | null) => (name ? `Здравствуйте, ${name}!` : "Здравствуйте!"),
+    guestIntro: (fee: string | null) =>
+      fee ? `Комиссия Sharmar ${fee} получена — бронь подтверждена.` : "Комиссия Sharmar получена — бронь подтверждена.",
+    ownerIntro: "Гость оплатил комиссию Sharmar — бронь подтверждена, время закреплено за гостем.",
+    boat: "Лодка", when: "Дата и время", where: "Место", ref: "Номер брони", people: "Гостей",
+    guestCash: "Оплатите владельцу во время поездки", ownerCash: "Гость оплатит вам во время поездки",
+    owner: "Контакты владельца", guest: "Гость", phone: "телефон", whatsapp: "WhatsApp", email: "email",
+    guestNext: "За сутки до выхода мы попросим вас подтвердить поездку. Вопросы о встрече можно обсудить с владельцем напрямую.",
+    ownerNext: "За сутки до выхода мы попросим вас подтвердить выход. Свяжитесь с гостем, чтобы договориться о встрече.",
+    policy: (fee: string | null) =>
+      fee ? `Если вы отмените поездку сами, комиссия ${fee} не возвращается.` : "Если вы отмените поездку сами, комиссия не возвращается.",
+    conflictSubject: (c: TripContext) => `Оплата получена, но бронь не подтверждена: ${c.reference}`,
+    conflict: (fee: string | null) =>
+      `К сожалению, пока проходила оплата, это время стало недоступно, поэтому бронь не подтверждена. ` +
+      `Комиссию${fee ? ` ${fee}` : ""} мы вернём на вашу карту; обычно деньги приходят за 5–10 рабочих дней. ` +
+      `Поддержка Sharmar свяжется с вами и поможет выбрать другое время или лодку.`,
+    browse: "Выбрать другую дату или лодку",
+  },
+  me: {
+    guestSubject: (c: TripContext) => `Rezervacija potvrđena: ${c.boatTitle}, ${c.reference}`,
+    ownerSubject: (c: TripContext) => `Nova plaćena rezervacija: ${c.boatTitle}, ${c.reference}`,
+    hello: (name: string | null) => (name ? `Zdravo, ${name}!` : "Zdravo!"),
+    guestIntro: (fee: string | null) =>
+      fee ? `Sharmar naknada ${fee} je primljena — rezervacija je potvrđena.` : "Sharmar naknada je primljena — rezervacija je potvrđena.",
+    ownerIntro: "Gost je platio Sharmar naknadu — rezervacija je potvrđena, termin je rezervisan za gosta.",
+    boat: "Plovilo", when: "Datum i vrijeme", where: "Mjesto", ref: "Broj rezervacije", people: "Gostiju",
+    guestCash: "Platite vlasniku tokom vožnje", ownerCash: "Gost će vam platiti tokom vožnje",
+    owner: "Kontakt vlasnika", guest: "Gost", phone: "telefon", whatsapp: "WhatsApp", email: "email",
+    guestNext: "Dan prije polaska zamolićemo vas da potvrdite vožnju. Detalje sastanka možete dogovoriti direktno s vlasnikom.",
+    ownerNext: "Dan prije polaska zamolićemo vas da potvrdite polazak. Javite se gostu da dogovorite sastanak.",
+    policy: (fee: string | null) =>
+      fee ? `Ako sami otkažete vožnju, naknada ${fee} se ne vraća.` : "Ako sami otkažete vožnju, naknada se ne vraća.",
+    conflictSubject: (c: TripContext) => `Uplata je primljena, ali rezervacija nije potvrđena: ${c.reference}`,
+    conflict: (fee: string | null) =>
+      `Nažalost, dok je plaćanje trajalo, ovaj termin je postao nedostupan, pa rezervacija nije potvrđena. ` +
+      `Naknadu${fee ? ` ${fee}` : ""} vraćamo na vašu karticu; novac obično stiže za 5–10 radnih dana. ` +
+      `Sharmar podrška će vas kontaktirati i pomoći da izaberete drugi termin ili plovilo.`,
+    browse: "Izaberite drugi datum ili plovilo",
+  },
+  en: {
+    guestSubject: (c: TripContext) => `Booking confirmed: ${c.boatTitle}, ${c.reference}`,
+    ownerSubject: (c: TripContext) => `New paid booking: ${c.boatTitle}, ${c.reference}`,
+    hello: (name: string | null) => (name ? `Hello ${name},` : "Hello,"),
+    guestIntro: (fee: string | null) =>
+      fee ? `We received the Sharmar fee of ${fee} — your booking is confirmed.` : "We received the Sharmar fee — your booking is confirmed.",
+    ownerIntro: "The guest paid the Sharmar fee — the booking is confirmed and the time is reserved for the guest.",
+    boat: "Boat", when: "Date and time", where: "Place", ref: "Booking number", people: "Guests",
+    guestCash: "Pay the owner during the trip", ownerCash: "The guest pays you during the trip",
+    owner: "Owner contacts", guest: "Guest", phone: "phone", whatsapp: "WhatsApp", email: "email",
+    guestNext: "One day before the trip we will ask you to confirm it. You can arrange the meeting directly with the owner.",
+    ownerNext: "One day before the trip we will ask you to confirm it. Please contact the guest to arrange the meeting.",
+    policy: (fee: string | null) =>
+      fee ? `If you cancel the trip yourself, the fee of ${fee} is not refunded.` : "If you cancel the trip yourself, the fee is not refunded.",
+    conflictSubject: (c: TripContext) => `Payment received, but the booking is not confirmed: ${c.reference}`,
+    conflict: (fee: string | null) =>
+      `Unfortunately the time became unavailable while the payment was being made, so the booking is not confirmed. ` +
+      `We will refund the fee${fee ? ` of ${fee}` : ""} to your card; it usually arrives within 5–10 business days. ` +
+      `Sharmar support will contact you and help you choose another time or boat.`,
+    browse: "Choose another date or boat",
+  },
+} as const;
+
+export function guestBookingPaidEmail(c: TripContext): EmailMessage | null {
+  if (!c.guestEmail) return null;
+  const t = PAID_COPY[c.guestLang];
+  const owner = contactsLine([
+    c.ownerName,
+    c.ownerPhone ? `${t.phone} ${c.ownerPhone}` : null,
+    c.ownerWhatsapp && c.ownerWhatsapp !== c.ownerPhone ? `${t.whatsapp} ${c.ownerWhatsapp}` : null,
+    c.ownerEmail ? `${t.email} ${c.ownerEmail}` : null,
+  ]);
+  const fee = money(c.feeAmount, c.currency);
+  return {
+    to: c.guestEmail,
+    subject: t.guestSubject(c),
+    text: lines(
+      t.hello(c.guestName || null),
+      "",
+      t.guestIntro(fee),
+      "",
+      `${t.boat}: ${c.boatTitle}`,
+      `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.guestLang)}`,
+      c.locationName ? `${t.where}: ${c.locationName}` : null,
+      `${t.ref}: ${c.reference}`,
+      c.peopleCount ? `${t.people}: ${c.peopleCount}` : null,
+      money(c.ownerAmount, c.currency) ? `${t.guestCash}: ${money(c.ownerAmount, c.currency)}` : null,
+      owner ? `${t.owner}: ${owner}` : null,
+      "",
+      t.guestNext,
+      t.policy(fee),
+      "",
+      "Sharmar"
+    ),
+  };
+}
+
+export function ownerBookingPaidEmail(c: TripContext): EmailMessage | null {
+  if (!c.ownerEmail) return null;
+  const t = PAID_COPY[c.ownerLang];
+  const guest = contactsLine([
+    c.guestName,
+    c.guestPhone ? `${t.phone} ${c.guestPhone}` : null,
+    c.guestEmail ? `${t.email} ${c.guestEmail}` : null,
+  ]);
+  return {
+    to: c.ownerEmail,
+    subject: t.ownerSubject(c),
+    text: lines(
+      t.hello(c.ownerName),
+      "",
+      t.ownerIntro,
+      "",
+      `${t.boat}: ${c.boatTitle}`,
+      `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.ownerLang)}`,
+      `${t.ref}: ${c.reference}`,
+      c.peopleCount ? `${t.people}: ${c.peopleCount}` : null,
+      guest ? `${t.guest}: ${guest}` : null,
+      money(c.ownerAmount, c.currency) ? `${t.ownerCash}: ${money(c.ownerAmount, c.currency)}` : null,
+      "",
+      t.ownerNext,
+      "",
+      "Sharmar"
+    ),
+  };
+}
+
+export function guestPaidConflictEmail(c: TripContext, browseUrl: string): EmailMessage | null {
+  if (!c.guestEmail) return null;
+  const t = PAID_COPY[c.guestLang];
+  return {
+    to: c.guestEmail,
+    subject: t.conflictSubject(c),
+    text: lines(
+      t.hello(c.guestName || null),
+      "",
+      t.conflict(money(c.feeAmount, c.currency)),
+      "",
+      `${t.boat}: ${c.boatTitle}`,
+      `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.guestLang)}`,
+      `${t.ref}: ${c.reference}`,
+      "",
+      `${t.browse}: ${browseUrl}`,
+      "",
+      "Sharmar"
+    ),
+  };
+}
+
+const PAYMENT_EVENT_TEXT: Record<string, string> = {
+  dodo_paid_conflict: "оплата пришла, но время уже занято или закрыто — бронь НЕ подтверждена",
+  dodo_payment_request_not_open: "оплата пришла по заявке, которая уже закрыта (отказ, отмена или срок владельца)",
+  dodo_payment_double_payment: "по заявке пришла вторая успешная оплата",
+  dodo_payment_amount_mismatch: "сумма или валюта оплаты не совпадает с комиссией заявки — бронь НЕ подтверждена",
+  dodo_refund_failed: "Dodo не смог сделать возврат",
+  dodo_dispute_opened: "гость открыл спор (chargeback) в банке",
+  dodo_dispute_lost: "спор (chargeback) проигран",
+};
+
+export function adminPaymentAlertEmail(
+  c: TripContext,
+  to: string,
+  kind: "conflict" | "review" | "dispute",
+  lastPaymentEvent: string | null
+): EmailMessage {
+  const what = (lastPaymentEvent && PAYMENT_EVENT_TEXT[lastPaymentEvent]) || "событие оплаты требует проверки";
+  const todo =
+    kind === "conflict"
+      ? "Что сделать: вернуть комиссию гостю (в кабинете Dodo, если с оплаты прошло не больше 30 дней; иначе по IBAN), " +
+        "предложить другое время или лодку. Заявка отмечена «нужен возврат»."
+      : kind === "dispute"
+        ? "Что сделать: открыть спор в кабинете Dodo и ответить в срок; приложить переписку и подтверждение поездки."
+        : "Что сделать: проверить платёж в кабинете Dodo и журнал заявки в админке («Заявки и брони»); лишнюю оплату вернуть.";
+  return {
+    to,
+    subject: `Sharmar: оплата — ${kind === "conflict" ? "нужен возврат" : kind === "dispute" ? "спор" : "проверить"}: ${c.reference}`,
+    text: lines(`Что случилось: ${what}.`, "", adminTripLines(c), `Комиссия: ${money(c.feeAmount, c.currency) || "—"}`, "", todo),
+  };
 }

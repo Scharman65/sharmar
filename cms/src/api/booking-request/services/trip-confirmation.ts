@@ -17,6 +17,10 @@ import {
   guestAdminCancelledEmail,
   guestExpiredEmail,
   guestReviewInviteEmail,
+  guestBookingPaidEmail,
+  ownerBookingPaidEmail,
+  guestPaidConflictEmail,
+  adminPaymentAlertEmail,
   ownerAdminCancelledEmail,
   ownerGuestCancelledEmail,
   ownerRequestEmail,
@@ -160,7 +164,14 @@ export type MessageKind =
   | "owner_push_admin_cancelled"
   | "guest_owner_expired"
   | "guest_payment_expired"
-  | "guest_review_invite";
+  | "guest_review_invite"
+  | "guest_booking_paid"
+  | "owner_booking_paid"
+  | "owner_push_booking_paid"
+  | "guest_paid_conflict"
+  | "admin_paid_conflict"
+  | "admin_payment_review"
+  | "admin_payment_dispute";
 
 export async function enqueue(trx: Knexish, bookingRequestId: number, kinds: MessageKind[], now: Date): Promise<void> {
   for (const kind of kinds) {
@@ -260,6 +271,7 @@ type TripRow = {
   guestResponse: string | null;
   viewedAt: Date | null;
   responseDue: Date | null;
+  lastPaymentEvent: string | null;
 };
 
 async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripRow | null> {
@@ -270,6 +282,9 @@ async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripR
               br.people_count, br.owner_amount, br.marketplace_fee_amount, br.currency,
               ${naiveIso("br.viewed_at")} AS viewed_at, ${naiveIso("br.owner_response_due_at")} AS response_due,
               c.owner_response, c.owner_problem_note, c.guest_response,
+              (SELECT e.reason FROM public.booking_request_events e
+               WHERE e.booking_request_id = br.id AND e.reason LIKE 'dodo\\_%'
+               ORDER BY e.id DESC LIMIT 1) AS last_payment_event,
               ${ISO("bk.slot_start_utc")} AS trip_start, ${ISO("bk.slot_end_utc")} AS trip_end,
               b.title AS boat_title, loc.name AS location_name,
               u.email AS owner_email, op.first_name, op.last_name, op.phone AS owner_phone,
@@ -301,6 +316,7 @@ async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripR
     guestResponse: str(r.guest_response),
     viewedAt: r.viewed_at ? new Date(String(r.viewed_at)) : null,
     responseDue: r.response_due ? new Date(String(r.response_due)) : null,
+    lastPaymentEvent: str(r.last_payment_event),
     context: {
       bookingRequestId: Number(r.id),
       reference: bookingReferenceFromToken(r.public_token),
@@ -380,6 +396,26 @@ function buildMessage(kind: MessageKind, trip: TripRow, deps: DeliveryDeps): Ema
       if (!tripOver) return "skip";
       return guestReviewInviteEmail(c, reviewLink(deps.siteUrl, c.guestLang, reviewToken(deps.secret, c.bookingRequestId)));
     }
+    // Stage 3: after the fee is paid through Dodo.
+    case "guest_booking_paid":
+    case "owner_booking_paid":
+      if (trip.requestStatus !== "confirmed" || c.tripEnd.getTime() <= deps.now.getTime()) return "skip";
+      return kind === "guest_booking_paid" ? guestBookingPaidEmail(c) : ownerBookingPaidEmail(c);
+    case "guest_paid_conflict":
+      return guestPaidConflictEmail(c, browseLink(deps.siteUrl, c.guestLang));
+    case "admin_paid_conflict":
+    case "admin_payment_review":
+    case "admin_payment_dispute":
+      return deps.adminEmail
+        ? adminPaymentAlertEmail(
+            c,
+            deps.adminEmail,
+            kind === "admin_paid_conflict" ? "conflict" : kind === "admin_payment_dispute" ? "dispute" : "review",
+            trip.lastPaymentEvent
+          )
+        : null;
+    case "owner_push_booking_paid":
+      return "skip";
     case "admin_owner_not_opened": {
       const due = trip.responseDue;
       const stillWaiting =
@@ -492,6 +528,8 @@ async function deliverPush(
     if (trip.requestStatus !== "confirmed" || c.tripStart.getTime() <= nowMs || trip.ownerResponse !== null) return "skip";
   } else if (kind === "owner_push_admin_cancelled") {
     if (trip.requestStatus !== "cancelled" || !(trip.cancellationReason || "").startsWith("admin_cancelled")) return "skip";
+  } else if (kind === "owner_push_booking_paid") {
+    if (trip.requestStatus !== "confirmed" || c.tripEnd.getTime() <= nowMs) return "skip";
   }
   const userId = await ownerUserIdForRequest(trx, c.bookingRequestId);
   if (!userId) return "no_address";
@@ -502,7 +540,9 @@ async function deliverPush(
         ? "trip"
         : kind === "owner_push_admin_cancelled"
           ? "admin_cancelled"
-          : "guest_cancelled",
+          : kind === "owner_push_booking_paid"
+            ? "booking_paid"
+            : "guest_cancelled",
     c.ownerLang,
     deps.siteUrl,
     c,

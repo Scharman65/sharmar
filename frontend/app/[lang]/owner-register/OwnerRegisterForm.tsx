@@ -128,6 +128,8 @@ function normalizeLang(value: unknown): "ru" | "me" | "en" {
   return value === "ru" || value === "me" || value === "en" ? value : "en";
 }
 
+const REGISTER_DRAFT_KEY = "sharmar-owner-register-draft";
+
 function inputBase() {
   return "w-full rounded-md border border-black/15 px-3 py-2 outline-none";
 }
@@ -166,6 +168,33 @@ export default function OwnerRegisterForm() {
   useEffect(() => {
     setNextPath(safeNextPath(new URLSearchParams(window.location.search).get("next"), lang));
   }, [lang]);
+
+  // If the page reloads while the owner is typing (tab restored, accidental Enter before the page is ready),
+  // the name, email and WhatsApp come back. Passwords are never stored.
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(REGISTER_DRAFT_KEY);
+      const d = raw ? JSON.parse(raw) : null;
+      if (d && typeof d === "object") {
+        if (typeof d.firstName === "string") setFirstName(d.firstName.slice(0, 100));
+        if (typeof d.lastName === "string") setLastName(d.lastName.slice(0, 100));
+        if (typeof d.email === "string") setEmail(d.email.slice(0, 200));
+        if (typeof d.whatsappNumber === "string") setWhatsappNumber(d.whatsappNumber.slice(0, 40));
+      }
+    } catch {
+      // storage unavailable: nothing to restore
+    }
+    setDraftLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!draftLoaded) return;
+    try {
+      window.sessionStorage.setItem(REGISTER_DRAFT_KEY, JSON.stringify({ firstName, lastName, email, whatsappNumber }));
+    } catch {
+      // storage unavailable
+    }
+  }, [draftLoaded, firstName, lastName, email, whatsappNumber]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -222,6 +251,11 @@ export default function OwnerRegisterForm() {
         return;
       }
 
+      try {
+        window.sessionStorage.removeItem(REGISTER_DRAFT_KEY);
+      } catch {
+        // storage unavailable
+      }
       router.push(nextPath);
     } catch {
       setErrorCode("strapi_registration_failed");

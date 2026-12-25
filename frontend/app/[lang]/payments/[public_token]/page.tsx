@@ -17,7 +17,13 @@ import {
   type PaymentSplitLang,
   type PaymentSplitValidation,
 } from '@/lib/paymentSplit';
-import { paymentErrorText } from '@/lib/paymentErrors';
+import {
+  paymentErrorText,
+  paymentReturnFromSearch,
+  paymentReturnText,
+  returnStateForStatus,
+  type PaymentReturnState,
+} from '@/lib/paymentErrors';
 import { bookingReference, displayBoatTitle } from '@/lib/bookingReference';
 import { formatBookingDateTime, formatBookingRange } from '@/lib/bookingTime';
 
@@ -330,6 +336,8 @@ export default function PaymentPage() {
   const [errStatus, setErrStatus] = useState<string | null>(null);
   const [summary, setSummary] = useState<RequestSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [returnState, setReturnState] = useState<PaymentReturnState | null>(null);
+  const [returnFailed, setReturnFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -342,6 +350,27 @@ export default function PaymentPage() {
 
         if (!publicToken) {
           throw new Error('missing_public_token');
+        }
+
+        // Back from the Dodo checkout: wait for the server to confirm instead of offering to pay again.
+        const back = paymentReturnFromSearch(typeof window !== 'undefined' ? window.location.search : '');
+        if (back.failed) setReturnFailed(true);
+        if (back.returned && !back.failed) {
+          setReturnState('waiting');
+          setLoading(false);
+          for (let attempt = 0; attempt < 20 && !cancelled; attempt += 1) {
+            const s = await loadRequestSummary(publicToken);
+            if (cancelled) return;
+            if (s) setSummary(s);
+            const done = returnStateForStatus(s?.status);
+            if (done) {
+              setReturnState(done);
+              return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 4000));
+          }
+          if (!cancelled) setReturnState('slow');
+          return;
         }
 
         const r = await fetch('/api/payments/intent', {
@@ -441,6 +470,20 @@ export default function PaymentPage() {
 
         {loading ? (
           <div className="payment-state">{copy.preparing}</div>
+        ) : null}
+
+        {returnState ? (
+          <div className={returnState === 'confirmed' ? 'payment-state' : 'payment-alert'} role="status" aria-live="polite">
+            <b>{paymentReturnText(lang, returnState).title}</b>
+            <div>{paymentReturnText(lang, returnState).text}</div>
+          </div>
+        ) : null}
+
+        {returnFailed && !returnState ? (
+          <div className="payment-alert" role="status">
+            <b>{paymentReturnText(lang, 'failed').title}</b>
+            <div>{paymentReturnText(lang, 'failed').text}</div>
+          </div>
         ) : null}
 
         {!loading && err ? (

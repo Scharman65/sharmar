@@ -9,6 +9,16 @@ import {
   verifyDodoWebhookSignature,
 } from "../services/dodo";
 import { safeEqual } from "../../../utils/internalSecret";
+import {
+  FeePaymentRejection,
+  applyDodoEvent,
+  dodoCheckoutBody,
+  parseDodoEvent,
+  paymentPageUrl,
+  prepareDodoCheckout,
+  recordDodoCheckout,
+  reserveDodoPayment,
+} from "../services/fee-payment";
 import { PAYABLE_STATUSES } from "../../booking-request/services/lifecycle";
 import { expireLifecycle } from "../../booking-request/services/lifecycle-db";
 
@@ -576,311 +586,95 @@ export default {
     const paymentProvider = String(cfg?.provider || "stripe").toLowerCase();
 
     if (paymentProvider === "dodo") {
-      await strapi.db.connection.transaction(async (trx) => {
-        await trx.raw("select pg_advisory_xact_lock(hashtext(?)), pg_advisory_xact_lock(hashtext(?))", [
-          "dodo_idempotency:" + idk,
-          "dodo_booking_request:" + String(br.id),
-        ]);
-
-        const existingByKey = await trx("public.payments")
-          .select(
-            "id",
-            "provider",
-            "provider_intent_id",
-            "amount_cents",
-            "currency",
-            "status",
-            "booking_request_id",
-            "metadata"
-          )
-          .where("idempotency_key", idk)
-          .first();
-
-        if (existingByKey) {
-          const meta = (existingByKey.metadata as any) || {};
-          if (dodoIdempotencyConflicts(meta, idempotencyRequestHash)) {
-            ctx.status = 409;
-            ctx.body = { error: "idempotency_key_conflict" };
-            return;
-          }
-
-          if (!amountCentsMatchesFee(existingByKey.amount_cents, marketplaceFeeAmount)) {
-            ctx.status = 409;
-            ctx.body = {
-              error: "payment_fee_mismatch",
-              payment_id: existingByKey.id,
-              booking_request_id: existingByKey.booking_request_id,
-              payment_consistency: paymentSplitPayload({
-                amount_cents: existingByKey.amount_cents,
-                currency: existingByKey.currency,
-                owner_amount: ownerAmount,
-                marketplace_fee_amount: marketplaceFeeAmount,
-                customer_total_amount: customerTotalAmount,
-              }).payment_consistency,
-            };
-            return;
-          }
-
-          ctx.status = 200;
-          ctx.body = {
-            payment_id: existingByKey.id,
-            provider: existingByKey.provider,
-            provider_intent_id: existingByKey.provider_intent_id,
-            session_id: meta.session_id || null,
-            checkout_url: meta.checkout_url || null,
-            amount_cents: existingByKey.amount_cents,
-            currency: existingByKey.currency,
-            status: existingByKey.status,
-            booking_request_id: existingByKey.booking_request_id,
-            reused: true,
-            ...paymentPageContext(existingByKey.amount_cents, existingByKey.currency),
-          };
-          return;
-        }
-
-        const conflictingDodoRows = await trx.raw(
-          `
-          select
-            id,
-            amount_cents,
-            currency,
-            booking_request_id
-          from public.payments
-          where provider = 'dodo'
-            and booking_request_id = ?
-            and status = 'pending'
-            and metadata->>'checkout_url' is not null
-          order by id desc
-          limit 1
-          `,
-          [br.id]
-        );
-
-        const conflictingDodo = conflictingDodoRows?.rows?.[0] || null;
-        if (conflictingDodo && !amountCentsMatchesFee(conflictingDodo.amount_cents, marketplaceFeeAmount)) {
-          ctx.status = 409;
-          ctx.body = {
-            error: "payment_fee_mismatch",
-            payment_id: conflictingDodo.id,
-            booking_request_id: conflictingDodo.booking_request_id,
-            payment_consistency: paymentSplitPayload({
-              amount_cents: conflictingDodo.amount_cents,
-              currency: conflictingDodo.currency,
-              owner_amount: ownerAmount,
-              marketplace_fee_amount: marketplaceFeeAmount,
-              customer_total_amount: customerTotalAmount,
-            }).payment_consistency,
-          };
-          return;
-        }
-
-        const existingDodoRows = await trx.raw(
-          `
-          select
-            id,
-            provider,
-            provider_intent_id,
-            amount_cents,
-            currency,
-            status,
-            booking_request_id,
-            metadata,
-            metadata->>'session_id' as session_id,
-            metadata->>'checkout_url' as checkout_url
-          from public.payments
-          where provider = 'dodo'
-            and booking_request_id = ?
-            and status = 'pending'
-            and amount_cents = ?
-            and lower(currency) = lower(?)
-            and metadata->>'checkout_url' is not null
-          order by id desc
-          limit 1
-          `,
-          [br.id, amountCents, currency.toLowerCase()]
-        );
-
-        const existingDodo = existingDodoRows?.rows?.[0] || null;
-        const existingDodoCheckoutUrl = String(existingDodo?.checkout_url || "");
-
-        if (existingDodo && existingDodoCheckoutUrl.startsWith("http")) {
-          ctx.status = 200;
-          ctx.body = {
-            payment_id: existingDodo.id,
-            provider: "dodo",
-            provider_intent_id: existingDodo.provider_intent_id,
-            session_id: existingDodo.session_id || existingDodo.provider_intent_id,
-            checkout_url: existingDodoCheckoutUrl,
-            amount_cents: existingDodo.amount_cents,
-            currency: String(existingDodo.currency || currency).toLowerCase(),
-            status: existingDodo.status,
-            booking_request_id: existingDodo.booking_request_id,
-            reused: true,
-            ...paymentPageContext(existingDodo.amount_cents, existingDodo.currency || currency),
-          };
-          return;
-        }
-
-        const dodoCfg = strapi.service("api::payment.payment").getConfig().dodo;
-
-        if (!dodoCfg.apiKey) {
-          ctx.status = 503;
-          ctx.body = { error: "dodo_api_key_missing" };
-          return;
-        }
-
-        if (!dodoCfg.productId) {
-          ctx.status = 503;
-          ctx.body = { error: "dodo_product_id_missing" };
-          return;
-        }
-
-        let dodoBase: string;
-        try {
-          dodoBase = resolveDodoApiBaseUrl({
-            env: dodoCfg.env,
-            apiBaseUrl: dodoCfg.apiBaseUrl,
+      // Stage 3 (ADR-0003 §7): one open Dodo checkout per request, the request's fee, the hold kept for
+      // 30 minutes while the guest pays. The request row is locked, so a double click gets the same link.
+      const dodoCfg = strapi.service("api::payment.payment").getConfig().dodo;
+      const siteUrl = String(process.env.PUBLIC_SITE_URL || "").trim().replace(/\/+$/, "");
+      if (!dodoCfg.apiKey || !dodoCfg.productId || !/^https:\/\//.test(siteUrl)) {
+        ctx.status = 503;
+        ctx.body = { error: "dodo_not_configured" };
+        return;
+      }
+      let dodoBase: string;
+      try {
+        dodoBase = resolveDodoApiBaseUrl({ env: dodoCfg.env, apiBaseUrl: dodoCfg.apiBaseUrl });
+      } catch (e) {
+        ctx.status = 503;
+        ctx.body = { error: e instanceof Error ? e.message : "dodo_api_base_url_invalid" };
+        return;
+      }
+      try {
+        const result = await strapi.db.connection.transaction(async (trx) => {
+          const now = new Date();
+          const prepared = await prepareDodoCheckout(trx, String(br.public_token || publicToken), now);
+          if (prepared.kind === "reuse") return { ...prepared.checkout, request: prepared.request, reused: true };
+          const paymentRowId = await reserveDodoPayment(trx, prepared.request, now);
+          const lang = prepared.request.locale;
+          const body = dodoCheckoutBody({
+            request: prepared.request,
+            paymentId: paymentRowId,
+            productId: dodoCfg.productId,
+            returnUrl: paymentPageUrl(siteUrl, lang, prepared.request.publicToken, true),
+            cancelUrl: paymentPageUrl(siteUrl, lang, prepared.request.publicToken, false),
           });
-        } catch (e) {
-          ctx.status = 503;
-          ctx.body = { error: e instanceof Error ? e.message : "dodo_api_base_url_invalid" };
-          return;
-        }
-
-        const checkoutPayload = {
-          product_cart: [
-            {
-              product_id: dodoCfg.productId,
-              quantity: 1,
-              amount: amountCents,
-            },
-          ],
-          metadata: {
-            booking_request_id: String(br.id),
-            boat_id: String(boatId),
-            public_token: String(br.public_token || publicToken),
-            amount_source: amountSource,
-            owner_amount: ownerAmount != null && Number.isFinite(ownerAmount) ? String(ownerAmount) : "",
-            marketplace_fee_amount: marketplaceFeeAmount != null && Number.isFinite(marketplaceFeeAmount) ? String(marketplaceFeeAmount) : "",
-            customer_total_amount: customerTotalAmount != null && Number.isFinite(customerTotalAmount) ? String(customerTotalAmount) : "",
-          },
-          return_url: dodoCfg.returnUrl,
-          cancel_url: dodoCfg.cancelUrl,
-        };
-
-        let res: Response;
-        try {
-          const controller = new AbortController();
           const timeoutMs = Number(process.env.DODO_CHECKOUT_TIMEOUT_MS || 15000);
-          const timeout = setTimeout(() => controller.abort(), Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 15000);
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 15000);
+          let res: Response;
           try {
             res = await fetch(dodoBase + "/checkouts", {
               method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: "Bearer " + dodoCfg.apiKey,
-              },
-              body: JSON.stringify(checkoutPayload),
+              headers: { "Content-Type": "application/json", Authorization: "Bearer " + dodoCfg.apiKey },
+              body: JSON.stringify(body),
               signal: controller.signal,
             });
+          } catch (e) {
+            throw new FeePaymentRejection("dodo_checkout_request_failed", 502, { detail: e instanceof Error ? e.name : "fetch_failed" });
           } finally {
-            clearTimeout(timeout);
+            clearTimeout(timer);
           }
-        } catch (e) {
-          ctx.status = 502;
-          ctx.body = { error: "dodo_checkout_request_failed", detail: e instanceof Error ? e.name : "fetch_failed" };
-          return;
-        }
-
-        let data: any = null;
-        try {
-          data = (await res.json()) as any;
-        } catch {
-          ctx.status = 502;
-          ctx.body = { error: "dodo_checkout_invalid_json", status: res.status };
-          return;
-        }
-
-        if (!res.ok) {
-          ctx.status = 502;
-          ctx.body = {
-            error: "dodo_checkout_failed",
-            status: res.status,
-            response: data,
+          const data: any = await res.json().catch(() => null);
+          const sessionId = String(data?.session_id || "").trim();
+          const checkoutUrl = String(data?.checkout_url || "").trim();
+          if (!res.ok || !sessionId || !checkoutUrl.startsWith("https://")) {
+            strapi.log.warn(`[dodo] checkout refused status=${res.status} code=${String(data?.code || data?.error || "").slice(0, 80)}`);
+            throw new FeePaymentRejection("dodo_checkout_failed", 502, { dodo_status: res.status });
+          }
+          await recordDodoCheckout(trx, paymentRowId, { sessionId, checkoutUrl });
+          return {
+            paymentId: paymentRowId,
+            sessionId,
+            checkoutUrl,
+            amountCents: prepared.request.feeCents,
+            currency: prepared.request.currency,
+            request: prepared.request,
+            reused: false,
           };
-          return;
-        }
-
-        const dodoSessionId = String(data.session_id || "");
-        const dodoPaymentId = String(data.payment_id || data.paymentId || data.id || "");
-        const dodoProviderIntentId = dodoPaymentId || dodoSessionId;
-        const dodoCheckoutUrl = String(data.checkout_url || data.payment_link || data.url || "");
-
-        if (!dodoProviderIntentId) {
-          ctx.status = 502;
-          ctx.body = { error: "dodo_payment_id_missing", response: data };
-          return;
-        }
-
-        if (!dodoCheckoutUrl || !dodoCheckoutUrl.startsWith("http")) {
-          ctx.status = 502;
-          ctx.body = { error: "dodo_checkout_url_missing", response: data };
-          return;
-        }
-
-        const dodoMetadata = {
-          provider_status: "checkout_created",
-          session_id: dodoSessionId,
-          payment_id: dodoPaymentId,
-          checkout_url: dodoCheckoutUrl,
-          booking_request_id: String(br.id),
-          boat_id: String(boatId),
-          public_token: String(br.public_token || publicToken),
-          amount_source: amountSource,
-          idempotency_request_hash: idempotencyRequestHash,
-          owner_amount: ownerAmount != null && Number.isFinite(ownerAmount) ? String(ownerAmount) : "",
-          marketplace_fee_amount: marketplaceFeeAmount != null && Number.isFinite(marketplaceFeeAmount) ? String(marketplaceFeeAmount) : "",
-          customer_total_amount: customerTotalAmount != null && Number.isFinite(customerTotalAmount) ? String(customerTotalAmount) : "",
-        };
-
-        const insertedDodo = await trx.raw(
-          `
-          insert into public.payments
-            (provider, provider_intent_id, amount_cents, currency, status, booking_request_id, metadata, idempotency_key, created_at, updated_at)
-          values
-            (?, ?, ?, ?, ?, ?, ?::jsonb, ?, now(), now())
-          on conflict (idempotency_key) where idempotency_key is not null
-          do nothing
-          returning id, provider, provider_intent_id, amount_cents, currency, status, booking_request_id, metadata
-          `,
-          [
-            "dodo",
-            dodoProviderIntentId,
-            amountCents,
-            currency.toLowerCase(),
-            "pending",
-            br.id,
-            JSON.stringify(dodoMetadata),
-            idk,
-          ]
-        );
-
-        const dodoPayment = insertedDodo?.rows?.[0] || null;
-
+        });
         ctx.status = 200;
         ctx.body = {
-          payment_id: dodoPayment?.id || null,
+          payment_id: result.paymentId,
           provider: "dodo",
-          provider_intent_id: dodoProviderIntentId,
-          session_id: dodoSessionId,
-          checkout_url: dodoCheckoutUrl,
-          amount_cents: amountCents,
-          currency: currency.toLowerCase(),
+          provider_intent_id: result.sessionId,
+          session_id: result.sessionId,
+          checkout_url: result.checkoutUrl,
+          amount_cents: result.amountCents,
+          currency: result.currency,
           status: "pending",
-          booking_request_id: br.id,
-          ...paymentPageContext(amountCents, currency),
+          booking_request_id: result.request.id,
+          payment_due_at: result.request.paymentDueAt,
+          hold_until: result.request.holdUntil,
+          reused: result.reused,
+          ...paymentPageContext(result.amountCents, result.currency),
         };
-      });
+      } catch (e) {
+        if (e instanceof FeePaymentRejection) {
+          ctx.status = e.status;
+          ctx.body = { error: e.code, ...e.extra };
+          return;
+        }
+        throw e;
+      }
       return;
     }
 
@@ -1044,250 +838,24 @@ export default {
               return;
             }
           }
-          const dodoDecision = extractDodoStatusDecision(body);
-          const eventType = dodoDecision.eventType;
-          const providerStatus = dodoDecision.providerStatus;
-          const providerIntentId = dodoDecision.providerIntentId;
-          const providerSessionId = dodoDecision.providerSessionId;
-          const paidEvent = dodoDecision.paidEvent;
-
-          if (!providerIntentId) {
-            ctx.status = 200;
-            ctx.body = { ok: true, provider: "dodo", ignored: true, reason: "provider_intent_id_missing" };
-            return;
-          }
-
-          const dodoWebhookId = getHeaderValue(ctx, ["webhook-id"]);
+          // Stage 3 (ADR-0003 §7): stored once by webhook-id, then applied in one transaction with the slot,
+          // the payment row and the request journal. Only payment.succeeded confirms a booking.
+          const event = parseDodoEvent(getHeaderValue(ctx, ["webhook-id"]), body);
+          let outcome;
           try {
-            const insDodoEvent = await strapi.db.connection.raw(
-              `
-              insert into public.dodo_webhook_events
-                (webhook_id, event_type, provider_intent_id, received_at, payload)
-              values
-                (?, ?, ?, now(), ?::jsonb)
-              on conflict (webhook_id) do nothing
-              returning id
-              `,
-              [dodoWebhookId, eventType, providerIntentId, JSON.stringify(body)]
-            );
-            const insertedEventId =
-              (insDodoEvent && (insDodoEvent.rows?.[0]?.id || (Array.isArray(insDodoEvent[0]) ? insDodoEvent[0][0]?.id : null))) || null;
-            if (!insertedEventId) {
-              ctx.status = 200;
-              ctx.body = { ok: true, provider: "dodo", replay: true, webhook_id: dodoWebhookId };
-              return;
-            }
+            outcome = await strapi.db.connection.transaction((trx) => applyDodoEvent(trx, event, body, new Date()));
           } catch (e) {
-            strapi.log.warn(`DODO_REPLAY_STORAGE_UNAVAILABLE ${(e as any)?.code || "unknown"}`);
-            ctx.status = 503;
-            ctx.body = { error: "dodo_replay_storage_unavailable" };
+            // Nothing was stored: Dodo retries the delivery.
+            strapi.log.error(`[dodo] webhook ${event.type} failed: ${e instanceof Error ? e.message : String(e)}`);
+            ctx.status = 500;
+            ctx.body = { error: "dodo_webhook_processing_failed" };
             return;
           }
-
-          if (!paidEvent) {
-            const webhookMeta = {
-              last_event_type: eventType,
-              provider_status: providerStatus,
-              webhook_received_at: new Date().toISOString()
-            };
-
-            await strapi.db.connection.raw(
-              "update public.payments set metadata = coalesce(metadata, '{}'::jsonb) || ?::jsonb, updated_at = now() where provider = 'dodo' and (provider_intent_id = ? or metadata->>'session_id' = ?)",
-              [JSON.stringify(webhookMeta), providerIntentId, providerSessionId]
-            );
-
-            const expiredEvent = dodoDecision.expiredEvent;
-
-            if (expiredEvent) {
-              await strapi.db.connection.raw(
-                `
-                update public.booking_requests br
-                set
-                  status = 'expired',
-                  updated_at = now()
-                where br.id in (
-                  select booking_request_id
-                  from public.payments
-                  where provider = 'dodo'
-                    and (provider_intent_id = ? or metadata->>'session_id' = ?)
-                )
-                and lower(coalesce(br.status,'')) = 'pending'
-                `,
-                [providerIntentId, providerSessionId]
-              );
-            }
-
-            ctx.status = 200;
-            ctx.body = {
-              ok: true,
-              provider: "dodo",
-              ignored: true,
-              event_type: eventType,
-              provider_status: providerStatus,
-              expired_event: expiredEvent
-            };
-            return;
-          }
-
-          let paidNotifyBookingRequestId: number | null = null;
-
-          await strapi.db.connection.transaction(async (trx) => {
-            await trx.raw("select pg_advisory_xact_lock(hashtext(?))", ["dodo_webhook:" + providerIntentId]);
-
-            const payRes = await trx.raw(
-              "select * from public.payments where provider = 'dodo' and (provider_intent_id = ? or metadata->>'session_id' = ?) limit 1",
-              [providerIntentId, providerSessionId]
-            );
-
-            const payment =
-              (payRes && ((payRes.rows && payRes.rows[0]) || (Array.isArray(payRes[0]) ? payRes[0][0] : null))) as any;
-
-            if (!payment) {
-              return;
-            }
-
-            const brId = payment.booking_request_id;
-            paidNotifyBookingRequestId = Number(brId) || null;
-            if (!brId) {
-              await trx.raw(
-                "update public.payments set status = 'succeeded', metadata = coalesce(metadata, '{}'::jsonb) || ?::jsonb, updated_at = now() where id = ?",
-                [JSON.stringify({ last_event_type: eventType, provider_status: providerStatus, webhook_received_at: new Date().toISOString(), missing_booking_request_id: true }), payment.id]
-              );
-              return;
-            }
-
-            const brRes = await trx.raw(
-              `
-              select
-                br.id as booking_request_id,
-                br.status as br_status,
-                br.start_datetime,
-                br.end_datetime,
-                br.full_name,
-                br.phone,
-                br.email,
-                l.boat_id,
-                coalesce(b.instant_booking,false) as instant_booking
-              from public.booking_requests br
-              join public.booking_requests_boat_lnk l
-                on l.booking_request_id = br.id
-              left join public.boats b
-                on b.id = l.boat_id
-              where br.id = ?
-              limit 1
-              `,
-              [brId]
-            );
-
-            const brRow =
-              (brRes && ((brRes.rows && brRes.rows[0]) || (Array.isArray(brRes[0]) ? brRes[0][0] : null))) as any;
-
-            if (!brRow) {
-              await trx.raw(
-                "update public.payments set status = 'succeeded', metadata = coalesce(metadata, '{}'::jsonb) || ?::jsonb, updated_at = now() where id = ?",
-                [JSON.stringify({ last_event_type: eventType, provider_status: providerStatus, webhook_received_at: new Date().toISOString(), missing_booking_request: true }), payment.id]
-              );
-              return;
-            }
-
-            const isInstantBooking = Boolean(brRow.instant_booking);
-            const finalStatus = isInstantBooking ? "confirmed" : "paid_pending_owner";
-
-            const bookingRes = await trx.raw(
-              `
-              update public.bookings
-                 set status = ?,
-                     payment_intent_id = ?,
-                     deposit_amount = ?::numeric,
-                     currency = ?,
-                     customer_name = ?,
-                     customer_phone = ?,
-                     customer_email = ?,
-                     confirmed_at = case when ? = 'confirmed' then coalesce(confirmed_at, now()) else confirmed_at end
-               where boat_id = ?
-                 and slot_start_utc = ?::timestamptz
-                 and slot_end_utc = ?::timestamptz
-                 and status = 'hold'
-                 and expires_at is not null
-                 and expires_at > now()
-               returning id
-              `,
-              [
-                finalStatus,
-                providerIntentId,
-                Number(payment.amount_cents || 0) / 100.0,
-                String(payment.currency || "EUR"),
-                String(brRow.full_name || ""),
-                String(brRow.phone || ""),
-                String(brRow.email || ""),
-                finalStatus,
-                Number(brRow.boat_id),
-                brRow.start_datetime,
-                brRow.end_datetime,
-              ]
-            );
-
-            const booking =
-              (bookingRes && ((bookingRes.rows && bookingRes.rows[0]) || (Array.isArray(bookingRes[0]) ? bookingRes[0][0] : null))) as any;
-
-            if (!booking?.id) {
-              await trx.raw(
-                "update public.payments set status = 'succeeded_needs_review', metadata = coalesce(metadata, '{}'::jsonb) || ?::jsonb, updated_at = now() where id = ?",
-                [JSON.stringify({ last_event_type: eventType, provider_status: providerStatus, webhook_received_at: new Date().toISOString(), instant_booking: isInstantBooking, missing_active_hold: true }), payment.id]
-              );
-
-              await trx.raw(
-                "update public.booking_requests set status = 'paid_needs_review', updated_at = now() where id = ? and lower(coalesce(status,'')) not in ('declined','cancelled','canceled','confirmed')",
-                [brId]
-              );
-
-              return;
-            }
-
-            await trx.raw(
-              "update public.payments set status = 'succeeded', booking_id = coalesce(booking_id, ?), metadata = coalesce(metadata, '{}'::jsonb) || ?::jsonb, updated_at = now() where id = ?",
-              [booking.id, JSON.stringify({ last_event_type: eventType, provider_status: providerStatus, webhook_received_at: new Date().toISOString(), instant_booking: isInstantBooking, linked_existing_hold: true }), payment.id]
-            );
-
-            await trx.raw(
-              "update public.booking_requests set status = ?, updated_at = now() where id = ? and lower(coalesce(status,'')) not in ('declined','cancelled','canceled')",
-              [finalStatus, brId]
-            );
-          });
-
-          try {
-            const notifyUrl = String(process.env.SHARMAR_FRONTEND_NOTIFY_URL || "").trim();
-            const notifySecret = String(process.env.SHARMAR_INTERNAL_NOTIFY_SECRET || "").trim();
-
-            if (notifyUrl && notifySecret) {
-              const notifyRes = await fetch(notifyUrl, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  "X-Sharmar-Internal-Secret": notifySecret,
-                },
-                body: JSON.stringify({
-                  booking_request_id: paidNotifyBookingRequestId,
-                  provider_intent_id: providerIntentId,
-                  event_type: eventType,
-                  locale: "en",
-                }),
-              });
-
-              if (!notifyRes.ok) {
-                strapi.log.warn(`DODO_PAID_NOTIFY_FAILED status=${notifyRes.status}`);
-              } else {
-                strapi.log.info(`DODO_PAID_NOTIFY_OK provider_intent_id=${providerIntentId}`);
-              }
-            } else {
-              strapi.log.warn("DODO_PAID_NOTIFY_SKIPPED missing_notify_env");
-            }
-          } catch (e) {
-            strapi.log.warn(`DODO_PAID_NOTIFY_ERROR ${e instanceof Error ? e.message : String(e)}`);
-          }
-
+          const line = `[dodo] ${event.type || "?"} -> ${outcome.result}${outcome.detail ? ":" + outcome.detail : ""} request=${outcome.bookingRequestId ?? "-"}`;
+          if (["orphan", "needs_review", "paid_conflict", "refund_failed"].includes(outcome.result)) strapi.log.warn(line);
+          else strapi.log.info(line);
           ctx.status = 200;
-          ctx.body = { ok: true, provider: "dodo", provider_intent_id: providerIntentId };
+          ctx.body = { ok: true, provider: "dodo", result: outcome.result };
           return;
         }
 

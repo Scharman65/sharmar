@@ -19,7 +19,11 @@ test("Stripe compatibility remains present while Dodo path is selectable", () =>
   assert.match(controller, /getStripeClient\(\)/);
   assert.match(controller, /stripe\.paymentIntents\.create/);
   assert.match(controller, /stripe\.webhooks\.constructEvent/);
-  assert.match(controller, /where provider = 'dodo'/);
+  // Stage 3: the Dodo checkout and webhook live in services/fee-payment.ts (tested on PostgreSQL).
+  const feePayment = readFileSync(path.join(repoRoot, "cms/src/api/payment/services/fee-payment.ts"), "utf8");
+  assert.match(controller, /prepareDodoCheckout\(/);
+  assert.match(controller, /applyDodoEvent\(/);
+  assert.match(feePayment, /provider = 'dodo'/);
   assert.doesNotMatch(controller, /provider:\s*"stripe"[\s\S]{0,120}dodoProviderIntentId/);
 
   assert.match(routes, /path:\s*'\/payments\/intent'/);
