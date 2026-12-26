@@ -8,6 +8,7 @@ import {
   stableDodoIdempotencyHash,
   verifyDodoWebhookSignature,
 } from "../services/dodo";
+import { boatDocumentForRequest, refreshBeforeDecision } from "../../booking/services/calendar-sync";
 import { safeEqual } from "../../../utils/internalSecret";
 import {
   FeePaymentRejection,
@@ -603,6 +604,15 @@ export default {
         ctx.body = { error: e instanceof Error ? e.message : "dodo_api_base_url_invalid" };
         return;
       }
+      // Calendar sync (26.12.2026): stale links of the boat are read first, so time sold elsewhere minutes ago
+      // is closed before the payment check (prepareDodoCheckout refuses closed time). A link that cannot be
+      // read does not stop the guest; the owner sees the link's error in his dashboard.
+      const calendar = await refreshBeforeDecision(
+        strapi.db.connection,
+        await boatDocumentForRequest(strapi.db.connection, { bookingRequestId: Number(br.id) }),
+        { now: new Date() }
+      );
+      if (calendar.warning) strapi.log.warn(`[calendar-sync] links not refreshed before payment of request ${br.id}`);
       try {
         const result = await strapi.db.connection.transaction(async (trx) => {
           const now = new Date();

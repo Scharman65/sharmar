@@ -19,6 +19,8 @@ import {
   guestReviewInviteEmail,
   guestBookingPaidEmail,
   ownerBookingPaidEmail,
+  ownerCalendarConflictEmail,
+  adminCalendarConflictEmail,
   guestPaidConflictEmail,
   adminPaymentAlertEmail,
   ownerAdminCancelledEmail,
@@ -171,7 +173,9 @@ export type MessageKind =
   | "guest_paid_conflict"
   | "admin_paid_conflict"
   | "admin_payment_review"
-  | "admin_payment_dispute";
+  | "admin_payment_dispute"
+  | "owner_calendar_conflict"
+  | "admin_calendar_conflict";
 
 export async function enqueue(trx: Knexish, bookingRequestId: number, kinds: MessageKind[], now: Date): Promise<void> {
   for (const kind of kinds) {
@@ -416,6 +420,14 @@ function buildMessage(kind: MessageKind, trip: TripRow, deps: DeliveryDeps): Ema
         : null;
     case "owner_push_booking_paid":
       return "skip";
+    // Calendar sync (26.12.2026): only for a booking that is still going ahead.
+    case "owner_calendar_conflict":
+    case "admin_calendar_conflict": {
+      const live = ["deposit_paid", "paid_pending_owner", "confirmed"].includes(trip.requestStatus) && c.tripEnd.getTime() > deps.now.getTime();
+      if (!live) return "skip";
+      if (kind === "owner_calendar_conflict") return ownerCalendarConflictEmail(c);
+      return deps.adminEmail ? adminCalendarConflictEmail(c, deps.adminEmail) : null;
+    }
     case "admin_owner_not_opened": {
       const due = trip.responseDue;
       const stillWaiting =

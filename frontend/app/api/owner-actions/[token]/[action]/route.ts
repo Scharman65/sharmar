@@ -365,10 +365,14 @@ export async function POST(req: NextRequest, ctx: RouteCtx) {
           ? parsed.booking_request.status
           : null;
 
+    // Calendar sync (26.12.2026): a link of the boat could not be read before the decision — the owner is warned.
+    const calendarWarning = isRecord(parsed) && parsed.calendar_warning === "calendar_not_refreshed" ? "calendar_not_refreshed" : null;
+
     return json(200, {
       ok: true,
       action: normalizedAction,
       status,
+      ...(calendarWarning ? { calendar_warning: calendarWarning } : {}),
     });
   } catch (err) {
     console.error("OWNER_ACTION_PROXY_ERROR", err);

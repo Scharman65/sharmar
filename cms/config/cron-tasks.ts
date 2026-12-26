@@ -2,12 +2,15 @@
 import { runExpiryCycle, runTripConfirmationCycle } from "../src/api/booking-request/services/trip-confirmation";
 import { notificationDeps } from "../src/api/booking-request/services/notify-now";
 import { autoTranslationConfig, runAutoTranslationCycle } from "../src/api/admin-translation/services/auto-translate";
+import { calendarSyncEnabled, httpsFetchText, runCalendarSyncCycle } from "../src/api/booking/services/calendar-sync";
 
 let expiryCycleRunning = false;
 let tripCycleRunning = false;
 let tripConfigWarned = false;
 let translationCycleRunning = false;
 let translationConfigWarned = false;
+let calendarCycleRunning = false;
+const calendarFetchText = httpsFetchText();
 
 export default {
   // Deadlines (24.12.2026): every minute the owner's answer and payment deadlines pass on their own, the
@@ -87,6 +90,32 @@ export default {
         strapi.log.error(`[auto-translation] cycle failed: ${err?.message || err}`);
       } finally {
         translationCycleRunning = false;
+      }
+    },
+    options: { rule: "*/5 * * * *" },
+  },
+
+  // Calendar sync (26.12.2026): iCal links of a boat's other calendars, each read every 15 minutes; their busy
+  // time becomes closed time. Off until CALENDAR_SYNC_ENABLED=true.
+  calendarSync: {
+    task: async ({ strapi }: { strapi: any }) => {
+      if (!calendarSyncEnabled(process.env)) return;
+      if (calendarCycleRunning) return;
+      calendarCycleRunning = true;
+      try {
+        const result = await runCalendarSyncCycle(strapi.db.connection, { fetchText: calendarFetchText, now: new Date() });
+        if (result.synced || result.failed || result.newConflicts.length) {
+          strapi.log.info(
+            `[calendar-sync] synced=${result.synced} failed=${result.failed} events=${result.events} new_conflicts=${result.newConflicts.length}`
+          );
+        }
+        for (const c of result.newConflicts) {
+          strapi.log.warn(`[calendar-sync] outside busy time on booking ${c.bookingId} (feed ${c.feedId}) ${c.start_utc}..${c.end_utc}`);
+        }
+      } catch (err: any) {
+        strapi.log.error(`[calendar-sync] cycle failed: ${err?.message || err}`);
+      } finally {
+        calendarCycleRunning = false;
       }
     },
     options: { rule: "*/5 * * * *" },

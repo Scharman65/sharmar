@@ -20,6 +20,17 @@ const EXACT: Record<string, Words> = {
   "Experiences are allowed only for rental boats": { ru: "Маршруты есть только у лодок в аренду.", en: "Routes are only for rental boats.", me: "Rute postoje samo za brodove za iznajmljivanje." },
   "Experience has booking dependencies": { ru: "У маршрута есть брони — удалить его нельзя.", en: "This route has bookings and cannot be deleted.", me: "Ruta ima rezervacije i ne može se obrisati." },
   owner_contact_verification_required: { ru: "Сначала подтвердите email и телефон.", en: "Confirm your email and phone first.", me: "Prvo potvrdite email i telefon." },
+  // Calendar sync (26.12.2026)
+  calendar_busy: {
+    ru: "Это время занято в другом календаре лодки (синхронизация) — гость не сможет его оплатить. Отклоните заявку или освободите время в том календаре и подтвердите снова.",
+    en: "This time is busy in another calendar of the boat (sync) — the guest could not pay for it. Decline the request, or free the time in that calendar and confirm again.",
+    me: "Ovo vrijeme je zauzeto u drugom kalendaru plovila (sinhronizacija) — gost ga ne bi mogao platiti. Odbijte zahtjev ili oslobodite vrijeme u tom kalendaru i ponovo potvrdite.",
+  },
+  calendar_not_refreshed: {
+    ru: "Подтверждено. Внимание: один из ваших других календарей сейчас не открылся — проверьте сами, что это время там свободно.",
+    en: "Confirmed. Note: one of your other calendars could not be read just now — check yourself that this time is free there.",
+    me: "Potvrđeno. Pažnja: jedan od vaših drugih kalendara trenutno se nije otvorio — sami provjerite da je ovo vrijeme tamo slobodno.",
+  },
   "currency must be EUR": { ru: "Цены указываются в евро.", en: "Prices are in euros.", me: "Cijene su u eurima." },
 };
 

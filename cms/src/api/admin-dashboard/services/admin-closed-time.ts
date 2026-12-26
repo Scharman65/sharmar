@@ -95,7 +95,7 @@ export async function adminOpenTime(db: Knexish, input: { documentId: string; id
   if (!boat) throw new AdminClosedTimeRejection("boat_not_found", 404);
   const result = await deleteBlackoutAs(db, boat, input.id, "admin");
   if ("code" in result) {
-    throw new AdminClosedTimeRejection(result.code, result.code === "blackout_closed_by_owner" ? 403 : 404);
+    throw new AdminClosedTimeRejection(result.code, result.code === "blackout_not_found" ? 404 : 403);
   }
   await journal({
     documentId: input.documentId,

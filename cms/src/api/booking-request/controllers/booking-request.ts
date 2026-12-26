@@ -1,4 +1,5 @@
 import { factories } from "@strapi/strapi";
+import { boatDocumentForRequest, calendarBusyOver, refreshBeforeDecision } from "../../booking/services/calendar-sync";
 import { enqueue as enqueueBookingMessages } from "../services/trip-confirmation";
 import { deliverBookingMessagesNow } from "../services/notify-now";
 import crypto from "crypto";
@@ -478,6 +479,8 @@ export default factories.createCoreController(
       if (!token) return ctx.badRequest("Missing token");
 
       const knex = strapi.db.connection;
+      // Calendar sync (26.12.2026): links of the boat not read in the last 5 minutes are read first.
+      const calendar = await refreshBeforeDecision(knex, await boatDocumentForRequest(knex, { publicToken: token }), { now: new Date() });
       let rules: TimingRule[];
       let settings: LifecycleSettings;
       try {
@@ -512,6 +515,11 @@ export default factories.createCoreController(
           if (!slot || slot.status !== "hold" || !slot.expiresAt || slot.expiresAt.getTime() <= now.getTime()) {
             throw new LifecycleRejection("slot_not_held");
           }
+          // The time is busy in the owner's other calendar: the guest could not pay for it (closed time), so it
+          // is not approved; the owner declines or frees the time there first.
+          if (await calendarBusyOver(trx, slot.boatId, slot.slotStartUtc, slot.slotEndUtc)) {
+            throw new LifecycleRejection("calendar_busy");
+          }
           await setSlotExpiry(trx, slot.id, plan.paymentDueAt);
           await trx.raw(
             `UPDATE public.booking_requests
@@ -532,7 +540,7 @@ export default factories.createCoreController(
 
         const out = await loadDecisionPayload(result.id);
         ctx.status = 200;
-        ctx.body = { ok: true, idempotent: result.idempotent, ...out };
+        ctx.body = { ok: true, idempotent: result.idempotent, ...out, ...(calendar.warning ? { calendar_warning: calendar.warning } : {}) };
       } catch (err: any) {
         if (err instanceof LifecycleRejection) {
           if (err.code === "booking_request_not_found") return ctx.notFound("Booking request not found");

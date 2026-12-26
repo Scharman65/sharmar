@@ -143,6 +143,17 @@ const ERRORS: Record<string, Record<Lang, string>> = {
     me: "Ovo vrijeme je zatvorio vlasnik. Otvoriti ga može samo vlasnik u svom nalogu.",
     en: "The owner closed this time. Only the owner can open it in his account.",
   },
+  // Calendar sync (26.12.2026): busy time from the owner's other calendar.
+  blackout_from_calendar: {
+    ru: "Это время занято в другом календаре лодки (синхронизация). Оно освободится само, когда исчезнет там, или уберите ссылку на тот календарь.",
+    me: "Ovo vrijeme je zauzeto u drugom kalendaru plovila (sinhronizacija). Oslobodiće se samo kada nestane tamo, ili uklonite link na taj kalendar.",
+    en: "This time is busy in another calendar of the boat (sync). It frees up by itself once it is gone there, or remove the link to that calendar.",
+  },
+  blackout_overlap_calendar: {
+    ru: "Это время уже занято в другом календаре лодки (синхронизация).",
+    me: "Ovo vrijeme je već zauzeto u drugom kalendaru plovila (sinhronizacija).",
+    en: "This time is already busy in another calendar of the boat (sync).",
+  },
   reason_required: {
     ru: "Напишите причину: её увидят владелец и журнал.",
     me: "Napišite razlog: vidjeće ga vlasnik i dnevnik.",
@@ -162,13 +173,14 @@ export function blackoutErrorText(code: unknown, lang: string): string {
   return Object.prototype.hasOwnProperty.call(ERRORS, key) ? ERRORS[key][l] : ERROR_FALLBACK[l];
 }
 
-export type ClosedBy = "owner" | "admin";
+export type ClosedBy = "owner" | "admin" | "calendar";
 export type BlackoutConflict = { id: number; reference: string | null; start_utc: string; end_utc: string; closed_by: ClosedBy | null };
 
 // Who closed the time, in the cabinet and the admin.
 export function closedByText(closedBy: unknown, lang: string): string {
   const l = normalizeLang(lang);
   if (closedBy === "admin") return l === "ru" ? "Закрыто администратором Sharmar" : l === "me" ? "Zatvorio administrator Sharmar-a" : "Closed by the Sharmar admin";
+  if (closedBy === "calendar") return l === "ru" ? "Занято в другом календаре (синхронизация)" : l === "me" ? "Zauzeto u drugom kalendaru (sinhronizacija)" : "Busy in another calendar (sync)";
   return REASON_DEFAULT[l];
 }
 
@@ -182,6 +194,12 @@ export function blackoutConflictText(code: unknown, conflict: BlackoutConflict |
     if (l === "ru") return `На это время есть заявка или бронь гостя (${ref}${when}). Выберите другие даты или сначала решите вопрос с этой заявкой.`;
     if (l === "me") return `Za ovo vrijeme postoji zahtjev ili rezervacija gosta (${ref}${when}). Izaberite druge datume ili prvo riješite taj zahtjev.`;
     return `A guest request or booking holds this time (${ref}${when}). Choose other dates or settle that request first.`;
+  }
+  if (code === "blackout_overlap" && conflict.closed_by === "calendar") {
+    const period = formatClosedPeriod(conflict.start_utc, conflict.end_utc, lang);
+    if (l === "ru") return `Эти дни уже заняты в другом календаре лодки: ${period}.`;
+    if (l === "me") return `Ovi dani su već zauzeti u drugom kalendaru plovila: ${period}.`;
+    return `These days are already busy in another calendar of the boat: ${period}.`;
   }
   if (code === "blackout_overlap") {
     const period = formatClosedPeriod(conflict.start_utc, conflict.end_utc, lang);

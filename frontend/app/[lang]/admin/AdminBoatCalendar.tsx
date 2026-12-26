@@ -268,7 +268,9 @@ export default function AdminBoatCalendar({ lang, documentId, canAct, boatTitle 
                       <span className="muted">
                         {b.closed_by === "admin"
                           ? `${closedByText("admin", lang)}${b.reason ? `: ${b.reason}` : ""}`
-                          : `${blackoutReasonText(b.reason, lang)} · ${t.ownerOnly}`}
+                          : b.closed_by === "calendar"
+                            ? closedByText("calendar", lang)
+                            : `${blackoutReasonText(b.reason, lang)} · ${t.ownerOnly}`}
                       </span>
                       {b.closed_by === "admin" && canAct ? (
                         confirmId === b.id ? (

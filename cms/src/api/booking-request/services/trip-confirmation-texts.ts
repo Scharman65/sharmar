@@ -840,3 +840,66 @@ export function adminPaymentAlertEmail(
     text: lines(`Что случилось: ${what}.`, "", adminTripLines(c), `Комиссия: ${money(c.feeAmount, c.currency) || "—"}`, "", todo),
   };
 }
+
+// ---- Calendar sync (26.12.2026): an outside calendar shows busy time on a paid Sharmar booking -------------
+// The Sharmar booking stays; the owner checks whether the boat was rented twice. No outside event title is sent
+// (titles were never stored).
+
+const CALENDAR_CONFLICT_COPY = {
+  ru: {
+    subject: (c: TripContext) => `Возможна двойная бронь: ${c.boatTitle}, ${c.reference}`,
+    body:
+      "В другом календаре этой лодки (по ссылке, которую добавили в Sharmar) появилось занятое время, которое пересекается с этой бронью Sharmar. " +
+      "Бронь Sharmar остаётся в силе.",
+    next: "Проверьте, не сдана ли лодка на это время дважды. Если да — сразу напишите в поддержку Sharmar.",
+  },
+  me: {
+    subject: (c: TripContext) => `Moguća dvostruka rezervacija: ${c.boatTitle}, ${c.reference}`,
+    body:
+      "U drugom kalendaru ovog plovila (link dodat u Sharmar) pojavilo se zauzeto vrijeme koje se preklapa sa ovom Sharmar rezervacijom. " +
+      "Sharmar rezervacija ostaje važeća.",
+    next: "Provjerite da plovilo nije iznajmljeno dva puta za ovo vrijeme. Ako jeste, odmah pišite podršci Sharmar-a.",
+  },
+  en: {
+    subject: (c: TripContext) => `Possible double booking: ${c.boatTitle}, ${c.reference}`,
+    body:
+      "Another calendar of this boat (a link added to Sharmar) now shows busy time that overlaps this Sharmar booking. " +
+      "The Sharmar booking stays in place.",
+    next: "Check that the boat is not rented twice for this time. If it is, write to Sharmar support right away.",
+  },
+} as const;
+
+export function ownerCalendarConflictEmail(c: TripContext): EmailMessage | null {
+  if (!c.ownerEmail) return null;
+  const t = CALENDAR_CONFLICT_COPY[c.ownerLang];
+  const o = OWNER_COPY[c.ownerLang];
+  return {
+    to: c.ownerEmail,
+    subject: t.subject(c),
+    text: lines(
+      t.body,
+      "",
+      `${o.boat}: ${c.boatTitle}`,
+      `${o.when}: ${tripWhen(c.tripStart, c.tripEnd, c.ownerLang)}`,
+      `${o.ref}: ${c.reference}`,
+      "",
+      t.next,
+      "",
+      "Sharmar"
+    ),
+  };
+}
+
+export function adminCalendarConflictEmail(c: TripContext, to: string): EmailMessage {
+  return {
+    to,
+    subject: `Наложение календаря — ${c.reference}`,
+    text: lines(
+      "Внешний календарь лодки показывает занятое время поверх оплаченной брони Sharmar. Бронь не изменена; владельцу отправлено письмо.",
+      "",
+      adminTripLines(c),
+      "",
+      "Если лодка сдана дважды — свяжитесь с владельцем и гостем."
+    ),
+  };
+}

@@ -85,7 +85,7 @@ export type BlackoutConflict = {
   reference: string | null;
   start_utc: string;
   end_utc: string;
-  closed_by: "owner" | "admin" | null;
+  closed_by: "owner" | "admin" | "calendar" | null;
 };
 
 export type CreateBlackoutResult =
@@ -166,7 +166,7 @@ export async function createOwnerBlackout(
         reference: null,
         start_utc: String(overlap.start_utc),
         end_utc: String(overlap.end_utc),
-        closed_by: overlap.closed_by === "admin" ? "admin" : "owner",
+        closed_by: overlap.closed_by === "admin" ? "admin" : overlap.closed_by === "calendar" ? "calendar" : "owner",
       },
     };
   }
@@ -186,7 +186,7 @@ export async function createOwnerBlackout(
 // refused with a code, never deleted (an owner's closure may stand for a rental outside Sharmar).
 export type DeleteBlackoutResult =
   | { ok: true; blackout: any }
-  | { ok: false; code: "blackout_not_found" | "blackout_closed_by_admin" | "blackout_closed_by_owner" };
+  | { ok: false; code: "blackout_not_found" | "blackout_closed_by_admin" | "blackout_closed_by_owner" | "blackout_from_calendar" };
 
 export async function deleteBlackoutAs(db: Knexish, boat: LogicalBoat, id: number, by: ClosedBy): Promise<DeleteBlackoutResult> {
   const deleted = rowsOf(
@@ -202,6 +202,8 @@ export async function deleteBlackoutAs(db: Knexish, boat: LogicalBoat, id: numbe
     await db.raw(`SELECT closed_by FROM public.boat_blackouts WHERE id = ? AND boat_id = ANY(?::int[])`, [id, boat.boatIds])
   )[0];
   if (!other) return { ok: false, code: "blackout_not_found" };
+  // Time from a synced calendar goes away when it is gone there or the link is removed (26.12.2026).
+  if (other.closed_by === "calendar") return { ok: false, code: "blackout_from_calendar" };
   return { ok: false, code: other.closed_by === "admin" ? "blackout_closed_by_admin" : "blackout_closed_by_owner" };
 }
 

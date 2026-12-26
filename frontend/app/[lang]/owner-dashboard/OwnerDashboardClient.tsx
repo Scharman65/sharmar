@@ -7,6 +7,7 @@ import type { CSSProperties } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { MARKETPLACE_FEE_RATE, applyMarketplaceFee } from "@/lib/pricing";
 import { OwnerAvailabilityCalendar } from "@/components/owner/OwnerAvailabilityCalendar";
+import CalendarSyncPanel from "@/components/calendar/CalendarSyncPanel";
 import OwnerReviewsSection from "./OwnerReviewsSection";
 import {
   GUEST_SLOT_LABELS,
@@ -1328,7 +1329,9 @@ export default function OwnerDashboardClient() {
         throw new Error(
           json?.error === "blackout_overlap" && json?.conflict?.closed_by === "admin"
             ? "blackout_overlap_admin"
-            : json?.error || "blackout_create_failed"
+            : json?.error === "blackout_overlap" && json?.conflict?.closed_by === "calendar"
+              ? "blackout_overlap_calendar"
+              : json?.error || "blackout_create_failed"
         );
       }
 
@@ -2135,15 +2138,17 @@ useEffect(() => {
         cache: "no-store",
       });
 
-      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; reason?: string; calendar_warning?: string } | null;
 
       if (!res.ok || !json?.ok) {
-        throw new Error(json?.error || `Could not ${action} booking.`);
+        throw new Error(json?.reason || json?.error || `Could not ${action} booking.`);
       }
 
       setActionSuccess((prev) => ({
         ...prev,
-        [key]: action === "confirm" ? pageCopy(lang).activeBookings : pageCopy(lang).activeHolds,
+        [key]: json?.calendar_warning
+          ? ownerErrorText(lang, json.calendar_warning)
+          : action === "confirm" ? pageCopy(lang).activeBookings : pageCopy(lang).activeHolds,
       }));
       await refreshDashboard();
     } catch (err) {
@@ -3430,6 +3435,13 @@ useEffect(() => {
                               guestSlots={boatGuestSlots[Number(boat.id)] || []}
                             />
 
+                            <CalendarSyncPanel
+                              lang={lang}
+                              mode="owner"
+                              boatId={Number(boat.id)}
+                              onChanged={() => void loadBlackoutsForBoat(Number(boat.id))}
+                            />
+
                             {boatGuestSlots[Number(boat.id)]?.length ? (
                               <div style={{ display: "grid", gap: 8 }}>
                                 <div style={{ fontSize: 15, fontWeight: 800 }}>
@@ -3478,10 +3490,20 @@ useEffect(() => {
                                     <div className="kicker" style={{ marginTop: 6 }}>
                                       {blackout.closed_by === "admin"
                                         ? `${closedByText("admin", lang)}${blackout.reason ? `: ${blackout.reason}` : ""}`
-                                        : blackoutReasonText(blackout.reason, lang)}
+                                        : blackout.closed_by === "calendar"
+                                          ? closedByText("calendar", lang)
+                                          : blackoutReasonText(blackout.reason, lang)}
                                     </div>
 
-                                    {blackout.closed_by === "admin" ? (
+                                    {blackout.closed_by === "calendar" ? (
+                                      <div className="kicker" style={{ marginTop: 6 }}>
+                                        {lang === "ru"
+                                          ? "Освободится само, когда исчезнет в том календаре. Ссылки — в блоке «Синхронизация календаря»."
+                                          : lang === "me"
+                                            ? "Oslobodiće se samo kada nestane u tom kalendaru. Linkovi su u bloku „Sinhronizacija kalendara“."
+                                            : "Frees up by itself once it is gone in that calendar. Links are in “Calendar sync”."}
+                                      </div>
+                                    ) : blackout.closed_by === "admin" ? (
                                       <div className="kicker" style={{ marginTop: 6 }}>
                                         {lang === "ru"
                                           ? "Открыть это время может только администратор — напишите в поддержку Sharmar."

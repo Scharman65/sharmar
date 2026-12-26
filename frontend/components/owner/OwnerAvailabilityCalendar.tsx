@@ -67,6 +67,7 @@ export function OwnerAvailabilityCalendar({ lang, blackouts, guestSlots = [], da
     free: l === "ru" ? "Свободно" : l === "me" ? "Slobodno" : "Free",
     closed: l === "ru" ? "Закрыто" : l === "me" ? "Zatvoreno" : "Closed",
     closedAdmin: l === "ru" ? "Закрыто Sharmar" : l === "me" ? "Zatvorio Sharmar" : "Closed by Sharmar",
+    closedCalendar: l === "ru" ? "Занято (календарь)" : l === "me" ? "Zauzeto (kalendar)" : "Busy (calendar)",
   };
 
   return (
@@ -87,6 +88,7 @@ export function OwnerAvailabilityCalendar({ lang, blackouts, guestSlots = [], da
           );
           const isClosed = dayBlackouts.length > 0;
           const closedByAdmin = dayBlackouts.some((blackout) => blackout.closed_by === "admin");
+          const onlyCalendar = dayBlackouts.length > 0 && dayBlackouts.every((blackout) => blackout.closed_by === "calendar");
           const daySlots = guestSlotsOnDay(guestSlots, key, OWNER_BLACKOUT_TIME_ZONE);
           const isBooked = daySlots.some((slot) => slot.kind === "booked");
           const isWaiting = !isBooked && daySlots.length > 0;
@@ -125,7 +127,7 @@ export function OwnerAvailabilityCalendar({ lang, blackouts, guestSlots = [], da
                     {GUEST_SLOT_SHORT[slot.kind][l]} {slotTimeOnDay(slot.start_utc, slot.end_utc, key, lang, OWNER_BLACKOUT_TIME_ZONE)}
                   </div>
                 ))}
-                {isClosed ? <div style={{ color: TONES.closed.text }}>{closedByAdmin ? word.closedAdmin : word.closed}</div> : null}
+                {isClosed ? <div style={{ color: TONES.closed.text }}>{closedByAdmin ? word.closedAdmin : onlyCalendar ? word.closedCalendar : word.closed}</div> : null}
                 {!isClosed && daySlots.length === 0 ? <div style={{ color: TONES.free.text }}>{word.free}</div> : null}
               </div>
             </div>

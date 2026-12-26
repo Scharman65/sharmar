@@ -19,7 +19,7 @@ export function adminJson(body: JsonObject, status: number) {
 }
 
 // Forwards one request to the CMS and returns its JSON answer with the same status.
-export async function forwardToCmsAdmin(path: string, init: { method: "GET" | "POST"; body?: JsonObject } = { method: "GET" }) {
+export async function forwardToCmsAdmin(path: string, init: { method: "GET" | "POST" | "DELETE"; body?: JsonObject } = { method: "GET" }) {
   const token = cmsAdminToken();
   if (!token) return adminJson({ ok: false, code: "cms_admin_token_missing" }, 500);
   let base: string;

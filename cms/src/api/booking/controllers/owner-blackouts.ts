@@ -186,8 +186,9 @@ export default {
     // Time closed by the Sharmar admin stays closed until the admin opens it (24.12.2026).
     const result = await deleteBlackoutAs(strapi.db.connection, logical, id, "owner");
     if ("code" in result) {
-      ctx.status = result.code === "blackout_closed_by_admin" ? 403 : 404;
-      ctx.body = { ok: false, error: result.code === "blackout_closed_by_admin" ? result.code : "blackout_not_found" };
+      const refused = result.code === "blackout_closed_by_admin" || result.code === "blackout_from_calendar";
+      ctx.status = refused ? 403 : 404;
+      ctx.body = { ok: false, error: refused ? result.code : "blackout_not_found" };
       return;
     }
 

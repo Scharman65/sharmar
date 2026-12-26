@@ -57,6 +57,30 @@ export default {
       config: { auth: false },
     },
     {
+      method: "GET",
+      path: "/admin-dashboard/boats/:documentId/calendar-sync",
+      handler: "admin-dashboard.boatCalendarSync",
+      config: { auth: false },
+    },
+    {
+      method: "POST",
+      path: "/admin-dashboard/boats/:documentId/calendar-sync/feeds",
+      handler: "admin-dashboard.boatCalendarFeedAdd",
+      config: { auth: false },
+    },
+    {
+      method: "DELETE",
+      path: "/admin-dashboard/boats/:documentId/calendar-sync/feeds/:id",
+      handler: "admin-dashboard.boatCalendarFeedRemove",
+      config: { auth: false },
+    },
+    {
+      method: "POST",
+      path: "/admin-dashboard/boats/:documentId/calendar-sync/export-link",
+      handler: "admin-dashboard.boatCalendarExportRotate",
+      config: { auth: false },
+    },
+    {
       method: "POST",
       path: "/admin-dashboard/boats/:documentId/closed-time",
       handler: "admin-dashboard.boatCloseTime",

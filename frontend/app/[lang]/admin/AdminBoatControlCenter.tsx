@@ -28,6 +28,7 @@ import AdminAutoTranslation from "./AdminAutoTranslation";
 import AdminBoatCalendar from "./AdminBoatCalendar";
 import AdminBoatRequestChanges from "./AdminBoatRequestChanges";
 import AdminModerationActions from "./AdminModerationActions";
+import { CalendarSyncDetails } from "@/components/calendar/CalendarSyncPanel";
 import { boatChanges, draftAndPublished, draftModerationStatus, routeChanges } from "@/lib/adminBoatChanges";
 import { translationProblemLines, type TranslationJob } from "@/lib/adminAutoTranslation";
 import { vesselTypeLabel } from "@/lib/boatClassification";
@@ -911,6 +912,7 @@ export default function AdminBoatControlCenter({
 
                       {/* Calendar and closed time right under the facts, where the admin looks first (25.12.2026). */}
                       <AdminBoatCalendar lang={adminLang} documentId={boat.documentId} canAct={canAct} boatTitle={summaryTitle} />
+                      <CalendarSyncDetails className="boat-more-actions" lang={adminLang} mode="admin" documentId={boat.documentId} canEdit={canAct} />
 
                       {issues.length > 1 ? (
                         <section>

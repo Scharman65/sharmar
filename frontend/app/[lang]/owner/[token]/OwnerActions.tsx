@@ -1,5 +1,6 @@
 "use client";
 
+import { ownerErrorText } from "@/lib/ownerErrorText";
 import { useState } from "react";
 
 type Props = {
@@ -94,11 +95,17 @@ export default function OwnerActions({ lang, token, requestStatus, bookingStatus
             : json && typeof json === "object" && "error" in json && typeof json.error === "string"
               ? json.error
               : tr.failed;
-        setMessage(`${tr.failed} ${upstreamError}`.trim());
+        // Known codes in the owner's words (calendar sync, 26.12.2026); others as before.
+        setMessage(upstreamError === "calendar_busy" ? ownerErrorText(lang, upstreamError) : `${tr.failed} ${upstreamError}`.trim());
         setBusy(null);
         return;
       }
 
+      if (json.calendar_warning) {
+        setMessage(ownerErrorText(lang, String(json.calendar_warning)));
+        setTimeout(() => window.location.reload(), 6000);
+        return;
+      }
       setMessage(tr.success);
       window.location.reload();
     } catch (err) {

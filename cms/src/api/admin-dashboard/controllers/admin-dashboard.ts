@@ -20,6 +20,8 @@ import {
   type JournalWriter,
 } from "../services/admin-closed-time";
 import { expireLifecycle } from "../../booking-request/services/lifecycle-db";
+import { addFeedAndSync, calendarSettings, removeBoatFeed } from "../../booking/services/calendar-sync";
+import { rotateExportToken } from "../../booking/services/calendar-export";
 import { loadTripSettings } from "../../booking-request/services/trip-confirmation";
 import { deliverBookingMessagesNow } from "../../booking-request/services/notify-now";
 
@@ -928,6 +930,54 @@ export default {
       return;
     }
     ctx.body = { ok: true, ...calendar };
+  },
+
+  // Calendar sync of a boat (26.12.2026): the admin sees and manages the same links as the owner.
+  async boatCalendarSync(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    ctx.set("cache-control", "no-store");
+    const settings = await calendarSettings(strapi.db.connection, String(ctx.params?.documentId || ""), "admin");
+    if (!settings) {
+      ctx.status = 404;
+      ctx.body = { ok: false, code: "boat_not_found" };
+      return;
+    }
+    ctx.body = { ok: true, ...settings };
+  },
+
+  async boatCalendarFeedAdd(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const body = ctx.request?.body || {};
+    const result = await addFeedAndSync(
+      strapi.db.connection,
+      { documentId: String(ctx.params?.documentId || ""), url: body.url, label: body.label, createdBy: "admin" },
+      { now: new Date() }
+    );
+    if ("code" in result) {
+      ctx.status = result.code === "boat_not_found" ? 404 : result.code === "feed_already_added" || result.code === "feed_limit_reached" ? 409 : 400;
+      ctx.body = { ok: false, code: result.code };
+      return;
+    }
+    ctx.status = 201;
+    ctx.body = { ok: true, feed: result.feed };
+  },
+
+  async boatCalendarFeedRemove(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const removed = await removeBoatFeed(strapi.db.connection, String(ctx.params?.documentId || ""), Number(ctx.params?.id));
+    ctx.status = removed ? 200 : 404;
+    ctx.body = removed ? { ok: true } : { ok: false, code: "feed_not_found" };
+  },
+
+  async boatCalendarExportRotate(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    const settings = await calendarSettings(strapi.db.connection, String(ctx.params?.documentId || ""), "admin");
+    if (!settings) {
+      ctx.status = 404;
+      ctx.body = { ok: false, code: "boat_not_found" };
+      return;
+    }
+    ctx.body = { ok: true, export_token: await rotateExportToken(strapi.db.connection, String(ctx.params?.documentId), "admin") };
   },
 
   // Admin closes time on a boat (reason required); same checks and lock as the owner's closures; Log entry.
