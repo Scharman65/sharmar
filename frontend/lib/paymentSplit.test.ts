@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Paths below start at the repository root, whichever folder the tests are run from.
+const REPO_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 import test from "node:test";
 
 import {
@@ -11,7 +15,7 @@ import {
 } from "./paymentSplit.ts";
 
 function source(path: string): string {
-  return readFileSync(resolve(process.cwd(), path), "utf8");
+  return readFileSync(resolve(REPO_ROOT, path), "utf8");
 }
 
 test("Petrovac payment split validates 500/50/550 and CTA contains 50", () => {

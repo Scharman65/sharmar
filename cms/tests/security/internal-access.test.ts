@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { before } from "node:test";
 
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -16,8 +16,13 @@ registerHooks({
   },
 });
 
-const { hashOwnerToken, isInternalSecretAuthorized, safeEqual } = await import("../../src/utils/internalSecret.ts");
-const { default: ownerBoatsByUser } = await import("../../src/api/boat/controllers/owner-boats-by-user.ts");
+// Loaded in before(), not with top-level await, so the file runs under both `node --test` and tsx (CommonJS).
+let secret: typeof import("../../src/utils/internalSecret.ts");
+let ownerBoatsByUser: (typeof import("../../src/api/boat/controllers/owner-boats-by-user.ts"))["default"];
+before(async () => {
+  secret = await import("../../src/utils/internalSecret.ts");
+  ownerBoatsByUser = (await import("../../src/api/boat/controllers/owner-boats-by-user.ts")).default;
+});
 
 function fakeCtx(headers: Record<string, string> = {}, query: Record<string, string> = {}) {
   const set: Record<string, string> = {};
@@ -33,22 +38,22 @@ function fakeCtx(headers: Record<string, string> = {}, query: Record<string, str
 }
 
 test("safeEqual compares secrets exactly", () => {
-  assert.equal(safeEqual("abc", "abc"), true);
-  assert.equal(safeEqual("abc", "abd"), false);
-  assert.equal(safeEqual("", "abc"), false);
+  assert.equal(secret.safeEqual("abc", "abc"), true);
+  assert.equal(secret.safeEqual("abc", "abd"), false);
+  assert.equal(secret.safeEqual("", "abc"), false);
 });
 
 test("owner token is stored only as sha256 hex", () => {
-  const hash = hashOwnerToken("secret-owner-token-value-123");
+  const hash = secret.hashOwnerToken("secret-owner-token-value-123");
   assert.match(hash, /^[a-f0-9]{64}$/);
   assert.notEqual(hash, "secret-owner-token-value-123");
 });
 
 test("internal secret header is required", () => {
   process.env.SHARMAR_INTERNAL_NOTIFY_SECRET = "internal-test-secret";
-  assert.equal(isInternalSecretAuthorized(fakeCtx()), false);
-  assert.equal(isInternalSecretAuthorized(fakeCtx({ "x-sharmar-internal-secret": "wrong" })), false);
-  assert.equal(isInternalSecretAuthorized(fakeCtx({ "x-sharmar-internal-secret": "internal-test-secret" })), true);
+  assert.equal(secret.isInternalSecretAuthorized(fakeCtx()), false);
+  assert.equal(secret.isInternalSecretAuthorized(fakeCtx({ "x-sharmar-internal-secret": "wrong" })), false);
+  assert.equal(secret.isInternalSecretAuthorized(fakeCtx({ "x-sharmar-internal-secret": "internal-test-secret" })), true);
 });
 
 test("owner boats-by-user rejects anonymous callers before touching the database", async () => {

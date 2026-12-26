@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Paths below start at the repository root, whichever folder the tests are run from.
+const REPO_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
 function source(relativePath: string): string {
-  return readFileSync(resolve(process.cwd(), relativePath), "utf8");
+  return readFileSync(resolve(REPO_ROOT, relativePath), "utf8");
 }
 
 test("request page uses route quote instead of fixed-duration URL pricing", () => {

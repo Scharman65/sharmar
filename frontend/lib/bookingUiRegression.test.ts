@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Paths below start at the repository root, whichever folder the tests are run from.
+const REPO_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
 function source(path: string): string {
   return readFileSync(
-    resolve(process.cwd(), path),
+    resolve(REPO_ROOT, path),
     "utf8"
   );
 }

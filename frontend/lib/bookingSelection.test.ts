@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Paths below start at the repository root, whichever folder the tests are run from.
+const REPO_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
 type Slot = {
   slot_start_utc: string;
@@ -18,7 +22,7 @@ type Route = {
 };
 
 const timeZone = "Europe/Podgorica";
-const source = readFileSync(resolve(process.cwd(), "frontend/lib/bookingSelection.ts"), "utf8");
+const source = readFileSync(resolve(REPO_ROOT, "frontend/lib/bookingSelection.ts"), "utf8");
 
 function hourlySlots(startUtc: string, count: number): Slot[] {
   const start = Date.parse(startUtc);
