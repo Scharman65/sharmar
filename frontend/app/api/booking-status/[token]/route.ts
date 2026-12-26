@@ -15,7 +15,7 @@ function json(status: number, body: Record<string, unknown>) {
   });
 }
 
-export async function GET(_req: Request, ctx: RouteCtx) {
+export async function GET(req: Request, ctx: RouteCtx) {
   const { token } = await ctx.params;
   const cleanToken = String(token || "").trim();
 
@@ -28,7 +28,10 @@ export async function GET(_req: Request, ctx: RouteCtx) {
     process.env.NEXT_PUBLIC_STRAPI_URL ||
     "https://api.sharmar.me";
 
-  const url = `${String(base).replace(/\/+$/, "")}/api/booking-requests/${encodeURIComponent(cleanToken)}/status`;
+  // Only a known site language is passed on: it names the boat and the route in that language.
+  const locale = new URL(req.url).searchParams.get("locale");
+  const query = locale === "en" || locale === "ru" || locale === "me" ? `?locale=${locale}` : "";
+  const url = `${String(base).replace(/\/+$/, "")}/api/booking-requests/${encodeURIComponent(cleanToken)}/status${query}`;
 
   try {
     const res = await fetch(url, {

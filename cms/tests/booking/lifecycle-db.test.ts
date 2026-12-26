@@ -53,7 +53,8 @@ async function setup() {
   await knex.raw(`
     CREATE TABLE public.boats (
       id serial PRIMARY KEY, document_id varchar(255), timezone varchar(255),
-      owner_user_id integer, instant_booking boolean, listing_type varchar(255), published_at timestamp
+      owner_user_id integer, instant_booking boolean, listing_type varchar(255), published_at timestamp,
+      locale varchar(255)
     );
     CREATE TABLE public.booking_requests (
       id serial PRIMARY KEY, document_id varchar(255), status varchar(255), public_token varchar(255),

@@ -26,6 +26,7 @@ import {
 } from '@/lib/paymentErrors';
 import { bookingReference, displayBoatTitle } from '@/lib/bookingReference';
 import { formatBookingDateTime, formatBookingRange } from '@/lib/bookingTime';
+import { durationText } from '@/lib/durationText';
 
 const stripePromise = loadStripe(
   process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''
@@ -96,9 +97,10 @@ class PaymentIntentFailure extends Error {
   }
 }
 
-async function loadRequestSummary(publicToken: string): Promise<RequestSummary | null> {
+async function loadRequestSummary(publicToken: string, lang: PaymentSplitLang): Promise<RequestSummary | null> {
   try {
-    const r = await fetch(`/api/booking-status/${encodeURIComponent(publicToken)}`, { cache: 'no-store' });
+    // The boat and route are named in the page's language.
+    const r = await fetch(`/api/booking-status/${encodeURIComponent(publicToken)}?locale=${lang}`, { cache: 'no-store' });
     if (!r.ok) return null;
     const j = (await r.json()) as { booking_request?: Record<string, unknown> | null };
     const br = j?.booking_request;
@@ -245,12 +247,7 @@ function formatTimeRange(lang: PaymentSplitLang, start: string | null | undefine
 }
 
 function formatDuration(lang: PaymentSplitLang, hours: unknown): string {
-  const n = typeof hours === 'number' ? hours : Number(hours);
-  if (!Number.isFinite(n) || n <= 0) return '';
-
-  if (lang === 'ru') return `${n} ${n === 1 ? 'час' : 'часов'}`;
-  if (lang === 'me') return `${n} ${n === 1 ? 'sat' : 'sati'}`;
-  return `${n} ${n === 1 ? 'hour' : 'hours'}`;
+  return durationText(hours, lang);
 }
 
 function validationMessage(lang: PaymentSplitLang, validation: PaymentSplitValidation | null): string {
@@ -359,7 +356,7 @@ export default function PaymentPage() {
           setReturnState('waiting');
           setLoading(false);
           for (let attempt = 0; attempt < 20 && !cancelled; attempt += 1) {
-            const s = await loadRequestSummary(publicToken);
+            const s = await loadRequestSummary(publicToken, lang);
             if (cancelled) return;
             if (s) setSummary(s);
             const done = returnStateForStatus(s?.status);
@@ -396,7 +393,7 @@ export default function PaymentPage() {
           setErr(e instanceof PaymentIntentFailure ? e.code : errorToText(e));
           setErrStatus(e instanceof PaymentIntentFailure ? e.requestStatus : null);
           if (publicToken) {
-            const loaded = await loadRequestSummary(publicToken);
+            const loaded = await loadRequestSummary(publicToken, lang);
             if (!cancelled) setSummary(loaded);
           }
         }
@@ -408,7 +405,7 @@ export default function PaymentPage() {
     return () => {
       cancelled = true;
     };
-  }, [publicToken]);
+  }, [publicToken, lang]);
 
   const validation = useMemo(() => {
     if (!intent) return null;

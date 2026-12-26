@@ -197,7 +197,7 @@ function isPaidPayment(status: string | null | undefined): boolean {
   return ["succeeded", "deposit_paid", "paid_pending_owner", "confirmed"].includes(s);
 }
 
-async function loadBookingStatus(token: string): Promise<StatusPayload | null> {
+async function loadBookingStatus(token: string, lang: Lang): Promise<StatusPayload | null> {
   const cleanToken = token.trim();
   if (!cleanToken) return null;
 
@@ -206,7 +206,8 @@ async function loadBookingStatus(token: string): Promise<StatusPayload | null> {
     process.env.NEXT_PUBLIC_STRAPI_URL ||
     "https://api.sharmar.me";
 
-  const url = `${String(base).replace(/\/+$/, "")}/api/booking-requests/${encodeURIComponent(cleanToken)}/status`;
+  // The owner reads the boat and route names in the page's language.
+  const url = `${String(base).replace(/\/+$/, "")}/api/booking-requests/${encodeURIComponent(cleanToken)}/status?locale=${lang}`;
 
   try {
     const res = await fetch(url, {
@@ -235,7 +236,7 @@ export default async function OwnerPage({ params }: Props) {
   // The URL carries the owner's secret link token; map it to the booking server-side.
   // A customer's public booking token does not resolve here.
   const publicToken = await resolvePublicTokenFromOwnerToken(token);
-  const statusData = publicToken ? await loadBookingStatus(publicToken) : null;
+  const statusData = publicToken ? await loadBookingStatus(publicToken, lang) : null;
 
   const bookingRequestStatus = statusData?.booking_request?.status ?? null;
   const paymentStatus = statusData?.payment?.status ?? null;

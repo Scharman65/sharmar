@@ -81,7 +81,7 @@ async function setup() {
       whatsapp_number varchar(255), preferred_language varchar(255)
     );
     CREATE TABLE public.owner_profiles_user_lnk (id serial PRIMARY KEY, owner_profile_id integer, user_id integer);
-    CREATE TABLE public.locations (id serial PRIMARY KEY, name varchar(255));
+    CREATE TABLE public.locations (id serial PRIMARY KEY, document_id varchar(255), locale varchar(255), name varchar(255), published_at timestamp);
     CREATE TABLE public.boats_home_marina_lnk (id serial PRIMARY KEY, boat_id integer, location_id integer);
   `);
   for (const name of MIGRATIONS) await require(`../../database/migrations/${name}`).up(knex);
@@ -99,6 +99,9 @@ async function setup() {
     INSERT INTO public.boats (id, document_id, timezone, title, owner_user_id, instant_booking, listing_type, published_at) VALUES
       (13, 'boat-doc-A', 'Europe/Podgorica', 'Swift Trawler 44', 2, false, 'rent', now()),
       (14, 'boat-doc-A', 'Europe/Podgorica', 'Swift Trawler 44', 2, false, 'rent', NULL);
+    -- The Russian row of the same boat: a Russian guest reads this name, though the booking links the English row.
+    INSERT INTO public.boats (id, document_id, timezone, title, owner_user_id, instant_booking, listing_type, published_at, locale) VALUES
+      (15, 'boat-doc-A', 'Europe/Podgorica', 'Свифт Траулер 44', 2, false, 'rent', now(), 'ru');
     INSERT INTO public.experiences (id, document_id, locale, title, published_at) VALUES (29, 'route-b', 'en', 'Bigova', now());
   `);
   return knex;
@@ -395,6 +398,7 @@ test("Dodo fee: checkout, confirmation, replays, late payment, conflicts, refund
     });
     const guest = sent.find((m) => m.subject.startsWith("Бронь подтверждена"));
     assert.ok(guest, "guest gets the confirmation in Russian");
+    assert.match(guest.subject, /Свифт Траулер 44/, "the boat is named in the guest's language");
     assert.match(guest.text, /Комиссия Sharmar 50 EUR получена/);
     assert.match(guest.text, /Контакты владельца: Dima Owner, телефон \+38267000000, email owner@example\.test/);
     assert.match(guest.text, /Оплатите владельцу во время поездки: 500 EUR/);
@@ -402,6 +406,7 @@ test("Dodo fee: checkout, confirmation, replays, late payment, conflicts, refund
     assert.ok(owner, "owner gets the guest contacts");
     const conflict = sent.find((m) => m.subject.startsWith("Payment received, but the booking is not confirmed"));
     assert.ok(conflict);
+    assert.doesNotMatch(conflict.subject + conflict.text, /Свифт/, "an English guest reads the English name");
     assert.match(conflict.text, /refund the fee of 50 EUR/);
     const admin = sent.filter((m) => m.to === "admin@example.test");
     assert.ok(admin.some((m) => /нужен возврат/.test(m.subject) && /время уже занято или закрыто/.test(m.text)));

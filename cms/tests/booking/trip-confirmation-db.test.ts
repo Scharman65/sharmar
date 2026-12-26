@@ -68,7 +68,8 @@ async function setup() {
   await knex.raw(`
     CREATE TABLE public.boats (
       id serial PRIMARY KEY, document_id varchar(255), timezone varchar(255), title varchar(255),
-      owner_user_id integer, instant_booking boolean, listing_type varchar(255), published_at timestamp
+      owner_user_id integer, instant_booking boolean, listing_type varchar(255), published_at timestamp,
+      locale varchar(255)
     );
     CREATE TABLE public.booking_requests (
       id serial PRIMARY KEY, document_id varchar(255), status varchar(255), public_token varchar(255),
@@ -87,7 +88,7 @@ async function setup() {
       whatsapp_number varchar(255), preferred_language varchar(255)
     );
     CREATE TABLE public.owner_profiles_user_lnk (id serial PRIMARY KEY, owner_profile_id integer, user_id integer);
-    CREATE TABLE public.locations (id serial PRIMARY KEY, name varchar(255));
+    CREATE TABLE public.locations (id serial PRIMARY KEY, document_id varchar(255), locale varchar(255), name varchar(255), published_at timestamp);
     CREATE TABLE public.boats_home_marina_lnk (id serial PRIMARY KEY, boat_id integer, location_id integer);
   `);
   for (const name of MIGRATIONS) await require(`../../database/migrations/${name}`).up(knex);

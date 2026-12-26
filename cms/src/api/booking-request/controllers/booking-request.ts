@@ -5,6 +5,7 @@ import { deliverBookingMessagesNow } from "../services/notify-now";
 import crypto from "crypto";
 import { randomUUID } from "crypto";
 import { hashOwnerToken, isInternalSecretAuthorized, rejectNotInternal, safeEqual } from "../../../utils/internalSecret";
+import { localizedColumnSql, siteLangOf } from "../../../utils/localizedTitle";
 import {
   decideBookingMode,
   guestIdentityKeys,
@@ -58,6 +59,16 @@ async function loadDecisionPayload(id: number) {
     populate: { boat: { select: ["title", "slug"] } },
   });
   if (!br) return {};
+  // The decision e-mail goes to the guest, so the boat is named in the guest's language (26.12.2026).
+  const titled = await strapi.db.connection.raw(
+    `SELECT ${localizedColumnSql("boats", "title", "b", "br.guest_locale")} AS title
+       FROM public.booking_requests br
+       JOIN public.booking_requests_boat_lnk bl ON bl.booking_request_id = br.id
+       JOIN public.boats b ON b.id = bl.boat_id
+      WHERE br.id = ? LIMIT 1`,
+    [id]
+  );
+  const guestBoatTitle = (titled?.rows?.[0] ?? (Array.isArray(titled?.[0]) ? titled[0][0] : null))?.title ?? null;
   return {
     status: br.status,
     booking_mode: br.booking_mode ?? null,
@@ -73,7 +84,7 @@ async function loadDecisionPayload(id: number) {
     marketplace_fee_amount: br.marketplace_fee_amount,
     customer_total_amount: br.customer_total_amount,
     currency: br.currency,
-    boat_title: br.boat?.title ?? br.boat?.slug ?? null,
+    boat_title: guestBoatTitle ?? br.boat?.title ?? br.boat?.slug ?? null,
   };
 }
 
@@ -955,11 +966,11 @@ export default factories.createCoreController(
           to_char(br.payment_due_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as payment_due_at,
           b.id as boat_id,
           b.document_id as boat_document_id,
-          b.title as boat_title,
+          ${localizedColumnSql("boats", "title", "b", "coalesce(?::text, br.guest_locale)")} as boat_title,
           b.slug as boat_slug,
           e.id as experience_id,
           e.document_id as experience_document_id,
-          e.title as experience_title,
+          ${localizedColumnSql("experiences", "title", "e", "coalesce(?::text, br.guest_locale)")} as experience_title,
           e.slug as experience_slug,
           e.duration_hours as experience_duration_hours,
           e.price as experience_price,
@@ -977,7 +988,8 @@ export default factories.createCoreController(
         order by br.id desc
         limit 1
         `,
-        [token]
+        // The page's language (?locale=en|ru|me) names the boat and the route; without it, the guest's language.
+        [siteLangOf(ctx.query?.locale), siteLangOf(ctx.query?.locale), token]
       );
 
       const br =

@@ -39,7 +39,7 @@ test("owner boats: the owner's draft of a live boat, with is_live", { skip }, as
         updated_at timestamp, created_at timestamp, published_at timestamp, archived_at timestamp
       );
       CREATE TABLE public.boats_home_marina_lnk (id serial PRIMARY KEY, boat_id integer, location_id integer);
-      CREATE TABLE public.locations (id serial PRIMARY KEY, name varchar(255));
+      CREATE TABLE public.locations (id serial PRIMARY KEY, document_id varchar(255), locale varchar(255), name varchar(255), published_at timestamp);
       CREATE TABLE public.files (id serial PRIMARY KEY, url varchar(255));
       CREATE TABLE public.files_related_mph (
         id serial PRIMARY KEY, file_id integer, related_id integer, related_type varchar(255), field varchar(255), "order" integer

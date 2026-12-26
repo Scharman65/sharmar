@@ -3,6 +3,7 @@
 import crypto from "crypto";
 
 import { hashOwnerToken } from "../../../utils/internalSecret";
+import { localizedColumnSql } from "../../../utils/localizedTitle";
 import { recordRequestEvent } from "./lifecycle-db";
 import { enqueueReviewInvites, reviewLink, reviewToken } from "../../review/services/reviews";
 import { ownerUserIdForRequest, pushToOwner, type PushSender } from "./owner-push";
@@ -266,8 +267,11 @@ export async function runExpiryCycle(
   return { expired: Number(r?.n ?? 0), notices, reviewInvites };
 }
 
+type ReaderNames = { boatTitle: string; locationName: string | null };
 type TripRow = {
   context: TripContext;
+  // The boat and marina names in the guest's and in the owner's language (26.12.2026).
+  names: { guest: ReaderNames; owner: ReaderNames };
   requestStatus: string;
   cancellationReason: string | null;
   ownerResponse: string | null;
@@ -291,6 +295,10 @@ async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripR
                ORDER BY e.id DESC LIMIT 1) AS last_payment_event,
               ${ISO("bk.slot_start_utc")} AS trip_start, ${ISO("bk.slot_end_utc")} AS trip_end,
               b.title AS boat_title, loc.name AS location_name,
+              ${localizedColumnSql("boats", "title", "b", "br.guest_locale")} AS boat_title_guest,
+              ${localizedColumnSql("boats", "title", "b", "op.preferred_language")} AS boat_title_owner,
+              ${localizedColumnSql("locations", "name", "loc", "br.guest_locale")} AS location_name_guest,
+              ${localizedColumnSql("locations", "name", "loc", "op.preferred_language")} AS location_name_owner,
               u.email AS owner_email, op.first_name, op.last_name, op.phone AS owner_phone,
               op.whatsapp_number AS owner_whatsapp, op.preferred_language
        FROM public.booking_requests br
@@ -312,7 +320,12 @@ async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripR
   const r = rows[0];
   if (!r) return null;
   const ownerName = [str(r.first_name), str(r.last_name)].filter(Boolean).join(" ") || null;
+  const title = (v: unknown) => String(v || "").trim().replace(/[\s.]+$/u, "") || "—";
   return {
+    names: {
+      guest: { boatTitle: title(r.boat_title_guest || r.boat_title), locationName: str(r.location_name_guest) ?? str(r.location_name) },
+      owner: { boatTitle: title(r.boat_title_owner || r.boat_title), locationName: str(r.location_name_owner) ?? str(r.location_name) },
+    },
     requestStatus: String(r.status || ""),
     cancellationReason: str(r.cancellation_reason),
     ownerResponse: str(r.owner_response),
@@ -345,6 +358,16 @@ async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripR
   };
 }
 
+// The context with the names in the reader's language: guest texts in the guest's, owner texts in the owner's.
+// Admin texts keep the names of the booked row.
+function forReader(trip: TripRow, role: "guest" | "owner" | "admin"): TripContext {
+  return role === "admin" ? trip.context : { ...trip.context, ...trip.names[role] };
+}
+
+function readerOfKind(kind: string): "guest" | "owner" | "admin" {
+  return kind.startsWith("guest_") ? "guest" : kind.startsWith("owner_") ? "owner" : "admin";
+}
+
 export type SendResult = "sent" | "failed";
 export type DeliveryDeps = {
   now: Date;
@@ -359,7 +382,7 @@ export type DeliveryDeps = {
 };
 
 function buildMessage(kind: MessageKind, trip: TripRow, deps: DeliveryDeps): EmailMessage | "skip" | null {
-  const c = trip.context;
+  const c = forReader(trip, readerOfKind(kind));
   const upcoming = trip.requestStatus === "confirmed" && c.tripStart.getTime() > deps.now.getTime();
   switch (kind) {
     case "owner_request":
@@ -532,7 +555,7 @@ async function deliverPush(
   deps: DeliveryDeps
 ): Promise<SendResult | "skip" | "no_address"> {
   if (!deps.push) return "skip";
-  const c = trip.context;
+  const c = forReader(trip, "owner");
   const nowMs = deps.now.getTime();
   if (kind === "owner_push_new_request") {
     if (trip.requestStatus !== "pending_owner" || !trip.responseDue || trip.responseDue.getTime() <= nowMs) return "skip";
@@ -623,7 +646,7 @@ async function findByToken(db: Knexish, token: string, lock: boolean): Promise<{
 }
 
 function viewOf(trip: TripRow, role: TripRole, now: Date): TripView {
-  const c = trip.context;
+  const c = forReader(trip, role === "owner" ? "owner" : "guest");
   const status: TripView["status"] =
     trip.requestStatus === "cancelled"
       ? "cancelled"

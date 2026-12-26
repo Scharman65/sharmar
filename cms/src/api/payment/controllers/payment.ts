@@ -22,6 +22,7 @@ import {
 } from "../services/fee-payment";
 import { PAYABLE_STATUSES } from "../../booking-request/services/lifecycle";
 import { expireLifecycle } from "../../booking-request/services/lifecycle-db";
+import { deliverBookingMessagesNow } from "../../booking-request/services/notify-now";
 
 function numberOrNull(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
@@ -864,6 +865,14 @@ export default {
           const line = `[dodo] ${event.type || "?"} -> ${outcome.result}${outcome.detail ? ":" + outcome.detail : ""} request=${outcome.bookingRequestId ?? "-"}`;
           if (["orphan", "needs_review", "paid_conflict", "refund_failed"].includes(outcome.result)) strapi.log.warn(line);
           else strapi.log.info(line);
+          // The e-mails this event queued (booking paid, conflict, refund) go out right away, after the answer to
+          // Dodo, so a slow mail provider never delays the webhook. Whatever fails stays queued for the 10-minute run.
+          const notifyRequestId = outcome.bookingRequestId;
+          if (notifyRequestId) {
+            setImmediate(() => {
+              deliverBookingMessagesNow(strapi, notifyRequestId).catch(() => undefined);
+            });
+          }
           ctx.status = 200;
           ctx.body = { ok: true, provider: "dodo", result: outcome.result };
           return;
