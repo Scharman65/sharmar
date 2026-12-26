@@ -56,6 +56,8 @@ export async function POST(req: Request) {
   }
 
   const public_token = isRecord(body) ? body.public_token : undefined;
+  const rawLocale = isRecord(body) ? body.locale : undefined;
+  const locale = rawLocale === "en" || rawLocale === "ru" || rawLocale === "me" ? rawLocale : null;
   if (typeof public_token !== "string" || public_token.trim().length < 8) {
     return json(400, { error: "invalid_public_token" });
   }
@@ -82,7 +84,8 @@ export async function POST(req: Request) {
         "Idempotency-Key": idk,
       },
       cache: "no-store",
-      body: JSON.stringify({ public_token: public_token.trim() }),
+      // Only a known site language is passed on: it names the boat and the route on the payment page.
+      body: JSON.stringify({ public_token: public_token.trim(), ...(locale ? { locale } : {}) }),
     });
 
     const text = await upstream.text();

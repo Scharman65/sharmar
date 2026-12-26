@@ -373,7 +373,7 @@ export default function PaymentPage() {
         const r = await fetch('/api/payments/intent', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ public_token: publicToken }),
+          body: JSON.stringify({ public_token: publicToken, locale: lang }),
         });
 
         const j = (await r.json()) as IntentResp;

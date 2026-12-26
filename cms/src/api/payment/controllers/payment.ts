@@ -23,6 +23,7 @@ import {
 import { PAYABLE_STATUSES } from "../../booking-request/services/lifecycle";
 import { expireLifecycle } from "../../booking-request/services/lifecycle-db";
 import { deliverBookingMessagesNow } from "../../booking-request/services/notify-now";
+import { localizedColumnSql, siteLangOf } from "../../../utils/localizedTitle";
 
 function numberOrNull(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
@@ -227,6 +228,27 @@ export default {
     );
 
     const row = (r && (r.rows?.[0] || (Array.isArray(r[0]) ? r[0][0] : r[0]))) as any;
+
+    // The payment page names the boat and the route in its language (body.locale), else in the guest's (26.12.2026).
+    if (row) {
+      const lang = siteLangOf(ctx.request.body?.locale);
+      const named = await strapi.db.connection.raw(
+        `SELECT ${localizedColumnSql("boats", "title", "b", "coalesce(?::text, br.guest_locale)")} AS boat_title,
+                ${localizedColumnSql("experiences", "title", "e", "coalesce(?::text, br.guest_locale)")} AS route_title
+           FROM public.booking_requests br
+           LEFT JOIN public.booking_requests_boat_lnk l ON l.booking_request_id = br.id
+           LEFT JOIN public.boats b ON b.id = l.boat_id
+           LEFT JOIN public.booking_requests_experience_lnk el ON el.booking_request_id = br.id
+           LEFT JOIN public.experiences e ON e.id = el.experience_id
+          WHERE br.id = ?
+          ORDER BY b.id NULLS LAST
+          LIMIT 1`,
+        [lang, lang, br.id]
+      );
+      const n = (named?.rows?.[0] ?? (Array.isArray(named?.[0]) ? named[0][0] : null)) as any;
+      if (n?.boat_title) row.boat_title = n.boat_title;
+      if (n?.route_title) row.route_title = n.route_title;
+    }
 
     const boatsCnt = Number(row?.boats_cnt || 0);
     const boatId = row?.boat_id != null ? Number(row.boat_id) : null;
