@@ -301,8 +301,10 @@ export default async function BoatPage({ params }: Props) {
   requestParams.set("title", boat.title ?? slug);
   if (boat.documentId) requestParams.set("documentId", boat.documentId);
   if (Number.isFinite(boatId) && boatId > 0) requestParams.set("boatId", String(boatId));
+  // A rental needs a route, a date and a time before it can be priced, so the top button leads to those steps
+  // below; a boat for sale has no trips and keeps the plain request form.
   const requestHref =
-    `/${lang}/request?${requestParams.toString()}`;
+    (boat as any).listing_type === "sale" ? `/${lang}/request?${requestParams.toString()}` : "#booking-flow";
   const primaryPrice =
     (boat as any).listing_type === "sale"
       ? fmtMoney((boat as any).sale_price)

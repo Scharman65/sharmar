@@ -831,6 +831,32 @@ export default function RequestPage() {
           </div>
         </section>
 
+        {/* Opened without a route and a time (an old link or the top button): nothing can be priced or sent here,
+            so the guest is sent back to the steps on the boat page. */}
+        {!hasExperience || !hasHoldSlot ? (
+          <section className="request-card" role="status" style={{ marginBottom: 18 }}>
+            <b>
+              {lang === "ru"
+                ? "Сначала выберите маршрут, дату и время"
+                : lang === "me"
+                  ? "Prvo izaberite rutu, datum i vrijeme"
+                  : "First choose a route, a date and a time"}
+            </b>
+            <p style={{ margin: "8px 0 12px" }}>
+              {lang === "ru"
+                ? "Цена и свободное время зависят от маршрута. Выберите их на странице лодки — форма откроется уже с ценой."
+                : lang === "me"
+                  ? "Cijena i slobodno vrijeme zavise od rute. Izaberite ih na stranici broda — forma će se otvoriti sa cijenom."
+                  : "The price and free time depend on the route. Choose them on the boat page and the form opens with the price."}
+            </p>
+            {boatSlug ? (
+              <Link className="button" href={`/${lang}/boats/${encodeURIComponent(boatSlug)}#booking-flow`}>
+                {lang === "ru" ? "Выбрать маршрут и время" : lang === "me" ? "Izaberi rutu i vrijeme" : "Choose a route and time"}
+              </Link>
+            ) : null}
+          </section>
+        ) : null}
+
         <form className="request-form" onSubmit={onSubmit}>
           <div className="request-layout">
             <section className="request-card">
