@@ -49,7 +49,7 @@ const copy = {
       {
         title: "How long we keep data",
         text:
-          "Booking and payment records are kept as long as accounting and tax law requires. Owner accounts and their data are kept while the account exists; the identity document is kept while it is needed for verification. Bank details for a manual refund are deleted as soon as you confirm that the refund arrived.",
+          "Booking and payment records are kept as long as accounting and tax law requires. Owner accounts and their data are kept while the account exists; the identity document is kept while it is needed for verification. If the booking fee has to be refunded by bank transfer, we ask for the account holder's name and the IBAN only through a personal secure form; they are stored encrypted, seen only by the Sharmar administrator who makes the transfer, and erased 30 days after the transfer.",
       },
       {
         title: "Your rights",
@@ -96,7 +96,7 @@ const copy = {
       {
         title: "Сколько мы храним данные",
         text:
-          "Записи о бронях и оплатах хранятся столько, сколько требует закон о бухгалтерском учёте и налогах. Аккаунт владельца и его данные хранятся, пока аккаунт существует; документ владельца — пока он нужен для проверки. Банковские реквизиты для ручного возврата удаляются сразу после того, как вы подтвердите получение денег.",
+          "Записи о бронях и оплатах хранятся столько, сколько требует закон о бухгалтерском учёте и налогах. Аккаунт владельца и его данные хранятся, пока аккаунт существует; документ владельца — пока он нужен для проверки. Если сбор за бронирование нужно вернуть банковским переводом, имя владельца счёта и IBAN мы запрашиваем только через личную защищённую форму; они хранятся в зашифрованном виде, их видит только администратор Sharmar, который делает перевод, и удаляются через 30 дней после перевода.",
       },
       {
         title: "Ваши права",
@@ -143,7 +143,7 @@ const copy = {
       {
         title: "Koliko dugo čuvamo podatke",
         text:
-          "Evidencija o rezervacijama i plaćanjima čuva se onoliko koliko zahtijevaju zakoni o računovodstvu i porezima. Nalog vlasnika i njegovi podaci čuvaju se dok nalog postoji; dokument vlasnika — dok je potreban za provjeru. Bankovni podaci za ručni povraćaj brišu se čim potvrdite da je novac stigao.",
+          "Evidencija o rezervacijama i plaćanjima čuva se onoliko koliko zahtijevaju zakoni o računovodstvu i porezima. Nalog vlasnika i njegovi podaci čuvaju se dok nalog postoji; dokument vlasnika — dok je potreban za provjeru. Ako se naknada za rezervaciju mora vratiti bankovnim transferom, ime vlasnika računa i IBAN tražimo samo preko lične zaštićene forme; čuvaju se šifrovani, vidi ih samo administrator Sharmar-a koji vrši uplatu i brišu se 30 dana nakon uplate.",
       },
       {
         title: "Vaša prava",

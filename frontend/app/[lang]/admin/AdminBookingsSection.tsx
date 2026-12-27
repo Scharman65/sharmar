@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Lang } from "@/i18n";
 import { bookingStatusLabel } from "@/lib/bookingStatusLabels";
+import AdminRefundBankPanel from "./AdminRefundBankPanel";
 import {
   ADMIN_BOOKING_FILTERS,
   ATTENTION_LABELS,
@@ -449,6 +450,7 @@ export default function AdminBookingsSection({ lang: rawLang, canAct, initialQue
               onSubmit={() => void submitAction()}
               message={actionMessage}
               onClose={() => toggle(pinned.booking.id)}
+              onChanged={() => Promise.all([loadDetail(pinned.booking.id), load()])}
             />
           </div>
         </div>
@@ -497,6 +499,7 @@ export default function AdminBookingsSection({ lang: rawLang, canAct, initialQue
                       onSubmit={() => void submitAction()}
                       message={actionMessage}
                       onClose={() => toggle(r.id)}
+                      onChanged={() => Promise.all([loadDetail(r.id), load()])}
                     />
                   ) : null}
                 </div>
@@ -700,9 +703,10 @@ type CardProps = {
   onSubmit: () => void;
   message: { ok: boolean; text: string } | null;
   onClose: () => void;
+  onChanged: () => Promise<unknown>;
 };
 
-function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSubmit, message, onClose }: CardProps) {
+function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSubmit, message, onClose, onChanged }: CardProps) {
   const anyAction = d.actions.cancel || d.actions.extendDeadline || d.actions.contactedOwner;
   const start = (kind: Pending["kind"]) => setPending({ kind, reason: "", hours: 12, refund: null });
   return (
@@ -835,6 +839,8 @@ function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSub
           </dl>
         </section>
       ) : null}
+
+      <AdminRefundBankPanel lang={lang} d={d} canAct={canAct} onChanged={onChanged} />
 
       <section className="wide">
         <h4>{t.actions}</h4>
@@ -1077,6 +1083,18 @@ function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSub
           width: auto;
           margin: 0;
           flex: 0 0 auto;
+        }
+        .iban-box {
+          border: 1px solid rgba(253, 230, 138, 0.5);
+          border-radius: 10px;
+          padding: 12px;
+          margin: 8px 0;
+          max-width: 560px;
+        }
+        .mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          letter-spacing: 1px;
+          user-select: all;
         }
         .hint {
           display: block;

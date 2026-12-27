@@ -6,6 +6,7 @@ import { hashOwnerToken } from "../../../utils/internalSecret";
 import { localizedColumnSql } from "../../../utils/localizedTitle";
 import { recordRequestEvent } from "./lifecycle-db";
 import { enqueueReviewInvites, reviewLink, reviewToken } from "../../review/services/reviews";
+import { refundBankMessageData } from "../../payment/services/refund-bank";
 import { ownerUserIdForRequest, pushToOwner, type PushSender } from "./owner-push";
 import {
   adminGuestCancelledEmail,
@@ -29,6 +30,10 @@ import {
   ownerRequestEmail,
   pushNotification,
   tripLink,
+  refundBankLink,
+  guestRefundBankRequestEmail,
+  adminRefundBankSubmittedEmail,
+  guestRefundBankPaidEmail,
   type EmailMessage,
   type TripContext,
 } from "./trip-confirmation-texts";
@@ -176,7 +181,11 @@ export type MessageKind =
   | "admin_payment_review"
   | "admin_payment_dispute"
   | "owner_calendar_conflict"
-  | "admin_calendar_conflict";
+  | "admin_calendar_conflict"
+  // Fee refund to a bank account (27.12.2026).
+  | "guest_refund_bank_request"
+  | "admin_refund_bank_submitted"
+  | "guest_refund_bank_paid";
 
 export async function enqueue(trx: Knexish, bookingRequestId: number, kinds: MessageKind[], now: Date): Promise<void> {
   for (const kind of kinds) {
@@ -466,6 +475,30 @@ function buildMessage(kind: MessageKind, trip: TripRow, deps: DeliveryDeps): Ema
   }
 }
 
+// Fee refund to a bank account (27.12.2026): the link is made at sending time from the stored nonce, so the
+// table never holds a usable link. A replaced or expired link, or a refund already done, sends nothing.
+const REFUND_BANK_KINDS = new Set<MessageKind>(["guest_refund_bank_request", "admin_refund_bank_submitted", "guest_refund_bank_paid"]);
+
+async function buildRefundBankMessage(
+  db: Knexish,
+  kind: MessageKind,
+  trip: TripRow,
+  deps: DeliveryDeps
+): Promise<EmailMessage | "skip" | null> {
+  const data = await refundBankMessageData(db, deps.secret, trip.context.bookingRequestId, deps.now);
+  const c = forReader(trip, readerOfKind(kind));
+  if (kind === "guest_refund_bank_request") {
+    if (data.state !== "open" || !data.token || !data.expiresAt) return "skip";
+    return guestRefundBankRequestEmail(c, refundBankLink(deps.siteUrl, c.guestLang, data.token), data.expiresAt);
+  }
+  if (kind === "admin_refund_bank_submitted") {
+    if (data.state !== "submitted" || !data.ibanLast4) return "skip";
+    return deps.adminEmail ? adminRefundBankSubmittedEmail(c, deps.adminEmail, data.ibanLast4) : null;
+  }
+  if (data.state !== "paid" || !data.ibanLast4) return "skip";
+  return guestRefundBankPaidEmail(c, data.ibanLast4);
+}
+
 // The guest already wrote a review (e.g. from the link of another e-mail): no invitation.
 async function reviewExists(db: Knexish, bookingRequestId: number): Promise<boolean> {
   return rowsOf(await db.raw(`SELECT 1 FROM public.boat_reviews WHERE booking_request_id = ? LIMIT 1`, [bookingRequestId])).length > 0;
@@ -510,7 +543,7 @@ export async function deliverPendingMessages(db: KnexWithTrx, deps: DeliveryDeps
       } else if (kind.startsWith("owner_push_")) {
         result = await deliverPush(trx, kind, trip, deps);
       } else {
-        const built = buildMessage(kind, trip, deps);
+        const built = REFUND_BANK_KINDS.has(kind) ? await buildRefundBankMessage(trx, kind, trip, deps) : buildMessage(kind, trip, deps);
         if (built === "skip") result = "skip";
         else if (built === null) result = "no_address";
         else {

@@ -52,7 +52,28 @@ export type AdminBookingDetail = AdminBookingRow & {
   events: Array<{ at: string | null; from: string | null; to: string; actor: string; reason: string | null; details: unknown }>;
   messages: Array<{ kind: string; status: string; attempts: number; createdAt: string | null; sentAt: string | null }>;
   contact: { whatsappUrl: string | null; viberUrl: string | null; phone: string | null; email: string | null; text: string | null };
-  actions: { cancel: boolean; extendDeadline: boolean; contactedOwner: boolean; refundChoiceRequired: boolean };
+  actions: {
+    cancel: boolean;
+    extendDeadline: boolean;
+    contactedOwner: boolean;
+    refundChoiceRequired: boolean;
+    // Fee refund to a bank account (27.12.2026); older CMS answers have none of these.
+    requestIban?: boolean;
+    revealIban?: boolean;
+    markIbanPaid?: boolean;
+  };
+  refundBank?: RefundBankSummary | null;
+};
+
+export type RefundBankSummary = {
+  status: "requested" | "expired" | "submitted" | "paid" | "cancelled";
+  createdAt: string | null;
+  expiresAt: string | null;
+  submittedAt: string | null;
+  paidAt: string | null;
+  ibanLast4: string | null;
+  revealedCount: number;
+  dataErased: boolean;
 };
 
 export type AdminBookingsList = {
@@ -106,6 +127,11 @@ const EVENT_REASONS: Record<string, L> = {
   dodo_payment_amount_mismatch: { ru: "Сумма оплаты не совпала — проверьте (Dodo)", en: "Amount mismatch — check it (Dodo)", me: "Iznos se ne poklapa — provjerite (Dodo)" },
   dodo_refund_succeeded: { ru: "Сбор возвращён гостю (Dodo)", en: "Fee refunded to the guest (Dodo)", me: "Naknada vraćena gostu (Dodo)" },
   dodo_refund_failed: { ru: "Возврат сбора не прошёл (Dodo)", en: "Fee refund failed (Dodo)", me: "Povrat naknade nije uspio (Dodo)" },
+  // Fee refund to a bank account (27.12.2026).
+  admin_requested_refund_bank: { ru: "Админ запросил IBAN у гостя", en: "Admin asked the guest for the IBAN", me: "Admin zatražio IBAN od gosta" },
+  guest_submitted_refund_bank: { ru: "Гость указал счёт для возврата", en: "Guest gave the refund account", me: "Gost unio račun za povrat" },
+  admin_revealed_refund_bank: { ru: "Админ открыл IBAN", en: "Admin showed the IBAN", me: "Admin prikazao IBAN" },
+  admin_refund_bank_paid: { ru: "Сбор переведён на счёт гостя", en: "Fee transferred to the guest's account", me: "Naknada uplaćena na račun gosta" },
 };
 
 // Disputes come as dodo_dispute_<what>: one label with the Dodo word after it.
@@ -145,6 +171,9 @@ const MESSAGE_KINDS: Record<string, L> = {
   admin_payment_dispute: { ru: "Админу: спор по оплате", en: "Admin: payment dispute", me: "Adminu: spor oko plaćanja" },
   owner_calendar_conflict: { ru: "Владельцу: накладка с календарём", en: "Owner: calendar clash", me: "Vlasniku: preklapanje sa kalendarom" },
   admin_calendar_conflict: { ru: "Админу: накладка с календарём", en: "Admin: calendar clash", me: "Adminu: preklapanje sa kalendarom" },
+  guest_refund_bank_request: { ru: "Гостю: ссылка для IBAN", en: "Guest: IBAN link", me: "Gostu: veza za IBAN" },
+  admin_refund_bank_submitted: { ru: "Админу: гость указал счёт", en: "Admin: guest gave the account", me: "Adminu: gost unio račun" },
+  guest_refund_bank_paid: { ru: "Гостю: сбор переведён на счёт", en: "Guest: fee transferred", me: "Gostu: naknada uplaćena" },
 };
 
 const MESSAGE_STATUSES: Record<string, L> = {
@@ -251,6 +280,19 @@ const ERRORS: Record<string, L> = {
     me: "Rok se ne može produžiti: zahtjev ne čeka vlasnika ili je do vožnje manje od 6 sati.",
   },
   booking_request_not_found: { ru: "Заявка не найдена.", en: "Request not found.", me: "Zahtjev nije pronađen." },
+  refund_bank_key_missing: {
+    ru: "На сервере не задан ключ шифрования счетов (REFUND_BANK_KEY). Обратитесь к разработчику.",
+    en: "The account encryption key (REFUND_BANK_KEY) is not set on the server. Ask the developer.",
+    me: "Ključ za šifrovanje računa (REFUND_BANK_KEY) nije podešen na serveru. Obratite se programeru.",
+  },
+  refund_not_required: { ru: "Для этой брони возврат не отмечен как нужный.", en: "No refund is marked as needed for this booking.", me: "Za ovu rezervaciju povrat nije označen kao potreban." },
+  guest_email_missing: { ru: "У гостя нет email — ссылку отправить некуда.", en: "The guest has no e-mail to send the link to.", me: "Gost nema email za slanje veze." },
+  refund_bank_not_submitted: { ru: "Гость ещё не указал счёт.", en: "The guest has not given an account yet.", me: "Gost još nije unio račun." },
+  refund_bank_data_unreadable: {
+    ru: "Счёт не расшифровывается: ключ на сервере изменился. Запросите IBAN заново.",
+    en: "The account cannot be decrypted: the server key changed. Ask for the IBAN again.",
+    me: "Račun se ne može dešifrovati: ključ na serveru je promijenjen. Zatražite IBAN ponovo.",
+  },
   missing_moderation_permission: {
     ru: "У этой сессии нет права на действия с заявками.",
     en: "This session may not act on requests.",

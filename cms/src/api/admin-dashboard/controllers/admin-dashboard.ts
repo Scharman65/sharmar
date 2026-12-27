@@ -24,6 +24,13 @@ import { addFeedAndSync, calendarSettings, removeBoatFeed } from "../../booking/
 import { rotateExportToken } from "../../booking/services/calendar-export";
 import { loadTripSettings } from "../../booking-request/services/trip-confirmation";
 import { deliverBookingMessagesNow } from "../../booking-request/services/notify-now";
+import {
+  RefundBankRejection,
+  markRefundBankPaid,
+  refundBankKey,
+  requestRefundBank,
+  revealRefundBank,
+} from "../../payment/services/refund-bank";
 
 // Log entries for admin closed time, in the same table as other admin decisions.
 function adminClosedTimeJournal(actorRaw: unknown): JournalWriter {
@@ -1132,6 +1139,51 @@ export default {
     } catch (err) {
       if (err instanceof AdminBookingRejection) {
         ctx.status = ADMIN_BOOKING_ERROR_STATUS[err.code] ?? 409;
+        ctx.body = { ok: false, code: err.code };
+        return;
+      }
+      throw err;
+    }
+  },
+
+  // Fee refund to a bank account (27.12.2026): ask the guest for the IBAN, show it, mark the transfer done.
+  async bookingRefundBank(ctx) {
+    if (invalidAdminToken(ctx)) return;
+    ctx.set("cache-control", "no-store");
+    const id = Number(ctx.params?.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "invalid_booking_request_id" };
+      return;
+    }
+    const body = ctx.request?.body && typeof ctx.request.body === "object" ? ctx.request.body : {};
+    const action = body.action;
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (!["request", "reveal", "paid"].includes(action)) {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "invalid_refund_bank_action" };
+      return;
+    }
+    if (action !== "reveal" && (reason.length < 3 || reason.length > 500)) {
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "reason_required" };
+      return;
+    }
+    const key = refundBankKey(process.env);
+    const now = new Date();
+    try {
+      const result = await strapi.db.transaction(({ trx }) =>
+        action === "request"
+          ? requestRefundBank(trx, id, { now, key, reason })
+          : action === "reveal"
+            ? revealRefundBank(trx, id, { key })
+            : markRefundBankPaid(trx, id, { now, reason })
+      );
+      if (action !== "reveal") await deliverBookingMessagesNow(strapi, id);
+      ctx.body = { ok: true, ...result };
+    } catch (err) {
+      if (err instanceof RefundBankRejection) {
+        ctx.status = err.status;
         ctx.body = { ok: false, code: err.code };
         return;
       }

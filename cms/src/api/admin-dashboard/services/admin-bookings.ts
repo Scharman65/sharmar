@@ -16,6 +16,7 @@
 // Not here on purpose: approving for the owner, changing prices, refunds (refunds come with Dodo).
 import { recordRequestEvent, setSlotExpiry } from "../../booking-request/services/lifecycle-db";
 import { bookingReferenceFromToken, enqueue, type MessageKind } from "../../booking-request/services/trip-confirmation";
+import { refundBankSummary, type RefundBankSummary } from "../../payment/services/refund-bank";
 import {
   messengerDigits,
   normalizeTripLang,
@@ -411,7 +412,17 @@ export type AdminBookingDetail = AdminBookingRow & {
   events: Array<{ at: string | null; from: string | null; to: string; actor: string; reason: string | null; details: unknown }>;
   messages: Array<{ kind: string; status: string; attempts: number; createdAt: string | null; sentAt: string | null }>;
   contact: { whatsappUrl: string | null; viberUrl: string | null; phone: string | null; email: string | null; text: string | null };
-  actions: { cancel: boolean; extendDeadline: boolean; contactedOwner: boolean; refundChoiceRequired: boolean };
+  actions: {
+    cancel: boolean;
+    extendDeadline: boolean;
+    contactedOwner: boolean;
+    refundChoiceRequired: boolean;
+    // Fee refund to a bank account (27.12.2026).
+    requestIban: boolean;
+    revealIban: boolean;
+    markIbanPaid: boolean;
+  };
+  refundBank: RefundBankSummary | null;
 };
 
 function contextOf(row: AdminBookingRow): TripContext {
@@ -521,7 +532,22 @@ export async function getAdminBooking(
     createdAt: str(m.created_at),
     sentAt: str(m.sent_at),
   }));
-  return { ...row, events, messages, contact: ownerContact(row, opts.siteUrl), actions: allowedActions(row, opts.now) };
+  const refundBank = await refundBankSummary(db, id, opts.now);
+  const submitted = refundBank?.status === "submitted";
+  return {
+    ...row,
+    events,
+    messages,
+    contact: ownerContact(row, opts.siteUrl),
+    actions: {
+      ...allowedActions(row, opts.now),
+      // Also after the guest answered: a wrong account (the transfer came back) needs a new link.
+      requestIban: row.externalRefundStatus === "required",
+      revealIban: submitted,
+      markIbanPaid: submitted,
+    },
+    refundBank,
+  };
 }
 
 export class AdminBookingRejection extends Error {

@@ -3,6 +3,7 @@ import { runExpiryCycle, runTripConfirmationCycle } from "../src/api/booking-req
 import { notificationDeps } from "../src/api/booking-request/services/notify-now";
 import { autoTranslationConfig, runAutoTranslationCycle } from "../src/api/admin-translation/services/auto-translate";
 import { calendarSyncEnabled, httpsFetchText, runCalendarSyncCycle } from "../src/api/booking/services/calendar-sync";
+import { purgeRefundBankData } from "../src/api/payment/services/refund-bank";
 
 let expiryCycleRunning = false;
 let tripCycleRunning = false;
@@ -29,6 +30,13 @@ export default {
         }
       } catch (err: any) {
         strapi.log.error(`[booking-expiry] cycle failed: ${err?.message || err}`);
+      }
+      // Bank accounts given for a fee refund are erased 30 days after the transfer (27.12.2026).
+      try {
+        const erased = await purgeRefundBankData(strapi.db.connection, new Date());
+        if (erased) strapi.log.info(`[refund-bank] erased=${erased}`);
+      } catch (err: any) {
+        strapi.log.error(`[refund-bank] erase failed: ${err?.message || err}`);
       } finally {
         expiryCycleRunning = false;
       }

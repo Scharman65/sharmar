@@ -930,3 +930,117 @@ export function adminCalendarConflictEmail(c: TripContext, to: string): EmailMes
     ),
   };
 }
+
+// ---- Fee refund to a bank account (decisions 27.12.2026, cancellation policy variant B) ------------
+// Used when the fee cannot go back to the card through Dodo. The guest gets a personal link (7 days, once);
+// the admin is told that an account was given, never the account itself; the guest hears when the money left.
+
+export const REFUND_COMPANY = "ORNOVA WELLNESS DOO";
+
+function shortDate(d: Date, lang: TripLang): string {
+  return new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "long", year: "numeric", timeZone: TRIP_TIME_ZONE }).format(d);
+}
+
+const BANK_REFUND_COPY = {
+  ru: {
+    requestSubject: (c: TripContext) => `Возврат сбора: укажите банковский счёт, ${c.reference}`,
+    request: (fee: string | null, until: string) =>
+      `Вернуть сбор за бронирование${fee ? ` ${fee}` : ""} на вашу карту через платёжную систему не получается, поэтому ${REFUND_COMPANY} переведёт его на ваш банковский счёт. ` +
+      `Укажите IBAN и имя владельца счёта по личной ссылке. Ссылка действует до ${until} и работает один раз:`,
+    after: "Перевод делаем в течение 10 рабочих дней после того, как вы укажете счёт; вы получите письмо, когда деньги будут отправлены.",
+    safety: "Мы никогда не спрашиваем данные карты, пароли или коды из SMS. Если вы не ждали этого письма, просто ничего не делайте.",
+    adminSubject: (c: TripContext) => `Гость указал счёт для возврата сбора: ${c.reference}`,
+    admin: (fee: string | null, last4: string) =>
+      `Гость указал банковский счёт для возврата сбора${fee ? ` ${fee}` : ""}. Счёт заканчивается на ${last4}. ` +
+      `Откройте бронь в админке («Заявки и брони»), нажмите «Показать IBAN», сделайте перевод от ${REFUND_COMPANY} и нажмите «Перевод выполнен».`,
+    paidSubject: (c: TripContext) => `Сбор возвращён на ваш счёт: ${c.reference}`,
+    paid: (fee: string | null, last4: string) =>
+      `${REFUND_COMPANY} перевела сбор за бронирование${fee ? ` ${fee}` : ""} на ваш банковский счёт, который заканчивается на ${last4}. ` +
+      `Срок зачисления зависит от банков, обычно это несколько рабочих дней.`,
+    hello: (name: string | null) => (name ? `Здравствуйте, ${name}!` : "Здравствуйте!"),
+    boat: "Лодка", when: "Дата и время", ref: "Номер",
+  },
+  me: {
+    requestSubject: (c: TripContext) => `Povrat naknade: unesite bankovni račun, ${c.reference}`,
+    request: (fee: string | null, until: string) =>
+      `Naknadu za rezervaciju${fee ? ` ${fee}` : ""} nije moguće vratiti na vašu karticu preko platnog sistema, pa će je ${REFUND_COMPANY} uplatiti na vaš bankovni račun. ` +
+      `Unesite IBAN i ime vlasnika računa preko lične veze. Veza važi do ${until} i može se koristiti jednom:`,
+    after: "Uplatu vršimo u roku od 10 radnih dana nakon što unesete račun; dobićete poruku kada novac bude poslat.",
+    safety: "Nikada ne tražimo podatke kartice, lozinke ili kodove iz SMS-a. Ako niste očekivali ovu poruku, ne radite ništa.",
+    adminSubject: (c: TripContext) => `Gost je unio račun za povrat naknade: ${c.reference}`,
+    admin: (fee: string | null, last4: string) =>
+      `Gost je unio bankovni račun za povrat naknade${fee ? ` ${fee}` : ""}. Račun se završava na ${last4}. ` +
+      `Otvorite rezervaciju u adminu, kliknite „Prikaži IBAN”, uplatite sa računa ${REFUND_COMPANY} i kliknite „Uplata izvršena”.`,
+    paidSubject: (c: TripContext) => `Naknada je vraćena na vaš račun: ${c.reference}`,
+    paid: (fee: string | null, last4: string) =>
+      `${REFUND_COMPANY} je uplatila naknadu za rezervaciju${fee ? ` ${fee}` : ""} na vaš bankovni račun koji se završava na ${last4}. ` +
+      `Rok priliva zavisi od banaka, obično nekoliko radnih dana.`,
+    hello: (name: string | null) => (name ? `Zdravo, ${name}!` : "Zdravo!"),
+    boat: "Plovilo", when: "Datum i vrijeme", ref: "Broj",
+  },
+  en: {
+    requestSubject: (c: TripContext) => `Fee refund: please give your bank account, ${c.reference}`,
+    request: (fee: string | null, until: string) =>
+      `The booking fee${fee ? ` of ${fee}` : ""} cannot go back to your card through the payment provider, so ${REFUND_COMPANY} will transfer it to your bank account. ` +
+      `Please enter your IBAN and the account holder's name through your personal link. It works once and until ${until}:`,
+    after: "We make the transfer within 10 working days after you give the account; you will get an e-mail when the money has been sent.",
+    safety: "We never ask for card details, passwords or SMS codes. If you did not expect this e-mail, simply do nothing.",
+    adminSubject: (c: TripContext) => `The guest gave an account for the fee refund: ${c.reference}`,
+    admin: (fee: string | null, last4: string) =>
+      `The guest gave a bank account for the fee refund${fee ? ` of ${fee}` : ""}. The account ends in ${last4}. ` +
+      `Open the booking in the admin, press "Show IBAN", make the transfer from ${REFUND_COMPANY} and press "Transfer done".`,
+    paidSubject: (c: TripContext) => `Fee refunded to your account: ${c.reference}`,
+    paid: (fee: string | null, last4: string) =>
+      `${REFUND_COMPANY} has transferred the booking fee${fee ? ` of ${fee}` : ""} to your bank account ending in ${last4}. ` +
+      `How long it takes to arrive depends on the banks, usually a few working days.`,
+    hello: (name: string | null) => (name ? `Hello ${name},` : "Hello,"),
+    boat: "Boat", when: "Date and time", ref: "Number",
+  },
+} as const;
+
+export function refundBankLink(siteUrl: string, lang: TripLang, token: string): string {
+  return `${siteUrl.replace(/\/+$/, "")}/${lang}/refund/${encodeURIComponent(token)}`;
+}
+
+export function guestRefundBankRequestEmail(c: TripContext, link: string, expiresAt: Date): EmailMessage | null {
+  if (!c.guestEmail) return null;
+  const t = BANK_REFUND_COPY[c.guestLang];
+  return {
+    to: c.guestEmail,
+    subject: t.requestSubject(c),
+    text: lines(
+      t.hello(c.guestName || null),
+      "",
+      t.request(money(c.feeAmount, c.currency), shortDate(expiresAt, c.guestLang)),
+      link,
+      "",
+      t.after,
+      t.safety,
+      "",
+      `${t.boat}: ${c.boatTitle}`,
+      `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.guestLang)}`,
+      `${t.ref}: ${c.reference}`,
+      "",
+      "Sharmar"
+    ),
+  };
+}
+
+export function adminRefundBankSubmittedEmail(c: TripContext, adminEmail: string, last4: string): EmailMessage {
+  const t = BANK_REFUND_COPY.ru;
+  return {
+    to: adminEmail,
+    subject: t.adminSubject(c),
+    text: lines(t.admin(money(c.feeAmount, c.currency), last4), "", `${t.ref}: ${c.reference}`, `${t.boat}: ${c.boatTitle}`, "", "Sharmar"),
+  };
+}
+
+export function guestRefundBankPaidEmail(c: TripContext, last4: string): EmailMessage | null {
+  if (!c.guestEmail) return null;
+  const t = BANK_REFUND_COPY[c.guestLang];
+  return {
+    to: c.guestEmail,
+    subject: t.paidSubject(c),
+    text: lines(t.hello(c.guestName || null), "", t.paid(money(c.feeAmount, c.currency), last4), "", `${t.ref}: ${c.reference}`, "", "Sharmar"),
+  };
+}

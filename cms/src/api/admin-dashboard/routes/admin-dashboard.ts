@@ -51,6 +51,12 @@ export default {
       config: { auth: false },
     },
     {
+      method: "POST",
+      path: "/admin-dashboard/bookings/:id/refund-bank",
+      handler: "admin-dashboard.bookingRefundBank",
+      config: { auth: false },
+    },
+    {
       method: "GET",
       path: "/admin-dashboard/boats/:documentId/calendar",
       handler: "admin-dashboard.boatCalendar",

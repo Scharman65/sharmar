@@ -31,6 +31,8 @@ const MIGRATIONS = [
   "20261223180000-owner-not-opened-alert.js",
   "20261223200000-owner-push.js",
   "20261224090000-admin-booking-actions.js",
+  // The card reads the latest bank refund link (27.12.2026).
+  "20261228100000-refund-bank-requests.js",
 ];
 
 const HOUR = 3_600_000;
@@ -255,9 +257,26 @@ test("admin bookings on PostgreSQL", { skip }, async (t) => {
       assert.match(card!.contact.whatsappUrl || "", /^https:\/\/wa\.me\/38267000001\?text=/);
       assert.match(card!.contact.viberUrl || "", /^viber:\/\/chat\?number=%2B38267000001&draft=/);
       assert.match(card!.contact.text || "", /^Здравствуйте! Это Sharmar\. Новая заявка SH-/);
-      assert.deepEqual(card!.actions, { cancel: true, extendDeadline: true, contactedOwner: true, refundChoiceRequired: false });
+      assert.deepEqual(card!.actions, {
+        cancel: true,
+        extendDeadline: true,
+        contactedOwner: true,
+        refundChoiceRequired: false,
+        requestIban: false,
+        revealIban: false,
+        markIbanPaid: false,
+      });
+      assert.equal(card!.refundBank, null);
       const closedCard = await getAdminBooking(knex, closed.id, { now: NOW, notOpenedMinutes: 30, siteUrl: null });
-      assert.deepEqual(closedCard!.actions, { cancel: false, extendDeadline: false, contactedOwner: false, refundChoiceRequired: false });
+      assert.deepEqual(closedCard!.actions, {
+        cancel: false,
+        extendDeadline: false,
+        contactedOwner: false,
+        refundChoiceRequired: false,
+        requestIban: false,
+        revealIban: false,
+        markIbanPaid: false,
+      });
       const paidCard = await getAdminBooking(knex, paid.id, { now: NOW, notOpenedMinutes: 30, siteUrl: null });
       assert.equal(paidCard!.actions.refundChoiceRequired, true);
     });
