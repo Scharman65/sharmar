@@ -364,7 +364,8 @@ async function setPayment(trx: Knexish, id: number, status: string, patch: Recor
 }
 
 // Can this request's time still be given to it? For a slot that expired after the deadline: free of other
-// bookings (with the turnaround gap) and of closed time on the same logical boat, and not started yet.
+// bookings (with the turnaround gap) and of closed time on the same logical boat (busy time from another
+// calendar with the turnaround too), and not started yet.
 async function slotStillFree(trx: Knexish, slot: any, now: Date): Promise<string | null> {
   if (new Date(String(slot.start_iso)).getTime() <= now.getTime()) return "trip_started";
   if (slot.status === "hold") return null; // still ours: nobody else could take it
@@ -392,9 +393,10 @@ async function slotStillFree(trx: Knexish, slot: any, now: Date): Promise<string
        JOIN public.boats xb ON xb.id = bb.boat_id
        JOIN public.boats sb ON sb.id = ?
        WHERE xb.document_id = sb.document_id
-         AND bb.start_utc < (?::timestamptz AT TIME ZONE 'UTC') AND bb.end_utc > (?::timestamptz AT TIME ZONE 'UTC')
+         AND bb.start_utc < ((?::timestamptz + CASE WHEN bb.closed_by = 'calendar' THEN make_interval(mins => ?) ELSE interval '0' END) AT TIME ZONE 'UTC')
+         AND bb.end_utc + CASE WHEN bb.closed_by = 'calendar' THEN make_interval(mins => ?) ELSE interval '0' END > (?::timestamptz AT TIME ZONE 'UTC')
        LIMIT 1`,
-      [slot.boat_id, slot.end_iso, slot.start_iso]
+      [slot.boat_id, slot.end_iso, turnaround, turnaround, slot.start_iso]
     )
   ).length;
   return closed ? "time_closed" : null;

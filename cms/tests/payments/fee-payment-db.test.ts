@@ -35,6 +35,7 @@ const MIGRATIONS = [
   "20261223200000-owner-push.js",
   "20261224090000-admin-booking-actions.js",
   "20261225090000-expiry-guest-notices.js",
+  "20261225100000-admin-closed-time.js",
   "20261225110000-boat-reviews.js",
   "20261226090000-dodo-fee-payments.js",
 ];
@@ -323,6 +324,25 @@ test("Dodo fee: checkout, confirmation, replays, late payment, conflicts, refund
       naive(plus(130 * HOUR)),
     ]);
     assert.equal((await hook(knex, "payment.succeeded", paid(cd))).detail, "time_closed");
+
+    // ---- Late payment next to busy time: a trip from another calendar needs the turnaround, owner-closed time does not ----
+    await knex.raw(`ALTER TABLE public.boat_blackouts DROP CONSTRAINT IF EXISTS boat_blackouts_closed_by_check`);
+    await knex.raw(`ALTER TABLE public.boat_blackouts ADD CONSTRAINT boat_blackouts_closed_by_check CHECK (closed_by IN ('owner', 'admin', 'calendar'))`);
+    const lateNextTo = async (startInHours: number, closedBy: string) => {
+      const id = await approved(knex, startInHours, { payInMinutes: 30 });
+      const c = await checkout(knex, id);
+      await knex.raw(`UPDATE public.booking_requests SET status = 'payment_expired' WHERE id = ?`, [id]);
+      await knex.raw(`UPDATE public.bookings SET status = 'expired' WHERE booking_request_id = ?`, [id]);
+      // Busy until 30 minutes before the trip starts.
+      await knex.raw(`INSERT INTO public.boat_blackouts (boat_id, start_utc, end_utc, reason, closed_by) VALUES (13, ?, ?, 'busy', ?)`, [
+        naive(plus((startInHours - 3) * HOUR)),
+        naive(plus(startInHours * HOUR - 30 * MIN)),
+        closedBy,
+      ]);
+      return hook(knex, "payment.succeeded", paid(c));
+    };
+    assert.equal((await lateNextTo(200, "calendar")).detail, "time_closed");
+    assert.equal((await lateNextTo(230, "owner")).result, "confirmed_late");
 
     // ---- Wrong amount: never confirms ----
     const e = await approved(knex, 150, { payInMinutes: 30 });

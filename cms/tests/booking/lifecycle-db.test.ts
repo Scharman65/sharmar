@@ -38,6 +38,7 @@ const MIGRATIONS = [
   "20261220120000-turnaround-between-trips.js",
   "20261220150000-guest-pending-request-limit.js",
   "20261225100000-admin-closed-time.js",
+  "20261227120000-calendar-busy-turnaround.js",
 ];
 
 // Slots are placed relative to today: hold_booking() rejects past starts and starts beyond the horizon.
@@ -424,6 +425,39 @@ test("lifecycle migration + DB helpers", { skip }, async (t) => {
       } finally {
         await knex.raw(`UPDATE public.booking_lifecycle_settings SET value = '60'::jsonb WHERE key = 'turnaround_minutes'`);
       }
+    });
+
+    await t.test("busy time from another calendar gets the turnaround; time closed by the owner does not", async () => {
+      // closed_by = 'calendar' is allowed once calendar feeds exist (20261226130000); mirror that here.
+      await knex.raw(`ALTER TABLE public.boat_blackouts DROP CONSTRAINT IF EXISTS boat_blackouts_closed_by_check`);
+      await knex.raw(`ALTER TABLE public.boat_blackouts ADD CONSTRAINT boat_blackouts_closed_by_check CHECK (closed_by IN ('owner', 'admin', 'calendar'))`);
+      const close = async (day: string, from: string, to: string, by: string) =>
+        knex.raw(
+          `INSERT INTO public.boat_blackouts (boat_id, start_utc, end_utc, reason, closed_by)
+           VALUES (20, (?::timestamptz AT TIME ZONE 'UTC'), (?::timestamptz AT TIME ZONE 'UTC'), 'test', ?)`,
+          [await localToUtc(day, from), await localToUtc(day, to), by]
+        );
+      const h = async (day: string, from: string, to: string) => (await hold(knex, 20, await localToUtc(day, from), await localToUtc(day, to))).code;
+
+      // A trip elsewhere 12:00-14:00: one hour before and after is kept free.
+      const busyDay = await localDay(16);
+      await close(busyDay, "12:00", "14:00", "calendar");
+      const offered = await availability(20, busyDay, busyDay);
+      assert.equal(offered.length, 8);
+      for (const gone of ["11:00-12:00", "12:00-13:00", "13:00-14:00", "14:00-15:00"]) assert.ok(!offered.includes(`${busyDay} ${gone}`), gone);
+      assert.ok(offered.includes(`${busyDay} 10:00-11:00`) && offered.includes(`${busyDay} 15:00-16:00`));
+      assert.equal(await h(busyDay, "14:00", "15:00"), "INVALID_SLOT"); // starts right after the external trip
+      assert.equal(await h(busyDay, "10:00", "11:30"), "INVALID_SLOT"); // ends 30 minutes before it
+      assert.equal(await h(busyDay, "15:00", "16:00"), "CREATED");
+      assert.equal(await h(busyDay, "10:00", "11:00"), "CREATED");
+
+      // The owner closed 12:00-14:00 himself: exactly that is blocked.
+      const ownerDay = await localDay(17);
+      await close(ownerDay, "12:00", "14:00", "owner");
+      const ownerOffered = await availability(20, ownerDay, ownerDay);
+      assert.equal(ownerOffered.length, 10);
+      assert.ok(ownerOffered.includes(`${ownerDay} 11:00-12:00`) && ownerOffered.includes(`${ownerDay} 14:00-15:00`));
+      assert.equal(await h(ownerDay, "14:00", "15:00"), "CREATED");
     });
 
     // Live unpaid request of a guest, linked to a held slot like requestCreate does.
