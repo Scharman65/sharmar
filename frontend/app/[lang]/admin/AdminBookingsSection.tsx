@@ -61,6 +61,7 @@ const T = {
     total: "Итого",
     refund: "Внешний возврат",
     refundStatus: { none: "не нужен", required: "нужен", completed: "завершён" } as Record<string, string>,
+    refundHint: "Верните сбор в Dodo: Transactions → Payments → этот платёж → Refund. Когда Dodo подтвердит возврат, здесь само станет «завершён».",
     contact: "Связаться с владельцем",
     call: "Позвонить",
     textForOwner: "Текст для владельца (подставится в мессенджер)",
@@ -122,6 +123,7 @@ const T = {
     total: "Total",
     refund: "External refund",
     refundStatus: { none: "not needed", required: "needed", completed: "completed" } as Record<string, string>,
+    refundHint: "Refund the fee in Dodo: Transactions → Payments → this payment → Refund. Once Dodo confirms it, this turns to “completed” by itself.",
     contact: "Contact the owner",
     call: "Call",
     textForOwner: "Text for the owner (filled into the messenger)",
@@ -183,6 +185,7 @@ const T = {
     total: "Ukupno",
     refund: "Spoljni povrat",
     refundStatus: { none: "nije potreban", required: "potreban", completed: "završen" } as Record<string, string>,
+    refundHint: "Vratite naknadu u Dodo: Transactions → Payments → ovo plaćanje → Refund. Kada Dodo potvrdi povrat, ovdje će samo pisati „završen”.",
     contact: "Kontaktirajte vlasnika",
     call: "Pozovi",
     textForOwner: "Tekst za vlasnika (upisuje se u mesindžer)",
@@ -398,7 +401,10 @@ export default function AdminBookingsSection({ lang: rawLang, canAct, initialQue
         className="search"
         onSubmit={(e) => {
           e.preventDefault();
-          setAppliedQuery(query.trim());
+          const q = query.trim();
+          setAppliedQuery(q);
+          // A request number or a guest is searched across every group, not only the open tab.
+          if (q) setFilter("all");
           setOpenId(null);
           setDetail(null);
         }}
@@ -753,7 +759,10 @@ function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSub
           <dt>{t.total}</dt>
           <dd>{adminMoney(d.money.total, d.money.currency)}</dd>
           <dt>{t.refund}</dt>
-          <dd>{t.refundStatus[d.externalRefundStatus] ?? d.externalRefundStatus}</dd>
+          <dd>
+            {t.refundStatus[d.externalRefundStatus] ?? d.externalRefundStatus}
+            {d.externalRefundStatus === "required" ? <span className="hint">{t.refundHint}</span> : null}
+          </dd>
         </dl>
         <h4>{t.guest}</h4>
         <p>
@@ -1058,10 +1067,22 @@ function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSub
           display: grid;
           gap: 6px;
         }
-        fieldset label {
+        .action-form fieldset label {
           display: flex;
           gap: 8px;
           align-items: center;
+          cursor: pointer;
+        }
+        .action-form fieldset input[type="radio"] {
+          width: auto;
+          margin: 0;
+          flex: 0 0 auto;
+        }
+        .hint {
+          display: block;
+          margin-top: 4px;
+          color: #fde68a;
+          font-size: 0.9em;
         }
         textarea,
         select {

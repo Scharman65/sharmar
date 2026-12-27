@@ -379,50 +379,77 @@ export function ownerGuestCancelledEmail(c: TripContext): EmailMessage | null {
   };
 }
 
-// ---- Cancelled by the Sharmar admin (admin section, decision 23.12.2026) -----------------------
-// The admin's internal reason is never sent. A paid booking only promises that support will be in touch
-// about the fee: refunds are decided by the admin, not promised in the e-mail.
+// ---- Cancelled by the Sharmar admin (admin section, decision 23.12.2026; texts 27.12.2026) -----
+// The admin's internal reason is never sent. For a paid booking the admin decides about the refund in
+// the same step, so the guest is told plainly whether the fee comes back (cancellation policy, variant B).
+// The cash part was never paid online, so nobody owes the owner anything.
+
+export type AdminCancelGuestCase = "unpaid" | "refund" | "no_refund";
 
 const ADMIN_CANCEL_COPY = {
   ru: {
     guestSubject: (c: TripContext) => `Бронирование отменено: ${c.boatTitle}, ${c.reference}`,
     guestUnpaid: "Ваша заявка отменена службой поддержки Sharmar. Вы ничего не оплачивали.",
-    guestPaid: "Ваше бронирование отменено службой поддержки Sharmar. Поддержка Sharmar свяжется с вами по поводу сбора за бронирование.",
+    guestRefund: (fee: string | null) =>
+      `Ваше бронирование отменено службой поддержки Sharmar. Мы вернём сбор за бронирование${fee ? ` ${fee}` : ""} на карту, которой вы платили. Когда возврат будет оформлен, придёт отдельное письмо от платёжной системы; деньги обычно приходят за 3–15 рабочих дней, срок зависит от вашего банка.`,
+    guestNoRefund:
+      "Ваше бронирование отменено службой поддержки Sharmar. По правилам отмены сбор за бронирование не возвращается. Если у вас есть вопросы, напишите в поддержку Sharmar.",
+    guestCash: "Владельцу лодки ничего платить не нужно.",
     ownerSubject: (c: TripContext) => `Заявка отменена: ${c.boatTitle}, ${c.reference}`,
     owner: "Администратор Sharmar отменил эту заявку. Отвечать на неё больше не нужно. Это время в календаре лодки снова свободно.",
+    ownerPaidSubject: (c: TripContext) => `Бронь отменена: ${c.boatTitle}, ${c.reference}`,
+    ownerPaid:
+      "Администратор Sharmar отменил эту оплаченную бронь. Гость не придёт, выход в это время не нужен, получать с гостя ничего не нужно. Это время в календаре лодки снова свободно.",
     hello: (name: string | null) => (name ? `Здравствуйте, ${name}!` : "Здравствуйте!"),
     boat: "Лодка", when: "Дата и время", ref: "Номер",
   },
   me: {
     guestSubject: (c: TripContext) => `Rezervacija je otkazana: ${c.boatTitle}, ${c.reference}`,
     guestUnpaid: "Podrška Sharmar-a je otkazala vaš zahtjev. Ništa niste platili.",
-    guestPaid: "Podrška Sharmar-a je otkazala vašu rezervaciju. Podrška Sharmar-a će vas kontaktirati u vezi naknade za rezervaciju.",
+    guestRefund: (fee: string | null) =>
+      `Podrška Sharmar-a je otkazala vašu rezervaciju. Vratićemo naknadu za rezervaciju${fee ? ` ${fee}` : ""} na karticu kojom ste platili. Kada povrat bude izvršen, stići će posebna poruka od platnog sistema; novac obično stiže za 3–15 radnih dana, zavisno od vaše banke.`,
+    guestNoRefund:
+      "Podrška Sharmar-a je otkazala vašu rezervaciju. Prema pravilima otkazivanja naknada za rezervaciju se ne vraća. Ako imate pitanja, pišite podršci Sharmar-a.",
+    guestCash: "Vlasniku plovila ne morate ništa platiti.",
     ownerSubject: (c: TripContext) => `Zahtjev je otkazan: ${c.boatTitle}, ${c.reference}`,
     owner: "Administrator Sharmar-a je otkazao ovaj zahtjev. Više ne morate odgovarati. Ovo vrijeme u kalendaru plovila je ponovo slobodno.",
+    ownerPaidSubject: (c: TripContext) => `Rezervacija je otkazana: ${c.boatTitle}, ${c.reference}`,
+    ownerPaid:
+      "Administrator Sharmar-a je otkazao ovu plaćenu rezervaciju. Gost neće doći, polazak u ovo vrijeme nije potreban i od gosta ne treba ništa naplatiti. Ovo vrijeme u kalendaru plovila je ponovo slobodno.",
     hello: (name: string | null) => (name ? `Zdravo, ${name}!` : "Zdravo!"),
     boat: "Plovilo", when: "Datum i vrijeme", ref: "Broj",
   },
   en: {
     guestSubject: (c: TripContext) => `Booking cancelled: ${c.boatTitle}, ${c.reference}`,
     guestUnpaid: "Sharmar support has cancelled your request. You have not paid anything.",
-    guestPaid: "Sharmar support has cancelled your booking. Sharmar support will contact you about the booking fee.",
+    guestRefund: (fee: string | null) =>
+      `Sharmar support has cancelled your booking. We will refund the booking fee${fee ? ` of ${fee}` : ""} to the card you paid with. When the refund is made, the payment provider will send you a separate e-mail; the money usually arrives within 3–15 working days, depending on your bank.`,
+    guestNoRefund:
+      "Sharmar support has cancelled your booking. Under the cancellation policy the booking fee is not refunded. If you have any questions, please write to Sharmar support.",
+    guestCash: "You do not need to pay the boat owner anything.",
     ownerSubject: (c: TripContext) => `Request cancelled: ${c.boatTitle}, ${c.reference}`,
     owner: "A Sharmar administrator has cancelled this request. You no longer need to answer it. This time is free again in the boat's calendar.",
+    ownerPaidSubject: (c: TripContext) => `Booking cancelled: ${c.boatTitle}, ${c.reference}`,
+    ownerPaid:
+      "A Sharmar administrator has cancelled this paid booking. The guest will not come, no trip is needed at this time and you should not collect anything from the guest. This time is free again in the boat's calendar.",
     hello: (name: string | null) => (name ? `Hello ${name},` : "Hello,"),
     boat: "Boat", when: "Date and time", ref: "Number",
   },
 } as const;
 
-export function guestAdminCancelledEmail(c: TripContext, paid: boolean): EmailMessage | null {
+export function guestAdminCancelledEmail(c: TripContext, outcome: AdminCancelGuestCase): EmailMessage | null {
   if (!c.guestEmail) return null;
   const t = ADMIN_CANCEL_COPY[c.guestLang];
+  const body =
+    outcome === "unpaid" ? t.guestUnpaid : outcome === "refund" ? t.guestRefund(money(c.feeAmount, c.currency)) : t.guestNoRefund;
   return {
     to: c.guestEmail,
     subject: t.guestSubject(c),
     text: lines(
       t.hello(c.guestName || null),
       "",
-      paid ? t.guestPaid : t.guestUnpaid,
+      body,
+      outcome === "unpaid" ? null : t.guestCash,
       "",
       `${t.boat}: ${c.boatTitle}`,
       `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.guestLang)}`,
@@ -433,16 +460,16 @@ export function guestAdminCancelledEmail(c: TripContext, paid: boolean): EmailMe
   };
 }
 
-export function ownerAdminCancelledEmail(c: TripContext): EmailMessage | null {
+export function ownerAdminCancelledEmail(c: TripContext, paid: boolean): EmailMessage | null {
   if (!c.ownerEmail) return null;
   const t = ADMIN_CANCEL_COPY[c.ownerLang];
   return {
     to: c.ownerEmail,
-    subject: t.ownerSubject(c),
+    subject: paid ? t.ownerPaidSubject(c) : t.ownerSubject(c),
     text: lines(
       t.hello(c.ownerName),
       "",
-      t.owner,
+      paid ? t.ownerPaid : t.owner,
       "",
       `${t.boat}: ${c.boatTitle}`,
       `${t.when}: ${tripWhen(c.tripStart, c.tripEnd, c.ownerLang)}`,
@@ -676,7 +703,7 @@ const PAID_COPY = {
     conflictSubject: (c: TripContext) => `Оплата получена, но бронь не подтверждена: ${c.reference}`,
     conflict: (fee: string | null) =>
       `К сожалению, пока проходила оплата, это время стало недоступно, поэтому бронь не подтверждена. ` +
-      `Комиссию${fee ? ` ${fee}` : ""} мы вернём на вашу карту; обычно деньги приходят за 5–10 рабочих дней. ` +
+      `Комиссию${fee ? ` ${fee}` : ""} мы вернём на вашу карту; обычно деньги приходят за 3–15 рабочих дней, срок зависит от банка. ` +
       `Поддержка Sharmar свяжется с вами и поможет выбрать другое время или лодку.`,
     browse: "Выбрать другую дату или лодку",
   },
@@ -697,7 +724,7 @@ const PAID_COPY = {
     conflictSubject: (c: TripContext) => `Uplata je primljena, ali rezervacija nije potvrđena: ${c.reference}`,
     conflict: (fee: string | null) =>
       `Nažalost, dok je plaćanje trajalo, ovaj termin je postao nedostupan, pa rezervacija nije potvrđena. ` +
-      `Naknadu${fee ? ` ${fee}` : ""} vraćamo na vašu karticu; novac obično stiže za 5–10 radnih dana. ` +
+      `Naknadu${fee ? ` ${fee}` : ""} vraćamo na vašu karticu; novac obično stiže za 3–15 radnih dana, zavisno od banke. ` +
       `Sharmar podrška će vas kontaktirati i pomoći da izaberete drugi termin ili plovilo.`,
     browse: "Izaberite drugi datum ili plovilo",
   },
@@ -718,7 +745,7 @@ const PAID_COPY = {
     conflictSubject: (c: TripContext) => `Payment received, but the booking is not confirmed: ${c.reference}`,
     conflict: (fee: string | null) =>
       `Unfortunately the time became unavailable while the payment was being made, so the booking is not confirmed. ` +
-      `We will refund the fee${fee ? ` of ${fee}` : ""} to your card; it usually arrives within 5–10 business days. ` +
+      `We will refund the fee${fee ? ` of ${fee}` : ""} to your card; it usually arrives within 3–15 business days, depending on your bank. ` +
       `Sharmar support will contact you and help you choose another time or boat.`,
     browse: "Choose another date or boat",
   },

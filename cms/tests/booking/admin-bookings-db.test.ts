@@ -180,6 +180,11 @@ test("pure rules: attention reasons, search reference, action parsing", () => {
     attentionReasons({ ...base, status: "confirmed", viewedAt: NOW, failedMessages: 1, tripEnd: plus(-1 * HOUR) }, NOW, 30),
     []
   );
+  // A fee refund the admin promised stays red, even on a closed booking, until Dodo confirms it.
+  assert.deepEqual(attentionReasons({ ...base, status: "cancelled", viewedAt: NOW, externalRefundStatus: "required" }, NOW, 30), [
+    "refund_required",
+  ]);
+  assert.deepEqual(attentionReasons({ ...base, status: "cancelled", viewedAt: NOW, externalRefundStatus: "completed" }, NOW, 30), []);
 
   assert.equal(referenceHex("SH-B4C9907E"), "b4c9907e");
   assert.equal(referenceHex("b4c9"), "b4c9");
@@ -365,7 +370,51 @@ test("admin bookings on PostgreSQL", { skip }, async (t) => {
         onlyBookingRequestId: paid.id,
       });
       const guest = sent.find((m) => m.to.startsWith("guest"));
-      assert.match(guest!.text, /свяжется с вами по поводу сбора/);
+      assert.match(guest!.text, /Мы вернём сбор за бронирование 50 EUR на карту, которой вы платили/);
+      assert.match(guest!.text, /Владельцу лодки ничего платить не нужно/);
+      assert.doesNotMatch(guest!.text, /свяжется/);
+      const owner = sent.find((m) => m.to === "owner@example.test");
+      assert.match(owner!.subject, /^Бронь отменена: Oceanis 46, SH-/);
+      assert.match(owner!.text, /Гость не придёт, выход в это время не нужен/);
+      assert.doesNotMatch(owner!.text, /Отвечать на неё/);
+
+      // Until Dodo confirms the refund, the booking stays in "Need attention", although it is closed.
+      const waiting = await listAdminBookings(knex, { filter: "attention", now: NOW, notOpenedMinutes: 30 });
+      const refundRow = waiting.items.find((r) => r.id === paid.id);
+      assert.ok(refundRow, "the closed booking waiting for a refund is listed");
+      assert.deepEqual(refundRow!.attention, ["refund_required"]);
+      assert.equal(waiting.counts.attention, waiting.items.length);
+      const confirmedOnly = await listAdminBookings(knex, { filter: "confirmed", now: NOW, notOpenedMinutes: 30 });
+      assert.ok(!confirmedOnly.items.some((r) => r.id === paid.id), "it does not leak into the other active tabs");
+
+      await knex.raw(`UPDATE public.booking_requests SET external_refund_status = 'completed' WHERE id = ?`, [paid.id]);
+      const done = await listAdminBookings(knex, { filter: "attention", now: NOW, notOpenedMinutes: 30 });
+      assert.ok(!done.items.some((r) => r.id === paid.id), "a completed refund leaves the list");
+    });
+
+    await t.test("a paid booking cancelled without a refund: the guest is told the fee stays", async () => {
+      const kept = await addRequest(knex, { status: "confirmed", startInHours: 60, viewed: true, slotStatus: "confirmed" });
+      await act(knex, kept.id, { action: "cancel", reason: "Гость сам попросил отменить", refundNeeded: false });
+      const br = (await knex.raw(`SELECT external_refund_status FROM public.booking_requests WHERE id = ?`, [kept.id])).rows[0];
+      assert.equal(br.external_refund_status, "none");
+      const sent: Array<{ to: string; subject: string; text: string }> = [];
+      await deliverPendingMessages(knex, {
+        now: NOW,
+        send: async (m) => {
+          sent.push(m);
+          return "sent";
+        },
+        siteUrl: "https://preview.example.test",
+        adminEmail: null,
+        secret: "s",
+        settings: { askHours: 24, alertHours: 6, notOpenedMinutes: 30 },
+        onlyBookingRequestId: kept.id,
+      });
+      const guest = sent.find((m) => m.to.startsWith("guest"));
+      assert.match(guest!.text, /По правилам отмены сбор за бронирование не возвращается/);
+      assert.doesNotMatch(guest!.text, /вернём/);
+      const attention = await listAdminBookings(knex, { filter: "attention", now: NOW, notOpenedMinutes: 30 });
+      assert.ok(!attention.items.some((r) => r.id === kept.id));
     });
 
     await t.test("a closed request cannot be cancelled or touched", async () => {

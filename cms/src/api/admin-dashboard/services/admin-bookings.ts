@@ -86,7 +86,13 @@ export function parseAdminBookingFilter(raw: unknown): AdminBookingFilter | null
   return (ADMIN_BOOKING_FILTERS as readonly string[]).includes(v) ? (v as AdminBookingFilter) : null;
 }
 
-export type AttentionReason = "owner_not_opened" | "owner_deadline_soon" | "owner_problem" | "paid_conflict" | "message_failed";
+export type AttentionReason =
+  | "owner_not_opened"
+  | "owner_deadline_soon"
+  | "owner_problem"
+  | "paid_conflict"
+  | "message_failed"
+  | "refund_required";
 
 export type AttentionInput = {
   status: string;
@@ -99,6 +105,8 @@ export type AttentionInput = {
   ownerRespondedAt: Date | null;
   lastAdminContactAt: Date | null;
   failedMessages: number;
+  // "required" until the fee is refunded in Dodo and refund.succeeded arrives (27.12.2026).
+  externalRefundStatus?: string | null;
 };
 
 // Pure: what makes a booking red for the admin right now.
@@ -125,6 +133,8 @@ export function attentionReasons(r: AttentionInput, now: Date, notOpenedMinutes:
   }
   if (r.status === "paid_conflict") out.push("paid_conflict");
   if (r.failedMessages > 0 && (r.tripEnd === null || r.tripEnd.getTime() > t)) out.push("message_failed");
+  // A refund the admin promised stays red, even on a closed booking, until Dodo confirms it.
+  if (r.externalRefundStatus === "required") out.push("refund_required");
   return out;
 }
 
@@ -275,6 +285,7 @@ function mapRow(r: any, now: Date, notOpenedMinutes: number): AdminBookingRow {
         ownerRespondedAt: date(r.owner_responded_at),
         lastAdminContactAt: lastContact,
         failedMessages,
+        externalRefundStatus: str(r.external_refund_status),
       },
       now,
       notOpenedMinutes
@@ -303,8 +314,8 @@ export type ListResult = {
   counts: Record<AdminBookingFilter, number>;
 };
 
-// Active bookings (not closed) are few, so "needs attention" is computed for all of them in code;
-// the closed ones are paged in SQL.
+// Active bookings (not closed) are few, so "needs attention" is computed for all of them in code,
+// together with closed ones still waiting for a fee refund; the other closed ones are paged in SQL.
 export async function listAdminBookings(db: Knexish, input: ListInput): Promise<ListResult> {
   const limit = Math.max(1, Math.min(100, Math.trunc(input.limit ?? 50)));
   const offset = Math.max(0, Math.trunc(input.offset ?? 0));
@@ -354,7 +365,7 @@ export async function listAdminBookings(db: Knexish, input: ListInput): Promise<
   }
 
   const activeStatuses = [...STATUS_GROUPS.awaiting_owner, ...STATUS_GROUPS.awaiting_payment, ...STATUS_GROUPS.confirmed];
-  const activeWhere = [...where, `br.status = ANY(?::text[])`];
+  const activeWhere = [...where, `(br.status = ANY(?::text[]) OR br.external_refund_status = 'required')`];
   const activeRows = rowsOf(
     await db.raw(`${BASE_SELECT} WHERE ${activeWhere.join(" AND ")} ORDER BY br.created_at DESC, br.id DESC LIMIT 500`, [
       ...bindings,

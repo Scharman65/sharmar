@@ -61,7 +61,8 @@ async function setup() {
       decided_at timestamp(6), decision_note text, updated_at timestamp(6), cancellation_reason text,
       full_name varchar(255), email varchar(255), phone varchar(255), guest_locale varchar(255),
       people_count integer, owner_amount numeric, marketplace_fee_amount numeric, currency varchar(16),
-      created_at timestamp(6), viewed_at timestamp(6)
+      created_at timestamp(6), viewed_at timestamp(6),
+      external_refund_status varchar(255) DEFAULT 'none'
     );
     CREATE TABLE public.booking_requests_boat_lnk (id serial PRIMARY KEY, booking_request_id integer, boat_id integer);
     CREATE TABLE public.experiences (

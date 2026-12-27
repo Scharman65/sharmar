@@ -14,7 +14,13 @@ export const ADMIN_BOOKING_FILTERS: AdminBookingFilter[] = [
   "all",
 ];
 
-export type AttentionReason = "owner_not_opened" | "owner_deadline_soon" | "owner_problem" | "paid_conflict" | "message_failed";
+export type AttentionReason =
+  | "owner_not_opened"
+  | "owner_deadline_soon"
+  | "owner_problem"
+  | "paid_conflict"
+  | "message_failed"
+  | "refund_required";
 
 export type AdminBookingRow = {
   id: number;
@@ -76,6 +82,7 @@ export const ATTENTION_LABELS: Record<AttentionReason, L> = {
   owner_problem: { ru: "Владелец сообщил о проблеме", en: "Owner reported a problem", me: "Vlasnik je prijavio problem" },
   paid_conflict: { ru: "Оплачено, но время занято", en: "Paid, but the time is taken", me: "Plaćeno, termin zauzet" },
   message_failed: { ru: "Письмо или push не дошли", en: "E-mail or push failed", me: "Mejl ili push nije stigao" },
+  refund_required: { ru: "Верните сбор гостю в Dodo", en: "Refund the fee in Dodo", me: "Vratite naknadu gostu u Dodo" },
 };
 
 const EVENT_REASONS: Record<string, L> = {
@@ -90,7 +97,19 @@ const EVENT_REASONS: Record<string, L> = {
   admin_extended_owner_deadline: { ru: "Админ продлил срок ответа", en: "Admin extended the owner deadline", me: "Admin produžio rok vlasnika" },
   admin_cancelled: { ru: "Админ отменил заявку", en: "Admin cancelled the request", me: "Admin otkazao zahtjev" },
   admin_cancelled_after_payment: { ru: "Админ отменил оплаченную бронь", en: "Admin cancelled a paid booking", me: "Admin otkazao plaćenu rezervaciju" },
+  // Dodo events (fee payments and refunds).
+  dodo_payment_succeeded: { ru: "Сбор оплачен (Dodo)", en: "Fee paid (Dodo)", me: "Naknada plaćena (Dodo)" },
+  dodo_payment_succeeded_late: { ru: "Сбор оплачен после срока (Dodo)", en: "Fee paid after the deadline (Dodo)", me: "Naknada plaćena nakon roka (Dodo)" },
+  dodo_paid_conflict: { ru: "Оплачено, но время занято (Dodo)", en: "Paid, but the time is taken (Dodo)", me: "Plaćeno, termin zauzet (Dodo)" },
+  dodo_payment_request_not_open: { ru: "Оплата пришла к закрытой заявке (Dodo)", en: "Payment for a closed request (Dodo)", me: "Plaćanje za zatvoren zahtjev (Dodo)" },
+  dodo_payment_double_payment: { ru: "Двойная оплата — проверьте (Dodo)", en: "Double payment — check it (Dodo)", me: "Dvostruko plaćanje — provjerite (Dodo)" },
+  dodo_payment_amount_mismatch: { ru: "Сумма оплаты не совпала — проверьте (Dodo)", en: "Amount mismatch — check it (Dodo)", me: "Iznos se ne poklapa — provjerite (Dodo)" },
+  dodo_refund_succeeded: { ru: "Сбор возвращён гостю (Dodo)", en: "Fee refunded to the guest (Dodo)", me: "Naknada vraćena gostu (Dodo)" },
+  dodo_refund_failed: { ru: "Возврат сбора не прошёл (Dodo)", en: "Fee refund failed (Dodo)", me: "Povrat naknade nije uspio (Dodo)" },
 };
+
+// Disputes come as dodo_dispute_<what>: one label with the Dodo word after it.
+const DISPUTE_PREFIX: L = { ru: "Спор по оплате (Dodo)", en: "Payment dispute (Dodo)", me: "Spor oko plaćanja (Dodo)" };
 
 const ACTORS: Record<string, L> = {
   system: { ru: "система", en: "system", me: "sistem" },
@@ -114,6 +133,18 @@ const MESSAGE_KINDS: Record<string, L> = {
   guest_admin_cancelled: { ru: "Гостю: отменено администратором", en: "Guest: cancelled by admin", me: "Gostu: otkazao admin" },
   owner_admin_cancelled: { ru: "Владельцу: отменено администратором", en: "Owner: cancelled by admin", me: "Vlasniku: otkazao admin" },
   owner_push_admin_cancelled: { ru: "Push владельцу: отменено администратором", en: "Push to owner: cancelled by admin", me: "Push vlasniku: otkazao admin" },
+  guest_owner_expired: { ru: "Гостю: владелец не ответил", en: "Guest: owner did not answer", me: "Gostu: vlasnik nije odgovorio" },
+  guest_payment_expired: { ru: "Гостю: срок оплаты истёк", en: "Guest: payment time expired", me: "Gostu: rok za plaćanje istekao" },
+  guest_review_invite: { ru: "Гостю: оставьте отзыв", en: "Guest: leave a review", me: "Gostu: ostavite recenziju" },
+  guest_booking_paid: { ru: "Гостю: бронь подтверждена", en: "Guest: booking confirmed", me: "Gostu: rezervacija potvrđena" },
+  owner_booking_paid: { ru: "Владельцу: новая оплаченная бронь", en: "Owner: new paid booking", me: "Vlasniku: nova plaćena rezervacija" },
+  owner_push_booking_paid: { ru: "Push владельцу: оплаченная бронь", en: "Push to owner: paid booking", me: "Push vlasniku: plaćena rezervacija" },
+  guest_paid_conflict: { ru: "Гостю: время занято, сбор вернём", en: "Guest: time taken, fee will be refunded", me: "Gostu: termin zauzet, naknada se vraća" },
+  admin_paid_conflict: { ru: "Админу: оплачено, но время занято", en: "Admin: paid, but the time is taken", me: "Adminu: plaćeno, termin zauzet" },
+  admin_payment_review: { ru: "Админу: проверьте оплату", en: "Admin: check the payment", me: "Adminu: provjerite plaćanje" },
+  admin_payment_dispute: { ru: "Админу: спор по оплате", en: "Admin: payment dispute", me: "Adminu: spor oko plaćanja" },
+  owner_calendar_conflict: { ru: "Владельцу: накладка с календарём", en: "Owner: calendar clash", me: "Vlasniku: preklapanje sa kalendarom" },
+  admin_calendar_conflict: { ru: "Админу: накладка с календарём", en: "Admin: calendar clash", me: "Adminu: preklapanje sa kalendarom" },
 };
 
 const MESSAGE_STATUSES: Record<string, L> = {
@@ -127,7 +158,12 @@ const MESSAGE_STATUSES: Record<string, L> = {
 const pick = (table: Record<string, L>, key: string | null | undefined, lang: AdminBookingsLang) =>
   key && table[key] ? table[key][lang] : key || "—";
 
-export const eventReasonLabel = (reason: string | null, lang: AdminBookingsLang) => pick(EVENT_REASONS, reason, lang);
+export const eventReasonLabel = (reason: string | null, lang: AdminBookingsLang) => {
+  if (reason && !EVENT_REASONS[reason] && reason.startsWith("dodo_dispute_")) {
+    return `${DISPUTE_PREFIX[lang]}: ${reason.slice("dodo_dispute_".length)}`;
+  }
+  return pick(EVENT_REASONS, reason, lang);
+};
 export const actorLabel = (actor: string, lang: AdminBookingsLang) => pick(ACTORS, actor, lang);
 export const messageKindLabel = (kind: string, lang: AdminBookingsLang) => pick(MESSAGE_KINDS, kind, lang);
 export const messageStatusLabel = (status: string, lang: AdminBookingsLang) => pick(MESSAGE_STATUSES, status, lang);

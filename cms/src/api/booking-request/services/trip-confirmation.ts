@@ -274,6 +274,7 @@ type TripRow = {
   names: { guest: ReaderNames; owner: ReaderNames };
   requestStatus: string;
   cancellationReason: string | null;
+  externalRefundStatus: string | null;
   ownerResponse: string | null;
   ownerProblemNote: string | null;
   guestResponse: string | null;
@@ -286,7 +287,7 @@ async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripR
   const naiveIso = (col: string) => `to_char(${col}, 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
   const rows = rowsOf(
     await db.raw(
-      `SELECT br.id, br.status, br.cancellation_reason, br.public_token, br.full_name, br.email, br.phone, br.guest_locale,
+      `SELECT br.id, br.status, br.cancellation_reason, br.external_refund_status, br.public_token, br.full_name, br.email, br.phone, br.guest_locale,
               br.people_count, br.owner_amount, br.marketplace_fee_amount, br.currency,
               ${naiveIso("br.viewed_at")} AS viewed_at, ${naiveIso("br.owner_response_due_at")} AS response_due,
               c.owner_response, c.owner_problem_note, c.guest_response,
@@ -328,6 +329,7 @@ async function loadTripRow(db: Knexish, bookingRequestId: number): Promise<TripR
     },
     requestStatus: String(r.status || ""),
     cancellationReason: str(r.cancellation_reason),
+    externalRefundStatus: str(r.external_refund_status),
     ownerResponse: str(r.owner_response),
     ownerProblemNote: str(r.owner_problem_note),
     guestResponse: str(r.guest_response),
@@ -408,9 +410,12 @@ function buildMessage(kind: MessageKind, trip: TripRow, deps: DeliveryDeps): Ema
     case "owner_admin_cancelled": {
       const byAdmin = trip.requestStatus === "cancelled" && (trip.cancellationReason || "").startsWith("admin_cancelled");
       if (!byAdmin) return "skip";
+      const paid = trip.cancellationReason === "admin_cancelled_after_payment";
+      // The admin chose "refund needed" in the same step, so the guest is told the fee comes back.
+      const refund = paid && (trip.externalRefundStatus === "required" || trip.externalRefundStatus === "completed");
       return kind === "guest_admin_cancelled"
-        ? guestAdminCancelledEmail(c, trip.cancellationReason === "admin_cancelled_after_payment")
-        : ownerAdminCancelledEmail(c);
+        ? guestAdminCancelledEmail(c, !paid ? "unpaid" : refund ? "refund" : "no_refund")
+        : ownerAdminCancelledEmail(c, paid);
     }
     case "guest_owner_expired":
     case "guest_payment_expired": {
