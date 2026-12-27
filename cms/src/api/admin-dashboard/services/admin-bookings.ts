@@ -7,7 +7,10 @@
 //   owner_deadline_soon  pending_owner and less than 6 hours are left for the owner's answer;
 //   owner_problem        the owner pressed "There is a problem" before a paid trip, not handled yet;
 //   paid_conflict        paid, but the time was already taken;
-//   message_failed       an e-mail or push to this booking failed after all attempts (trip not over yet).
+//   message_failed       an e-mail or push to this booking failed after all attempts (trip not over yet);
+//   refund_required      a fee refund was promised and is not done yet (even on a closed booking); when the
+//                        refund goes to a bank account it reads refund_bank_waiting / refund_bank_expired /
+//                        refund_bank_transfer instead, by the step of the IBAN link (27.12.2026).
 //
 // Actions, each with a required reason and a journal entry (actor 'admin'):
 //   cancel           the request or booking is cancelled, the time is freed, guest and owner are told;
@@ -93,7 +96,11 @@ export type AttentionReason =
   | "owner_problem"
   | "paid_conflict"
   | "message_failed"
-  | "refund_required";
+  | "refund_required"
+  // Fee refund to a bank account (27.12.2026): what the admin waits for or has to do now.
+  | "refund_bank_waiting"
+  | "refund_bank_expired"
+  | "refund_bank_transfer";
 
 export type AttentionInput = {
   status: string;
@@ -108,6 +115,9 @@ export type AttentionInput = {
   failedMessages: number;
   // "required" until the fee is refunded in Dodo and refund.succeeded arrives (27.12.2026).
   externalRefundStatus?: string | null;
+  // The latest IBAN link of the booking, if the admin asked for one.
+  refundBankStatus?: string | null;
+  refundBankExpiresAt?: Date | null;
 };
 
 // Pure: what makes a booking red for the admin right now.
@@ -134,8 +144,16 @@ export function attentionReasons(r: AttentionInput, now: Date, notOpenedMinutes:
   }
   if (r.status === "paid_conflict") out.push("paid_conflict");
   if (r.failedMessages > 0 && (r.tripEnd === null || r.tripEnd.getTime() > t)) out.push("message_failed");
-  // A refund the admin promised stays red, even on a closed booking, until Dodo confirms it.
-  if (r.externalRefundStatus === "required") out.push("refund_required");
+  // A refund the admin promised stays red, even on a closed booking, until it is done (Dodo confirms it, or
+  // "transfer done" after a bank transfer). The reason says what is next.
+  if (r.externalRefundStatus === "required") {
+    const bank = r.refundBankStatus ?? null;
+    if (bank === "submitted") out.push("refund_bank_transfer");
+    else if (bank === "requested") {
+      const open = r.refundBankExpiresAt != null && r.refundBankExpiresAt.getTime() > t;
+      out.push(open ? "refund_bank_waiting" : "refund_bank_expired");
+    } else out.push("refund_required");
+  }
   return out;
 }
 
@@ -154,6 +172,7 @@ const BASE_SELECT = `
   SELECT br.id, br.public_token, br.status, br.booking_mode, br.full_name, br.email, br.phone, br.guest_locale,
          br.people_count, br.owner_amount, br.marketplace_fee_amount, br.customer_total_amount, br.currency,
          br.external_refund_status, br.cancellation_reason,
+         rbk.status AS refund_bank_status, ${tz("rbk.expires_at")} AS refund_bank_expires_at,
          ${naive("br.created_at")} AS created_at, ${naive("br.viewed_at")} AS viewed_at,
          ${naive("br.owner_response_due_at")} AS owner_response_due_at, ${naive("br.payment_due_at")} AS payment_due_at,
          COALESCE(${tz("bk.slot_start_utc")}, ${naive("br.start_datetime")}) AS trip_start,
@@ -185,6 +204,10 @@ const BASE_SELECT = `
   LEFT JOIN public.owner_profiles_user_lnk opul ON opul.user_id = u.id
   LEFT JOIN public.owner_profiles op ON op.id = opul.owner_profile_id
   LEFT JOIN public.booking_trip_confirmations c ON c.booking_request_id = br.id
+  LEFT JOIN LATERAL (
+    SELECT rb.status, rb.expires_at FROM public.refund_bank_requests rb
+    WHERE rb.booking_request_id = br.id ORDER BY rb.id DESC LIMIT 1
+  ) rbk ON true
 `;
 
 export type AdminBookingRow = {
@@ -287,6 +310,8 @@ function mapRow(r: any, now: Date, notOpenedMinutes: number): AdminBookingRow {
         lastAdminContactAt: lastContact,
         failedMessages,
         externalRefundStatus: str(r.external_refund_status),
+        refundBankStatus: str(r.refund_bank_status),
+        refundBankExpiresAt: date(r.refund_bank_expires_at),
       },
       now,
       notOpenedMinutes

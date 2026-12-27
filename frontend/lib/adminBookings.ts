@@ -20,7 +20,10 @@ export type AttentionReason =
   | "owner_problem"
   | "paid_conflict"
   | "message_failed"
-  | "refund_required";
+  | "refund_required"
+  | "refund_bank_waiting"
+  | "refund_bank_expired"
+  | "refund_bank_transfer";
 
 export type AdminBookingRow = {
   id: number;
@@ -104,6 +107,9 @@ export const ATTENTION_LABELS: Record<AttentionReason, L> = {
   paid_conflict: { ru: "Оплачено, но время занято", en: "Paid, but the time is taken", me: "Plaćeno, termin zauzet" },
   message_failed: { ru: "Письмо или push не дошли", en: "E-mail or push failed", me: "Mejl ili push nije stigao" },
   refund_required: { ru: "Верните сбор гостю в Dodo", en: "Refund the fee in Dodo", me: "Vratite naknadu gostu u Dodo" },
+  refund_bank_waiting: { ru: "Ждём IBAN от гостя", en: "Waiting for the guest's IBAN", me: "Čekamo IBAN od gosta" },
+  refund_bank_expired: { ru: "Ссылка для IBAN истекла — запросите снова", en: "The IBAN link expired — ask again", me: "Veza za IBAN je istekla — zatražite ponovo" },
+  refund_bank_transfer: { ru: "Переведите сбор на IBAN гостя", en: "Transfer the fee to the guest's IBAN", me: "Uplatite naknadu na IBAN gosta" },
 };
 
 const EVENT_REASONS: Record<string, L> = {

@@ -187,6 +187,12 @@ test("pure rules: attention reasons, search reference, action parsing", () => {
     "refund_required",
   ]);
   assert.deepEqual(attentionReasons({ ...base, status: "cancelled", viewedAt: NOW, externalRefundStatus: "completed" }, NOW, 30), []);
+  // A refund to a bank account: the reason follows the IBAN link.
+  const bank = { ...base, status: "cancelled", viewedAt: NOW, externalRefundStatus: "required" };
+  assert.deepEqual(attentionReasons({ ...bank, refundBankStatus: "requested", refundBankExpiresAt: plus(HOUR) }, NOW, 30), ["refund_bank_waiting"]);
+  assert.deepEqual(attentionReasons({ ...bank, refundBankStatus: "requested", refundBankExpiresAt: plus(-HOUR) }, NOW, 30), ["refund_bank_expired"]);
+  assert.deepEqual(attentionReasons({ ...bank, refundBankStatus: "submitted" }, NOW, 30), ["refund_bank_transfer"]);
+  assert.deepEqual(attentionReasons({ ...bank, refundBankStatus: "cancelled" }, NOW, 30), ["refund_required"]);
 
   assert.equal(referenceHex("SH-B4C9907E"), "b4c9907e");
   assert.equal(referenceHex("b4c9"), "b4c9");

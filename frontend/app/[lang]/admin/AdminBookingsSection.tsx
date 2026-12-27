@@ -63,6 +63,11 @@ const T = {
     refund: "Внешний возврат",
     refundStatus: { none: "не нужен", required: "нужен", completed: "завершён" } as Record<string, string>,
     refundHint: "Верните сбор в Dodo: Transactions → Payments → этот платёж → Refund. Когда Dodo подтвердит возврат, здесь само станет «завершён».",
+    refundHintBank: {
+      requested: "Ждём, когда гость укажет IBAN по ссылке из письма.",
+      expired: "Ссылка для IBAN истекла — запросите IBAN заново (блок справа).",
+      submitted: "Гость указал IBAN: переведите сбор из ORNOVA WELLNESS DOO и нажмите «Перевод выполнен» (блок справа).",
+    } as Record<string, string>,
     contact: "Связаться с владельцем",
     call: "Позвонить",
     textForOwner: "Текст для владельца (подставится в мессенджер)",
@@ -125,6 +130,11 @@ const T = {
     refund: "External refund",
     refundStatus: { none: "not needed", required: "needed", completed: "completed" } as Record<string, string>,
     refundHint: "Refund the fee in Dodo: Transactions → Payments → this payment → Refund. Once Dodo confirms it, this turns to “completed” by itself.",
+    refundHintBank: {
+      requested: "Waiting for the guest to give the IBAN through the e-mail link.",
+      expired: "The IBAN link expired — ask for the IBAN again (block on the right).",
+      submitted: "The guest gave an IBAN: transfer the fee from ORNOVA WELLNESS DOO and press “Transfer done” (block on the right).",
+    } as Record<string, string>,
     contact: "Contact the owner",
     call: "Call",
     textForOwner: "Text for the owner (filled into the messenger)",
@@ -187,6 +197,11 @@ const T = {
     refund: "Spoljni povrat",
     refundStatus: { none: "nije potreban", required: "potreban", completed: "završen" } as Record<string, string>,
     refundHint: "Vratite naknadu u Dodo: Transactions → Payments → ovo plaćanje → Refund. Kada Dodo potvrdi povrat, ovdje će samo pisati „završen”.",
+    refundHintBank: {
+      requested: "Čekamo da gost unese IBAN preko veze iz poruke.",
+      expired: "Veza za IBAN je istekla — zatražite IBAN ponovo (blok desno).",
+      submitted: "Gost je unio IBAN: uplatite naknadu sa računa ORNOVA WELLNESS DOO i kliknite „Uplata izvršena” (blok desno).",
+    } as Record<string, string>,
     contact: "Kontaktirajte vlasnika",
     call: "Pozovi",
     textForOwner: "Tekst za vlasnika (upisuje se u mesindžer)",
@@ -765,7 +780,9 @@ function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSub
           <dt>{t.refund}</dt>
           <dd>
             {t.refundStatus[d.externalRefundStatus] ?? d.externalRefundStatus}
-            {d.externalRefundStatus === "required" ? <span className="hint">{t.refundHint}</span> : null}
+            {d.externalRefundStatus === "required" ? (
+              <span className="hint">{(d.refundBank && t.refundHintBank[d.refundBank.status]) || t.refundHint}</span>
+            ) : null}
           </dd>
         </dl>
         <h4>{t.guest}</h4>
@@ -1083,18 +1100,6 @@ function BookingCard({ t, lang, d, now, canAct, pending, setPending, busy, onSub
           width: auto;
           margin: 0;
           flex: 0 0 auto;
-        }
-        .iban-box {
-          border: 1px solid rgba(253, 230, 138, 0.5);
-          border-radius: 10px;
-          padding: 12px;
-          margin: 8px 0;
-          max-width: 560px;
-        }
-        .mono {
-          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-          letter-spacing: 1px;
-          user-select: all;
         }
         .hint {
           display: block;

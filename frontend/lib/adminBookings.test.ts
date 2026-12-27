@@ -111,6 +111,6 @@ test("bookings section: search looks in every tab, refund radios sit next to the
   assert.match(section, /if \(q\) setFilter\("all"\)/);
   assert.match(section, /\.action-form fieldset label \{\s*display: flex;/);
   assert.match(section, /\.action-form fieldset input\[type="radio"\] \{\s*width: auto;/);
-  assert.match(section, /d\.externalRefundStatus === "required" \? <span className="hint">\{t\.refundHint\}<\/span>/);
+  assert.match(section, /d\.externalRefundStatus === "required" \? \(\s*<span className="hint">/);
   assert.match(section, /Transactions → Payments → этот платёж → Refund/);
 });

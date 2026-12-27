@@ -83,3 +83,14 @@ test("privacy policy says how the IBAN is collected, kept and erased", () => {
   assert.match(privacy, /erased 30 days after the transfer/);
   assert.match(privacy, /brišu se 30 dana nakon uplate/);
 });
+
+test("the card says what is next on the bank refund path, and the IBAN block carries its own styles", () => {
+  const section = read("app", "[lang]", "admin", "AdminBookingsSection.tsx");
+  assert.match(section, /\(d\.refundBank && t\.refundHintBank\[d\.refundBank\.status\]\) \|\| t\.refundHint/);
+  assert.equal((section.match(/refundHintBank: \{/g) || []).length, 3, "ru, en, me");
+  assert.match(section, /Гость указал IBAN: переведите сбор из ORNOVA WELLNESS DOO/);
+  const panel = read("app", "[lang]", "admin", "AdminRefundBankPanel.tsx");
+  assert.match(panel, /<style jsx>/);
+  assert.match(panel, /\.iban-box \{/);
+  assert.match(panel, /\.action-form \{/);
+});

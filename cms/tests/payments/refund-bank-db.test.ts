@@ -201,6 +201,9 @@ test("bank refund on PostgreSQL", { skip }, async (t) => {
       assert.equal(ev.actor, "admin");
       assert.equal(ev.reason, "admin_requested_refund_bank");
 
+      const waiting = await listAdminBookings(knex, { filter: "attention", now: NOW, notOpenedMinutes: 30 });
+      assert.deepEqual(waiting.items.find((r) => r.id === id)?.attention, ["refund_bank_waiting"]);
+
       await box.deliver(knex, id);
       const mail = box.sent.find((m) => m.to === "guest1@example.test");
       assert.ok(mail, "the guest got the link");
@@ -254,6 +257,7 @@ test("bank refund on PostgreSQL", { skip }, async (t) => {
     await t.test("the card: status without the account; showing it is journaled; then 'transfer done'", async () => {
       const card = await getAdminBooking(knex, id, { now: NOW, notOpenedMinutes: 30, siteUrl: null });
       assert.equal(card!.refundBank!.status, "submitted");
+      assert.deepEqual(card!.attention, ["refund_bank_transfer"], "now the admin has to transfer");
       assert.equal(card!.refundBank!.ibanLast4, "8951");
       assert.deepEqual(
         { request: card!.actions.requestIban, reveal: card!.actions.revealIban, paid: card!.actions.markIbanPaid },
@@ -324,6 +328,7 @@ test("bank refund on PostgreSQL", { skip }, async (t) => {
       );
       const card = await getAdminBooking(knex, other, { now: expired, notOpenedMinutes: 30, siteUrl: null });
       assert.equal(card!.refundBank!.status, "expired");
+      assert.deepEqual(card!.attention, ["refund_bank_expired"]);
       assert.equal(card!.actions.requestIban, true, "the admin can send a new link");
     });
   } finally {

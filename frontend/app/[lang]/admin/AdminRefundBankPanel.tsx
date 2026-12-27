@@ -126,7 +126,7 @@ export default function AdminRefundBankPanel({ lang, d, canAct, onChanged }: Pro
             : t("cancelled");
 
   return (
-    <section className="wide refund-bank">
+    <section className="refund-bank">
       <h4>{t("title")}</h4>
       {d.actions.requestIban && (!rb || rb.status !== "paid") ? <p className="muted">{t("when")}</p> : null}
       <p>
@@ -206,6 +206,103 @@ export default function AdminRefundBankPanel({ lang, d, canAct, onChanged }: Pro
       ) : null}
 
       {message ? <p className={message.ok ? "ok" : "bad"} role="status">{message.text}</p> : null}
+
+      {/* The card's styles are scoped to its own file, so this block carries the same look itself. */}
+      <style jsx>{`
+        .refund-bank {
+          min-width: 0;
+          overflow-wrap: anywhere;
+          color: #f6f3ed;
+        }
+        h4 {
+          margin: 0 0 8px;
+          font-size: 15px;
+        }
+        p {
+          margin: 0 0 10px;
+        }
+        dl {
+          display: grid;
+          gap: 2px;
+          margin: 0 0 10px;
+        }
+        dt {
+          color: rgba(246, 243, 237, 0.62);
+          font-size: 13px;
+        }
+        dd {
+          margin: 0 0 8px;
+        }
+        .muted {
+          color: rgba(246, 243, 237, 0.62);
+        }
+        .links {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+          margin-bottom: 8px;
+        }
+        button {
+          display: inline-block;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          border-radius: 8px;
+          background: white;
+          color: #111;
+          cursor: pointer;
+          font: inherit;
+          font-weight: 800;
+          padding: 9px 13px;
+        }
+        button:disabled {
+          opacity: 0.55;
+        }
+        .ghost {
+          background: transparent;
+          color: #f6f3ed;
+        }
+        .warn {
+          color: #fecaca;
+        }
+        .ok {
+          color: #86efac;
+        }
+        .bad {
+          color: #fca5a5;
+        }
+        .action-form {
+          display: grid;
+          gap: 10px;
+          max-width: 560px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          border-radius: 10px;
+          padding: 12px;
+          margin-bottom: 8px;
+        }
+        .action-form label {
+          display: grid;
+          gap: 6px;
+        }
+        textarea {
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          border-radius: 8px;
+          background: rgba(255, 255, 255, 0.08);
+          color: white;
+          font: inherit;
+          padding: 9px 11px;
+        }
+        .iban-box {
+          border: 1px solid rgba(253, 230, 138, 0.5);
+          border-radius: 10px;
+          padding: 12px;
+          margin: 8px 0;
+          max-width: 560px;
+        }
+        .mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          letter-spacing: 1px;
+          user-select: all;
+        }
+      `}</style>
     </section>
   );
 }
