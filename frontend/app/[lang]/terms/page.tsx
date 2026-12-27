@@ -19,7 +19,7 @@ const copy = {
       {
         title: "Booking requests",
         text:
-          "Submitting a booking request does not guarantee availability or confirmation. Reservations become active only after confirmation by the yacht owner or operator.",
+          "Submitting a booking request does not guarantee availability. A booking is confirmed only after the Sharmar booking fee is paid; for boats that need the owner's approval, the owner approves the request first. Cancellations and refunds follow the Cancellation and refund policy.",
       },
       {
         title: "Owner responsibility",
@@ -34,12 +34,12 @@ const copy = {
       {
         title: "Availability and pricing",
         text:
-          "Availability, pricing, routes, schedules, and trip conditions may change depending on season, weather, technical conditions, and owner decisions.",
+          "Availability, prices, routes and schedules shown on the site may change with the season, weather, technical condition and owner decisions. Once you book, the trip price, the fee and the amount payable to the owner are fixed in your booking and do not change.",
       },
       {
         title: "Payments",
         text:
-          "For online booking, Sharmar charges only the online booking fee through the website. The trip price is paid directly to the yacht owner or operator during the trip.",
+          "Only the Sharmar booking fee (10% of the trip price) is paid on the website. The payment is processed by Dodo Payments, the merchant of record shown on your receipt. The rest of the trip price is paid to the owner on the day of the trip, and the owner issues the receipt for that amount.",
       },
       {
         title: "Limitation of liability",
@@ -64,7 +64,7 @@ const copy = {
       {
         title: "Заявки на бронирование",
         text:
-          "Отправка заявки не гарантирует доступность или подтверждение бронирования. Бронирование становится активным только после подтверждения владельцем или оператором яхты.",
+          "Отправка заявки не гарантирует доступность. Бронь подтверждена только после оплаты комиссии Sharmar за бронирование; для лодок, где нужно одобрение владельца, владелец сначала одобряет заявку. Отмена и возврат — по Политике отмены и возврата.",
       },
       {
         title: "Ответственность владельца",
@@ -79,12 +79,12 @@ const copy = {
       {
         title: "Доступность и цены",
         text:
-          "Доступность, цены, маршруты, расписания и условия поездки могут изменяться в зависимости от сезона, погоды, технического состояния и решений владельца.",
+          "Доступность, цены, маршруты и расписания на сайте могут меняться в зависимости от сезона, погоды, технического состояния и решений владельца. После бронирования стоимость поездки, комиссия и сумма для владельца фиксируются в брони и не меняются.",
       },
       {
         title: "Оплаты",
         text:
-          "При онлайн-бронировании Sharmar списывает через сайт только комиссию за онлайн-бронирование. Стоимость поездки оплачивается напрямую владельцу или оператору яхты во время поездки.",
+          "Через сайт оплачивается только комиссия Sharmar за бронирование (10% от стоимости поездки). Платёж принимает Dodo Payments — продавец (merchant of record), он указан в чеке. Остальная стоимость поездки оплачивается владельцу в день поездки; чек на эту сумму выдаёт владелец.",
       },
       {
         title: "Ограничение ответственности",
@@ -109,7 +109,7 @@ const copy = {
       {
         title: "Zahtjevi za rezervaciju",
         text:
-          "Slanje zahtjeva ne garantuje dostupnost ili potvrdu rezervacije. Rezervacija postaje aktivna tek nakon potvrde vlasnika ili operatera jahte.",
+          "Slanje zahtjeva ne garantuje dostupnost. Rezervacija je potvrđena tek nakon plaćanja Sharmar naknade za rezervaciju; za plovila gdje je potrebno odobrenje vlasnika, vlasnik prvo odobrava zahtjev. Otkazivanje i povraćaj novca — prema Politici otkazivanja i povraćaja novca.",
       },
       {
         title: "Odgovornost vlasnika",
@@ -124,12 +124,12 @@ const copy = {
       {
         title: "Dostupnost i cijene",
         text:
-          "Dostupnost, cijene, rute, rasporedi i uslovi putovanja mogu se mijenjati zavisno od sezone, vremenskih uslova, tehničkog stanja i odluka vlasnika.",
+          "Dostupnost, cijene, rute i rasporedi na sajtu mogu se mijenjati zavisno od sezone, vremena, tehničkog stanja i odluka vlasnika. Nakon rezervacije cijena vožnje, naknada i iznos za vlasnika utvrđeni su u rezervaciji i ne mijenjaju se.",
       },
       {
         title: "Plaćanja",
         text:
-          "Kod online rezervacije Sharmar preko sajta naplaćuje samo naknadu za online rezervaciju. Cijena vožnje plaća se direktno vlasniku ili operateru jahte tokom vožnje.",
+          "Preko sajta se plaća samo Sharmar naknada za rezervaciju (10% cijene vožnje). Plaćanje obrađuje Dodo Payments — prodavac (merchant of record), naveden na računu. Ostatak cijene vožnje plaća se vlasniku na dan vožnje; račun za taj iznos izdaje vlasnik.",
       },
       {
         title: "Ograničenje odgovornosti",

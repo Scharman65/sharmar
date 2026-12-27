@@ -5,128 +5,145 @@ type Props = {
   params: Promise<{ lang: string }>;
 };
 
+// Rules: ADR-0003 §8 "variant B" (approved 17.12.2026) and refund decision D4 (20.12.2026).
+// Keep this text in line with openspec/specs/refunds; a lawyer review is still open (ADR-0003 §13.3).
 const copy = {
   en: {
     title: "Cancellation and refund policy",
     intro:
-      "This page explains how cancellation and refund handling works on Sharmar. Final conditions may vary depending on the yacht owner, operator, route, season, and booking type.",
+      "On Sharmar you pay online only the Sharmar booking fee (10% of the trip price). The rest of the trip price is paid directly to the boat owner on the day of the trip. This page explains what happens to the fee if a trip does not take place.",
     sections: [
       {
-        title: "Reservation requests",
+        title: "When a booking is confirmed",
         text:
-          "Submitting a request does not automatically guarantee a confirmed booking. The website payment covers only the Sharmar online booking fee; the trip price is paid directly to the owner during the trip.",
+          "A booking is confirmed only after the Sharmar fee is paid. The trip price, the fee and the amount payable to the owner are fixed in your request at the moment you book and do not change later.",
       },
       {
-        title: "Owner confirmation",
+        title: "Requests the owner has to approve",
         text:
-          "If the yacht owner or operator cannot confirm the selected date or trip details, the request may be declined or adjusted before the booking is finalized.",
+          "For such boats the owner first approves your request, then you pay the fee before the deadline shown in the e-mail. If the owner declines, does not answer in time, or the fee is not paid in time, the request closes and nothing is charged.",
       },
       {
-        title: "Guest cancellations",
+        title: "If you cancel",
         text:
-          "If a guest needs to cancel, the guest should contact Sharmar support as early as possible. Refund eligibility depends on the timing of cancellation and the cancellation terms of the individual yacht owner or operator.",
+          "You can cancel a confirmed trip through Sharmar support, and in the last day before departure also with the link in the reminder e-mail. The Sharmar fee is not refunded when you cancel yourself: it pays for the booking that the owner kept for you. You owe the owner nothing for a cancelled trip.",
       },
       {
-        title: "Owner cancellations",
+        title: "If the owner cancels or does not show up",
         text:
-          "If an owner or operator cancels a confirmed trip, Sharmar will help the guest find an alternative option where possible or provide guidance on the applicable refund process.",
+          "You get the full Sharmar fee back. Sharmar may offer you a similar boat on the same date; you decide whether to take it. If the owner does not show up, tell Sharmar support within 24 hours after the planned end of the trip.",
       },
       {
-        title: "Weather and safety",
+        title: "Weather",
         text:
-          "Trips may be rescheduled or cancelled due to unsafe weather, maritime restrictions, technical issues, or safety reasons. In such cases, the owner or operator may offer a new date or refund according to the applicable booking terms.",
+          "The reason must be an official storm warning for the area of departure; the opinion of either side is not enough. You can move the trip free of charge to another free date of the same boat within 12 months, and your fee moves with it. If no suitable date can be found, the fee is refunded.",
       },
       {
-        title: "Refund processing",
+        title: "Errors on our side",
         text:
-          "Approved refunds are processed back to the original payment method where possible. Processing times may depend on the payment provider, card network, and issuing bank.",
+          "If the same time was booked twice or a payment could not be matched to your booking, Sharmar refunds the fee in full.",
+      },
+      {
+        title: "How refunds are paid",
+        text:
+          "Within 30 days after payment the fee is returned to the card you paid with, through our payment provider Dodo Payments. Later, or if a card refund is not possible, the company DOO ORNOVA WELLNESS returns it by bank transfer within 10 working days; we ask for your bank details only through a secure form on the website, never by e-mail or messenger. When the money reaches your account depends on your bank.",
       },
     ],
     note:
-      "Sharmar is a booking request platform and does not directly operate yachts. Specific cancellation and refund terms may be shown during the booking process or confirmed by the yacht owner or operator.",
+      "Online payments are processed by Dodo Payments, which acts as the merchant of record and is shown on your receipt. Sharmar connects guests with independent boat owners and does not operate the boats itself. Questions: the Support page.",
     back: "Back to homepage",
   },
   ru: {
     title: "Политика отмены и возврата",
     intro:
-      "На этой странице объясняется, как на Sharmar работают отмена бронирования и возвраты. Финальные условия могут зависеть от владельца яхты, оператора, маршрута, сезона и типа бронирования.",
+      "На Sharmar онлайн оплачивается только комиссия Sharmar за бронирование — 10% от стоимости поездки. Остальную сумму вы платите владельцу лодки в день поездки. Здесь объясняется, что происходит с комиссией, если поездка не состоялась.",
     sections: [
       {
-        title: "Заявки на бронирование",
+        title: "Когда бронь подтверждена",
         text:
-          "Отправка заявки не означает автоматическое подтверждение бронирования. Оплата через сайт покрывает только комиссию Sharmar за онлайн-бронирование; стоимость поездки оплачивается напрямую владельцу во время поездки.",
+          "Бронь подтверждена только после оплаты комиссии Sharmar. Стоимость поездки, комиссия и сумма для владельца фиксируются в заявке в момент бронирования и потом не меняются.",
       },
       {
-        title: "Подтверждение владельцем",
+        title: "Заявки, которые одобряет владелец",
         text:
-          "Если владелец или оператор яхты не может подтвердить выбранную дату или детали поездки, заявка может быть отклонена или изменена до финального оформления бронирования.",
+          "Для таких лодок владелец сначала одобряет заявку, затем вы оплачиваете комиссию до срока, указанного в письме. Если владелец отказал, не ответил вовремя или комиссия не оплачена в срок, заявка закрывается и деньги не списываются.",
       },
       {
-        title: "Отмена со стороны гостя",
+        title: "Если отменяете вы",
         text:
-          "Если гостю нужно отменить поездку, необходимо как можно раньше связаться с поддержкой Sharmar. Возможность возврата зависит от сроков отмены и условий конкретного владельца или оператора яхты.",
+          "Подтверждённую поездку можно отменить через поддержку Sharmar, а в последние сутки до выхода — и по ссылке из письма-напоминания. Если вы отменяете поездку сами, комиссия Sharmar не возвращается: она оплачивает бронь, которую владелец держал для вас. Владельцу за отменённую поездку вы ничего не должны.",
       },
       {
-        title: "Отмена со стороны владельца",
+        title: "Если отменил владелец или он не пришёл",
         text:
-          "Если владелец или оператор отменяет подтверждённую поездку, Sharmar поможет гостю найти альтернативный вариант, если это возможно, или подскажет порядок возврата.",
+          "Комиссия Sharmar возвращается полностью. Sharmar может предложить похожую лодку на ту же дату — соглашаться или нет, решаете вы. Если владелец не пришёл, сообщите в поддержку Sharmar в течение 24 часов после планового окончания поездки.",
       },
       {
-        title: "Погода и безопасность",
+        title: "Погода",
         text:
-          "Поездка может быть перенесена или отменена из-за небезопасной погоды, морских ограничений, технических проблем или вопросов безопасности. В таких случаях владелец или оператор может предложить новую дату или возврат согласно условиям бронирования.",
+          "Основание — только официальное штормовое предупреждение для района выхода; мнения сторон недостаточно. Поездку можно бесплатно перенести на другую свободную дату той же лодки в пределах 12 месяцев, комиссия переходит на новую дату. Если подходящей даты нет, комиссия возвращается.",
       },
       {
-        title: "Обработка возврата",
+        title: "Ошибка с нашей стороны",
         text:
-          "Одобренные возвраты по возможности отправляются на исходный способ оплаты. Сроки обработки могут зависеть от платёжного провайдера, карточной сети и банка-эмитента.",
+          "Если одно и то же время оказалось забронировано дважды или оплату не удалось связать с вашей бронью, Sharmar возвращает комиссию полностью.",
+      },
+      {
+        title: "Как возвращаются деньги",
+        text:
+          "В течение 30 дней после оплаты комиссия возвращается на карту, с которой вы платили, через нашего платёжного провайдера Dodo Payments. Позже или если возврат на карту невозможен, её возвращает банковским переводом компания DOO ORNOVA WELLNESS в течение 10 рабочих дней; реквизиты мы запрашиваем только через защищённую форму на сайте, никогда — по почте или в мессенджере. Когда деньги поступят на счёт, зависит от вашего банка.",
       },
     ],
     note:
-      "Sharmar является платформой заявок на бронирование и не управляет яхтами напрямую. Конкретные условия отмены и возврата могут быть показаны во время бронирования или подтверждены владельцем либо оператором яхты.",
+      "Онлайн-платежи принимает Dodo Payments — он выступает продавцом (merchant of record) и указан в вашем чеке. Sharmar соединяет гостей с независимыми владельцами лодок и сам лодками не управляет. Вопросы — на странице «Поддержка».",
     back: "На главную",
   },
   me: {
     title: "Politika otkazivanja i povraćaja novca",
     intro:
-      "Ova stranica objašnjava kako otkazivanje i povraćaj novca funkcionišu na Sharmar platformi. Konačni uslovi mogu zavisiti od vlasnika jahte, operatera, rute, sezone i tipa rezervacije.",
+      "Na Sharmar platformi online plaćate samo Sharmar naknadu za rezervaciju — 10% cijene vožnje. Ostatak cijene plaćate vlasniku plovila na dan vožnje. Ovdje je objašnjeno šta se dešava sa naknadom ako se vožnja ne održi.",
     sections: [
       {
-        title: "Zahtjevi za rezervaciju",
+        title: "Kada je rezervacija potvrđena",
         text:
-          "Slanje zahtjeva ne znači automatski potvrđenu rezervaciju. Plaćanje preko sajta pokriva samo Sharmar naknadu za online rezervaciju; cijena vožnje plaća se direktno vlasniku tokom vožnje.",
+          "Rezervacija je potvrđena tek nakon plaćanja Sharmar naknade. Cijena vožnje, naknada i iznos za vlasnika utvrđuju se u zahtjevu u trenutku rezervacije i kasnije se ne mijenjaju.",
       },
       {
-        title: "Potvrda vlasnika",
+        title: "Zahtjevi koje vlasnik odobrava",
         text:
-          "Ako vlasnik ili operater jahte ne može potvrditi izabrani datum ili detalje putovanja, zahtjev može biti odbijen ili prilagođen prije konačne rezervacije.",
+          "Za takva plovila vlasnik prvo odobrava zahtjev, a zatim plaćate naknadu do roka navedenog u e-poruci. Ako vlasnik odbije, ne odgovori na vrijeme ili naknada ne bude plaćena u roku, zahtjev se zatvara i ništa se ne naplaćuje.",
       },
       {
-        title: "Otkazivanje od strane gosta",
+        title: "Ako vi otkažete",
         text:
-          "Ako gost mora otkazati putovanje, treba što ranije kontaktirati Sharmar podršku. Pravo na povraćaj zavisi od vremena otkazivanja i uslova pojedinačnog vlasnika ili operatera jahte.",
+          "Potvrđenu vožnju možete otkazati preko Sharmar podrške, a u posljednja 24 sata prije polaska i putem linka iz e-poruke podsjetnika. Ako sami otkažete, Sharmar naknada se ne vraća: ona plaća rezervaciju koju je vlasnik držao za vas. Vlasniku za otkazanu vožnju ne dugujete ništa.",
       },
       {
-        title: "Otkazivanje od strane vlasnika",
+        title: "Ako vlasnik otkaže ili ne dođe",
         text:
-          "Ako vlasnik ili operater otkaže potvrđeno putovanje, Sharmar će pomoći gostu da pronađe alternativu gdje je moguće ili će dati instrukcije za odgovarajući proces povraćaja.",
+          "Dobijate cijelu Sharmar naknadu nazad. Sharmar vam može ponuditi slično plovilo za isti datum — vi odlučujete da li ga prihvatate. Ako vlasnik ne dođe, javite se Sharmar podršci u roku od 24 sata nakon planiranog kraja vožnje.",
       },
       {
-        title: "Vrijeme i bezbjednost",
+        title: "Vrijeme",
         text:
-          "Putovanja mogu biti pomjerena ili otkazana zbog nepovoljnih vremenskih uslova, pomorskih ograničenja, tehničkih problema ili bezbjednosnih razloga. U tim slučajevima vlasnik ili operater može ponuditi novi datum ili povraćaj prema važećim uslovima rezervacije.",
+          "Osnov je samo zvanično upozorenje na nevrijeme za područje polaska; mišljenje strana nije dovoljno. Vožnju možete besplatno pomjeriti na drugi slobodan termin istog plovila u roku od 12 mjeseci, a naknada prelazi na novi datum. Ako odgovarajući termin ne postoji, naknada se vraća.",
       },
       {
-        title: "Obrada povraćaja",
+        title: "Greška na našoj strani",
         text:
-          "Odobreni povraćaji se, gdje je moguće, vraćaju na originalni način plaćanja. Vrijeme obrade može zavisiti od platnog provajdera, kartične mreže i banke izdavaoca.",
+          "Ako je isto vrijeme rezervisano dva puta ili plaćanje nije moglo biti povezano sa vašom rezervacijom, Sharmar vraća cijelu naknadu.",
+      },
+      {
+        title: "Kako se novac vraća",
+        text:
+          "U roku od 30 dana od plaćanja naknada se vraća na karticu kojom ste platili, preko našeg platnog provajdera Dodo Payments. Kasnije, ili ako povraćaj na karticu nije moguć, vraća je bankovnim transferom kompanija DOO ORNOVA WELLNESS u roku od 10 radnih dana; podatke o računu tražimo samo preko zaštićene forme na sajtu, nikada e-poštom ili porukom. Kada novac stigne na račun zavisi od vaše banke.",
       },
     ],
     note:
-      "Sharmar je platforma za zahtjeve za rezervaciju i ne upravlja jahtama direktno. Konkretni uslovi otkazivanja i povraćaja mogu biti prikazani tokom procesa rezervacije ili potvrđeni od strane vlasnika odnosno operatera jahte.",
-    back: "Nazad na početnu",
+      "Online plaćanja obrađuje Dodo Payments, koji je prodavac (merchant of record) i naveden je na vašem računu. Sharmar povezuje goste sa nezavisnim vlasnicima plovila i sam ne upravlja plovilima. Pitanja: stranica Podrška.",
+    back: "Na početnu",
   },
-};
+} as const;
 
 export default async function CancellationPolicyPage({ params }: Props) {
   const { lang: rawLang } = await params;
