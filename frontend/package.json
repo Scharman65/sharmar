@@ -18,19 +18,19 @@
   "dependencies": {
     "@stripe/react-stripe-js": "^6.1.0",
     "@stripe/stripe-js": "^9.2.0",
-    "next": "^16.1.6",
-    "react": "19.2.1",
-    "react-dom": "19.2.1",
-    "resend": "^6.8.0"
+    "next": "^16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "resend": "^6.51.2"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "baseline-browser-mapping": "^2.9.19",
+    "baseline-browser-mapping": "^2.11.46",
     "eslint": "^9",
-    "eslint-config-next": "16.0.10",
+    "eslint-config-next": "^16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

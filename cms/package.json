@@ -15,16 +15,16 @@
     "upgrade:dry": "npx @strapi/upgrade latest --dry"
   },
   "dependencies": {
-    "@strapi/plugin-cloud": "5.32.0",
-    "@strapi/plugin-users-permissions": "5.32.0",
-    "@strapi/strapi": "5.32.0",
+    "@strapi/plugin-cloud": "5.68.0",
+    "@strapi/plugin-users-permissions": "5.68.0",
+    "@strapi/strapi": "5.68.0",
     "@types/web-push": "3.6.4",
     "better-sqlite3": "^12.5.0",
-    "pg": "8.8.0",
+    "pg": "8.23.1",
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
     "react-router-dom": "^6.0.0",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "stripe": "^17.7.0",
     "styled-components": "^6.0.0",
     "web-push": "3.6.7"
@@ -36,7 +36,7 @@
     "typescript": "^5"
   },
   "engines": {
-    "node": ">=20.0.0 <=24.x.x",
+    "node": ">=22.0.0 <=24.x.x",
     "npm": ">=6.0.0"
   },
   "strapi": {
@@ -44,7 +44,7 @@
     "installId": "c868ca72507d4921246437d20c561a07fbd8139de4d0075d8cd80a173fcc7602"
   },
   "overrides": {
-    "@strapi/admin": "5.32.0",
-    "esbuild": "0.21.5"
+    "@strapi/admin": "5.68.0",
+    "axios": "^1.22.0"
   }
 }

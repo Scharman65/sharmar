@@ -22,7 +22,7 @@ services:
       retries: 10
 
   strapi_staging:
-    image: node:20-bookworm-slim
+    image: node:22-bookworm-slim
     container_name: sharmar_strapi_staging
     working_dir: /app
     depends_on:
@@ -42,14 +42,16 @@ services:
       DATABASE_PASSWORD: ${STAGING_POSTGRES_PASSWORD}
     volumes:
       - ./cms:/app
-      - sharmar_cms_node_modules_staging:/app/node_modules
+      - sharmar_cms_node_modules_staging_node22:/app/node_modules
       - sharmar_uploads_staging:/app/public/uploads
-    # Один и тот же volume (sharmar_cms_node_modules_staging) используется
+    # Один и тот же volume (sharmar_cms_node_modules_staging_node22) используется
     # на всех трёх этапах: install -> build -> start. Это и есть исправление.
+    # Суффикс _node22: Strapi 5.68 требует Node 22; модули, собранные под Node 20
+    # (sharp, better-sqlite3), остаются в старом volume для отката.
     command: sh -lc "npm ci && npm run build && npm run start"
     restart: unless-stopped
 
 volumes:
   sharmar_pg_staging_data: {}
-  sharmar_cms_node_modules_staging: {}
+  sharmar_cms_node_modules_staging_node22: {}
   sharmar_uploads_staging: {}

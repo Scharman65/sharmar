@@ -27,15 +27,15 @@ echo "2) Restore project files (поверх текущих, без удален
 tar -xzf "$BK/project.tgz"
 
 echo "3) Recreate volumes..."
-docker volume rm -f sharmar_sharmar_pg_data sharmar_sharmar_cms_node_modules >/dev/null 2>&1 || true
+docker volume rm -f sharmar_sharmar_pg_data sharmar_sharmar_cms_node_modules_node22 >/dev/null 2>&1 || true
 docker volume create sharmar_sharmar_pg_data >/dev/null
-docker volume create sharmar_sharmar_cms_node_modules >/dev/null
+docker volume create sharmar_sharmar_cms_node_modules_node22 >/dev/null
 
 echo "4) Restore volumes content..."
 docker run --rm \
   -v "$(pwd)":/work \
   -v sharmar_sharmar_pg_data:/vol/pg_data \
-  -v sharmar_sharmar_cms_node_modules:/vol/cms_node_modules \
+  -v sharmar_sharmar_cms_node_modules_node22:/vol/cms_node_modules \
   alpine sh -lc "cd /vol && rm -rf ./* && tar -xzf /work/$BK/docker_volumes.tgz"
 
 echo "5) Start db..."

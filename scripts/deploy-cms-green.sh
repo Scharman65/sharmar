@@ -304,7 +304,7 @@ mv "$DEPLOY_DIR/cms" "$stage_path/src"
 [ ! -f "$stage_path/src/.env" ]
 
 log PHASE_6_REMOTE_ISOLATED_BUILD
-docker run --rm -v "$stage_path/src:/app" -v "sharmar_cms_node_modules_stage_${stage_ts}:/app/node_modules" -w /app node:20-bookworm-slim sh -lc 'npm ci && npm run build'
+docker run --rm -v "$stage_path/src:/app" -v "sharmar_cms_node_modules_stage_${stage_ts}:/app/node_modules" -w /app node:22-bookworm-slim sh -lc 'npm ci && npm run build'
 
 log PHASE_7_PRE_SWITCH_GATE
 secret_gate

@@ -38,7 +38,7 @@ VOL_TAR="$BK/docker_volumes.tgz"
 docker run --rm \
   -v "$(pwd)":/work \
   -v sharmar_sharmar_pg_data:/vol/pg_data \
-  -v sharmar_sharmar_cms_node_modules:/vol/cms_node_modules \
+  -v sharmar_sharmar_cms_node_modules_node22:/vol/cms_node_modules \
   alpine sh -lc "cd /vol && tar -czf /work/$VOL_TAR ."
 ls -lh "$VOL_TAR"
 
