@@ -46,7 +46,7 @@ const copy = {
       {
         title: "How refunds are paid",
         text:
-          "Within 30 days after payment the fee is returned to the card you paid with, through our payment provider Dodo Payments. Later, or if a card refund is not possible, the company DOO ORNOVA WELLNESS returns it by bank transfer within 10 working days; we ask for your bank details only through a secure form on the website, never by e-mail or messenger. When the money reaches your account depends on your bank.",
+          "Within 30 days after payment the fee is returned to the card you paid with, through our payment provider Dodo Payments. Later, or if a card refund is not possible, the company ORNOVA WELLNESS DOO returns it by bank transfer within 10 working days; we ask for your bank details only through a secure form on the website, never by e-mail or messenger. When the money reaches your account depends on your bank.",
       },
     ],
     note:
@@ -91,7 +91,7 @@ const copy = {
       {
         title: "Как возвращаются деньги",
         text:
-          "В течение 30 дней после оплаты комиссия возвращается на карту, с которой вы платили, через нашего платёжного провайдера Dodo Payments. Позже или если возврат на карту невозможен, её возвращает банковским переводом компания DOO ORNOVA WELLNESS в течение 10 рабочих дней; реквизиты мы запрашиваем только через защищённую форму на сайте, никогда — по почте или в мессенджере. Когда деньги поступят на счёт, зависит от вашего банка.",
+          "В течение 30 дней после оплаты комиссия возвращается на карту, с которой вы платили, через нашего платёжного провайдера Dodo Payments. Позже или если возврат на карту невозможен, её возвращает банковским переводом компания ORNOVA WELLNESS DOO в течение 10 рабочих дней; реквизиты мы запрашиваем только через защищённую форму на сайте, никогда — по почте или в мессенджере. Когда деньги поступят на счёт, зависит от вашего банка.",
       },
     ],
     note:
@@ -136,7 +136,7 @@ const copy = {
       {
         title: "Kako se novac vraća",
         text:
-          "U roku od 30 dana od plaćanja naknada se vraća na karticu kojom ste platili, preko našeg platnog provajdera Dodo Payments. Kasnije, ili ako povraćaj na karticu nije moguć, vraća je bankovnim transferom kompanija DOO ORNOVA WELLNESS u roku od 10 radnih dana; podatke o računu tražimo samo preko zaštićene forme na sajtu, nikada e-poštom ili porukom. Kada novac stigne na račun zavisi od vaše banke.",
+          "U roku od 30 dana od plaćanja naknada se vraća na karticu kojom ste platili, preko našeg platnog provajdera Dodo Payments. Kasnije, ili ako povraćaj na karticu nije moguć, vraća je bankovnim transferom kompanija ORNOVA WELLNESS DOO u roku od 10 radnih dana; podatke o računu tražimo samo preko zaštićene forme na sajtu, nikada e-poštom ili porukom. Kada novac stigne na račun zavisi od vaše banke.",
       },
     ],
     note:

@@ -84,6 +84,9 @@ export default async function LangLayout({ children, params }: Props) {
                 <Link href={`/${lang}/terms`}>
                   {lang === "ru" ? "Условия" : lang === "me" ? "Uslovi" : "Terms"}
                 </Link>
+                <Link href={`/${lang}/privacy`}>
+                  {lang === "ru" ? "Конфиденциальность" : lang === "me" ? "Privatnost" : "Privacy"}
+                </Link>
                 <Link href={`/${lang}/support`}>
                   {lang === "ru" ? "Поддержка" : lang === "me" ? "Podrška" : "Support"}
                 </Link>
