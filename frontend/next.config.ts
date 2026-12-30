@@ -21,6 +21,8 @@ function cmsMediaPattern(): RemotePattern | null {
 const cmsPattern = cmsMediaPattern();
 
 const nextConfig: NextConfig = {
+  // Do not advertise the framework in an X-Powered-By header.
+  poweredByHeader: false,
   ...(process.env.VERCEL ? {} : { turbopack: { root: __dirname } }),
 
   async headers() {

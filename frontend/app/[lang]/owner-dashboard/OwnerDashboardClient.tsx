@@ -2831,6 +2831,17 @@ useEffect(() => {
                           ) : null}
                         </div>
 
+                        {boat.documentId && editingBoatDocumentId !== boat.documentId ? (() => {
+                          // The Edit button is disabled while the boat is under review: say why next to it, not only in a tooltip.
+                          const plan = planOwnerBoatEdit(boat.moderation_status, boat.is_live === true);
+                          const reason = "code" in plan ? ownerBoatEditErrorText(plan.code, lang) : null;
+                          return reason ? (
+                            <p className="kicker" data-testid="owner-boat-edit-locked" style={{ margin: 0 }}>
+                              {reason}
+                            </p>
+                          ) : null;
+                        })() : null}
+
                         {boat.documentId && editingBoatDocumentId === boat.documentId ? (
                           <div
                             className="card"

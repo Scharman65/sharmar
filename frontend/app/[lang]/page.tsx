@@ -5,7 +5,8 @@ import PopularDestinations from "@/components/homepage/PopularDestinations";
 import FeaturedYachts from "@/components/homepage/FeaturedYachts";
 import WhySharmar from "@/components/homepage/WhySharmar";
 import OwnerCTA from "@/components/homepage/OwnerCTA";
-import { absoluteLocalizedUrl, languageAlternates, normalizeLang, type Lang } from "@/i18n";
+import { notFound } from "next/navigation";
+import { absoluteLocalizedUrl, isLang, languageAlternates, normalizeLang, type Lang } from "@/i18n";
 
 type Props = {
   params: Promise<{ lang: string }>;
@@ -60,6 +61,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function LangHome({ params }: Props) {
   const { lang: raw } = await params;
+  // Unknown first segments (e.g. /server.js, which skips the language redirect) are a real 404, not the home page.
+  if (!isLang(raw)) notFound();
   const lang = normalizeLang(raw);
 
   return (
