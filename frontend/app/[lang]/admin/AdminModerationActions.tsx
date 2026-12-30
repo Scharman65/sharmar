@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Lang } from "@/i18n";
+import { ownerNotificationText } from "@/lib/adminOwnerNotification";
 
 type EntityType = "boat" | "experience" | "owner_profile";
 
@@ -500,6 +501,7 @@ export default function AdminModerationActions({
         code?: string;
         moderationStatus?: string;
         verificationStatus?: string;
+        ownerNotification?: string;
       } = await response
         .json()
         .catch(() => ({ ok: false, code: "invalid_response" }));
@@ -511,10 +513,15 @@ export default function AdminModerationActions({
 
       setComment("");
       setMessage(
-        `${ui.saved}: ${statusWords(
-          lang,
-          json.moderationStatus || json.verificationStatus || "updated"
-        )}.`
+        [
+          `${ui.saved}: ${statusWords(
+            lang,
+            json.moderationStatus || json.verificationStatus || "updated"
+          )}.`,
+          ownerNotificationText(json.ownerNotification, lang),
+        ]
+          .filter(Boolean)
+          .join(" ")
       );
 
       await onComplete?.();

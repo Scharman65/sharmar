@@ -11,6 +11,7 @@ import {
   type LogicalBoat,
 } from "@/lib/adminUnifiedBoatWorkflow";
 import { publishBlockerText } from "@/lib/adminPublishBlockers";
+import { ownerNotificationText } from "@/lib/adminOwnerNotification";
 import AdminBoatControlCenter from "./AdminBoatControlCenter";
 import AdminCrudManager from "./AdminCrudManager";
 import AdminModerationActions from "./AdminModerationActions";
@@ -935,7 +936,8 @@ export default function AdminCockpitClient({ lang }: { lang: Lang }) {
         return;
       }
       await loadDashboard();
-      setBoatMessages((current) => ({ ...current, [boat.documentId]: ui.publishDone }));
+      const notice = ownerNotificationText((json as JsonRecord).ownerNotification, lang);
+      setBoatMessages((current) => ({ ...current, [boat.documentId]: [ui.publishDone, notice].filter(Boolean).join(" ") }));
     } catch {
       setBoatMessages((current) => ({ ...current, [boat.documentId]: adminErrorMessage(ui, "dashboard_api_unavailable") }));
     } finally {

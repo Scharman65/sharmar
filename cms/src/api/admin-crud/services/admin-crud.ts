@@ -719,6 +719,27 @@ async function attachMedia(fields: JsonObject, input: CrudInput & { action: Admi
   return { status: 200, body: { ok: true, entity: "media", attached: true } };
 }
 
+class DeleteIncompleteError extends Error {
+  constructor(readonly remaining: number) {
+    super("delete_incomplete");
+  }
+}
+
+/** Deletes every locale (drafts and published copies) of a document; returns how many rows remained (0 = done). */
+export async function deleteAllLocales(uid: string, documentId: string): Promise<number> {
+  try {
+    await strapi.db.transaction(async () => {
+      await strapi.documents(uid as never).delete({ documentId, locale: "*" } as never);
+      const left = Number(await strapi.db.query(uid as never).count({ where: { documentId } }));
+      if (left !== 0) throw new DeleteIncompleteError(left);
+    });
+    return 0;
+  } catch (error) {
+    if (error instanceof DeleteIncompleteError) return error.remaining;
+    throw error;
+  }
+}
+
 export default {
   async list(entityValue: unknown) {
     const entity = asEntity(entityValue);
@@ -827,7 +848,7 @@ export default {
       ? await strapi.db.query(config.uid).update({ where: { id: Number(id) }, data: updateData })
       : await strapi.documents(config.uid as never).update({ documentId: id, data: updateData });
     if ((entity === "boat" || entity === "experience") && (normalized.input.action === "unpublish" || normalized.input.action === "archive")) {
-      await (strapi.documents(config.uid as never) as unknown as { unpublish: (params: { documentId: string }) => Promise<unknown> }).unpublish({ documentId: id });
+      await (strapi.documents(config.uid as never) as unknown as { unpublish: (params: { documentId: string; locale: string }) => Promise<unknown> }).unpublish({ documentId: id, locale: "*" });
     }
     await createAuditEvent({
       entity,
@@ -871,7 +892,13 @@ export default {
     } else if (config.idKind === "numeric") {
       await strapi.db.query(config.uid).delete({ where: { id: Number(id) } });
     } else {
-      await strapi.documents(config.uid as never).delete({ documentId: id });
+      // Boats and routes exist in three languages. Without a locale Strapi 5 deletes only the default-language
+      // version and leaves the others half-deleted (found 28.12.2026), so every locale is deleted, and the
+      // transaction is rolled back if any row of the document survives.
+      const remaining = await deleteAllLocales(config.uid, id);
+      if (remaining !== 0) {
+        return { status: 500, body: { ok: false, code: "delete_incomplete", remaining } };
+      }
     }
     await createAuditEvent({
       entity,

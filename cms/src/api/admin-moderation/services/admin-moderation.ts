@@ -1,4 +1,10 @@
 import {
+  ownerNotifierFromEnv,
+  type OwnerDecisionKind,
+  type OwnerDecisionTarget,
+  type OwnerNotifier,
+} from "./owner-decision-email";
+import {
   planBoatModerationTransition,
   planExperienceModerationTransition,
   planOwnerModerationTransition,
@@ -761,6 +767,21 @@ async function linkedBoatReadyForExperiencePublish(
   return { ok: true, ownerUserId };
 }
 
+/**
+ * Per locale, the draft row (what publish copies); a locale that has only a published row keeps that row,
+ * so a locale is never reported missing just because it has no separate draft.
+ */
+function draftRowsOrAll<T extends { locale: string | null; publishedAt?: string | null }>(rows: T[]): T[] {
+  const result: T[] = [];
+  const locales = Array.from(new Set(rows.map((row) => row.locale)));
+  for (const locale of locales) {
+    const localeRows = rows.filter((row) => row.locale === locale);
+    const drafts = localeRows.filter((row) => !row.publishedAt);
+    result.push(...(drafts.length ? drafts : localeRows));
+  }
+  return result;
+}
+
 function duplicateLocales(rows: Array<{ locale: string | null; publishedAt?: string | null }>): Locale[] {
   return REQUIRED_LOCALES.filter((locale) => {
     const localeRows = rows.filter((row) => row.locale === locale);
@@ -797,8 +818,12 @@ async function planUnifiedBoatPublication(
     return { ok: false as const, status: 404, body: { ok: false, code: "boat_not_found", blockers } };
   }
 
-  const missingBoatLocales = missingPublishLocales(boatRows);
-  const incompleteBoatLocales = incompletePublishLocales(boatRows);
+  // Publication copies the DRAFT of every locale over its published copy (Strapi 5), so readiness is judged on the
+  // drafts. An old published copy left by an earlier site version (found 28.12.2026: route row without a boat
+  // link) must not block publication — publishing replaces it. Duplicates are still checked on all rows.
+  const boatCheckRows = draftRowsOrAll(boatRows);
+  const missingBoatLocales = missingPublishLocales(boatCheckRows);
+  const incompleteBoatLocales = incompletePublishLocales(boatCheckRows);
   const duplicateBoatLocales = duplicateLocales(boatRows);
   if (missingBoatLocales.length) blockers.push("required_boat_locales_missing");
   if (incompleteBoatLocales.length) blockers.push("required_boat_locales_incomplete");
@@ -844,8 +869,9 @@ async function planUnifiedBoatPublication(
   for (const [experienceDocumentId, rows] of experienceGroups) {
     const latestEvent = await latestExperienceEvent(cms, experienceDocumentId);
     const currentStatus = experienceCurrentStatus(rows, latestEvent);
-    const missingLocales = missingPublishLocales(rows);
-    const incompleteLocales = incompleteExperiencePublishLocales(rows);
+    const checkRows = draftRowsOrAll(rows);
+    const missingLocales = missingPublishLocales(checkRows);
+    const incompleteLocales = incompleteExperiencePublishLocales(checkRows);
     const duplicateRouteLocales = duplicateLocales(rows);
     if (missingLocales.length) blockers.push(`route_required_locales_missing:${experienceDocumentId}`);
     if (incompleteLocales.length) blockers.push(`route_required_locales_incomplete:${experienceDocumentId}`);
@@ -854,11 +880,11 @@ async function planUnifiedBoatPublication(
     if (untranslatedRouteLocales.length) {
       blockers.push(`route_translation_needed:${experienceDocumentId}:${untranslatedRouteLocales.join(",")}`);
     }
-    const capacityBlocker = experienceGuestCapacityBlocker(rows);
+    const capacityBlocker = experienceGuestCapacityBlocker(checkRows);
     if (capacityBlocker) {
       blockers.push(`${capacityBlocker}:${experienceDocumentId}`);
     }
-    if (!rows.every((row) => row.boat?.documentId === documentId)) {
+    if (!checkRows.every((row) => row.boat?.documentId === documentId)) {
       blockers.push(`invalid_boat_route_relation:${experienceDocumentId}`);
     }
     if (!publishableStatus(currentStatus, rows.some((row) => row.publishedAt) ? "published" : null)) {
@@ -1177,12 +1203,18 @@ async function moderateBoat(
   }
 
   await cms.db.transaction(async () => {
-    if (
-      input.action === "unpublish" ||
-      (input.action === "archive" &&
-        currentStatus === "published")
-    ) {
-      for (const locale of locales) {
+    // A rejected or archived listing must not stay on the site. The status alone is not enough: an earlier site
+    // version left published copies under a non-published status (28.12.2026), so every locale that really has
+    // a published row is taken down.
+    const liveLocales = uniqueLocales(rows.filter((row) => row.publishedAt));
+    const takeDownLocales =
+      input.action === "unpublish"
+        ? locales
+        : input.action === "archive" || input.action === "reject"
+          ? liveLocales
+          : [];
+    if (takeDownLocales.length) {
+      for (const locale of takeDownLocales) {
         await cms.documents("api::boat.boat").unpublish({
           documentId,
           locale,
@@ -1453,12 +1485,18 @@ async function moderateExperience(
   }
 
   await cms.db.transaction(async () => {
-    if (
-      input.action === "unpublish" ||
-      (input.action === "archive" &&
-        currentStatus === "published")
-    ) {
-      for (const locale of locales) {
+    // A rejected or archived listing must not stay on the site. The status alone is not enough: an earlier site
+    // version left published copies under a non-published status (28.12.2026), so every locale that really has
+    // a published row is taken down.
+    const liveLocales = uniqueLocales(rows.filter((row) => row.publishedAt));
+    const takeDownLocales =
+      input.action === "unpublish"
+        ? locales
+        : input.action === "archive" || input.action === "reject"
+          ? liveLocales
+          : [];
+    if (takeDownLocales.length) {
+      for (const locale of takeDownLocales) {
         await cms.documents("api::experience.experience").unpublish({
           documentId,
           locale,
@@ -1758,7 +1796,69 @@ async function confirmOwnerWhatsAppByAdmin(
   };
 }
 
-export function createAdminModerationService(cms: StrapiLike) {
+type ModerationResult = { ok: boolean; status: number; body: JsonObject };
+
+/** Which owner e-mail (if any) a successful decision triggers. */
+export function ownerDecisionFor(
+  input: ModerationInput,
+  body: JsonObject
+): { kind: OwnerDecisionKind; target: OwnerDecisionTarget; comment: string | null; eventKey: string } | null {
+  const comment = asString(body.comment);
+  const when = asString(body.reviewedAt) ?? asString(body.batchOperationId) ?? new Date().toISOString();
+  if (input.entityType === "owner_profile") {
+    const profileId = asNumber(body.profileId);
+    if (!profileId) return null;
+    const kind: OwnerDecisionKind | null =
+      input.action === "approve" || input.action === "verify"
+        ? "owner_approved"
+        : input.action === "request_changes"
+          ? "owner_changes_requested"
+          : input.action === "reject"
+            ? "owner_rejected"
+            : null;
+    return kind ? { kind, target: { profileId }, comment, eventKey: `owner:${profileId}:${when}` } : null;
+  }
+  if (input.entityType === "boat") {
+    const boatDocumentId = asString(body.boatDocumentId) ?? asString(body.documentId);
+    if (!boatDocumentId) return null;
+    const kind: OwnerDecisionKind | null =
+      input.action === "publish_logical_boat"
+        ? "boat_published"
+        : input.action === "request_changes"
+          ? "boat_changes_requested"
+          : input.action === "reject"
+            ? "boat_rejected"
+            : null;
+    return kind ? { kind, target: { boatDocumentId }, comment, eventKey: `boat:${boatDocumentId}:${when}` } : null;
+  }
+  return null;
+}
+
+export function createAdminModerationService(
+  cms: StrapiLike,
+  deps: { notifyOwner?: OwnerNotifier } = {}
+) {
+  const notifyOwner =
+    deps.notifyOwner ??
+    ownerNotifierFromEnv(cms as never, process.env, fetch, (message) => {
+      const log = (globalThis as { strapi?: { log?: { warn?: (m: string) => void } } }).strapi?.log;
+      log?.warn?.(message);
+    });
+  const service = createModerationCore(cms);
+  return {
+    ...service,
+    async moderate(input: ModerationInput) {
+      const result = (await service.moderate(input)) as ModerationResult;
+      if (!result?.ok || !isRecord(input) || !isRecord(result.body)) return result;
+      const decision = ownerDecisionFor(input, result.body);
+      if (!decision) return result;
+      const ownerNotification = await notifyOwner(decision);
+      return { ...result, body: { ...result.body, ownerNotification } };
+    },
+  };
+}
+
+function createModerationCore(cms: StrapiLike) {
   return {
     async moderate(input: ModerationInput) {
       if (!isRecord(input)) {

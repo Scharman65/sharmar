@@ -25,6 +25,7 @@ function fakeCms(params?: {
 	  routeTextRows?: Array<Record<string, unknown>>;
 	  whatsappNumber?: string | null;
 	  emailVerified?: boolean;
+	  staleRoutePublishedRow?: boolean;
 	}) {
 	  const calls: Array<{ name: string; payload: unknown }> = [];
 	  const locales = params?.locales ?? ["ru", "en", "sr-Latn-ME"];
@@ -63,6 +64,24 @@ function fakeCms(params?: {
 	        updatedAt: "2026-07-01T00:00:00.000Z",
 	        boat: boatRows[0],
 	      }));
+	  if (params?.staleRoutePublishedRow) {
+	    // Old published copy left by an earlier site version: Russian title, no boat link, no guest limit.
+	    experienceRows.push({
+	      id: 199,
+	      documentId: "petrovac-route",
+	      locale: "en",
+	      publishedAt: "2026-08-02T12:00:00.000Z",
+	      title: "Петровац",
+	      slug: "petrovac-old",
+	      duration_hours: 6,
+	      max_guests: null,
+	      price: 500,
+	      currency: "EUR",
+	      is_active: true,
+	      updatedAt: "2026-08-02T12:00:00.000Z",
+	      boat: null,
+	    } as never);
+	  }
 
   const ownerProfile = {
     id: 20,
@@ -587,4 +606,46 @@ test("route without a guest limit publishes; a zero limit still blocks", async (
   });
   assert.equal(result.ok, false);
   assert.ok(((result.body as JsonObject).blockers as string[]).some((b) => b.startsWith("route_max_guests_required:")));
+});
+
+test("an old published route copy without a boat link does not block publishing the boat (28.12.2026)", async () => {
+  const { cms, calls } = fakeCms({ boatStatus: "submitted", staleRoutePublishedRow: true });
+  const result = await createAdminModerationService(cms as never).moderate({
+    entityType: "boat",
+    documentId: "boat-doc",
+    action: "publish_logical_boat",
+    actor: "runtime-admin",
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.body));
+  // every locale of the route is published from its draft, which replaces the old copy
+  const routePublishes = calls.filter((call) => call.name === "api::experience.experience.documents.publish");
+  assert.equal(routePublishes.length, 3);
+});
+
+test("the draft rules still apply when an old published copy exists", async () => {
+  const { cms } = fakeCms({ boatStatus: "submitted", staleRoutePublishedRow: true, routeMaxGuests: 0 });
+  const result = await createAdminModerationService(cms as never).moderate({
+    entityType: "boat",
+    documentId: "boat-doc",
+    action: "publish_logical_boat",
+    actor: "runtime-admin",
+  });
+  assert.equal(result.ok, false);
+  assert.ok((result.body.blockers as string[]).some((code) => code.startsWith("route_max_guests_required")));
+});
+
+test("archiving a route takes down every locale that is really published", async () => {
+  const { cms, calls } = fakeCms({ staleRoutePublishedRow: true, routeLatestStatus: "approved" });
+  const result = await createAdminModerationService(cms as never).moderate({
+    entityType: "experience",
+    documentId: "petrovac-route",
+    action: "archive",
+    actor: "runtime-admin",
+    comment: "test listing",
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.body));
+  const unpublished = calls
+    .filter((call) => call.name === "api::experience.experience.documents.unpublish")
+    .map((call) => (call.payload as { locale: string }).locale);
+  assert.deepEqual(unpublished, ["en"]);
 });
