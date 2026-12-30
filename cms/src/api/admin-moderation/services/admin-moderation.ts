@@ -653,7 +653,10 @@ function experienceCurrentStatus(
   rows: ExperienceRow[],
   latestEvent: ModerationEventRow | null
 ): string {
-  if (rows.some((row) => row.publishedAt)) {
+  // A published route row counts only while it is linked to a boat. When a boat is unpublished or archived,
+  // Strapi drops the link from the route's published copy; that orphan copy is not shown on the site (the admin
+  // hides it too), so the route's status comes from the moderation history instead (found 28–30.12.2026).
+  if (rows.some((row) => row.publishedAt && row.boat?.documentId)) {
     return "published";
   }
 

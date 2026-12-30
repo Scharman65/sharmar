@@ -125,6 +125,9 @@ export default function AdminOwnersSection({ lang: rawLang, owners, documentRows
   const t = T[lang];
   const [query, setQuery] = useState(initialQuery ?? "");
   const [filter, setFilter] = useState<OwnerFilter>(initialQuery ? "all" : "admin");
+  // After a decision the owner's card often leaves the current filter; the result (incl. "owner e-mailed")
+  // stays visible here.
+  const [notice, setNotice] = useState("");
 
   // Opened again from "Today" with another owner: show that owner (state follows the prop without an effect).
   const [seenQuery, setSeenQuery] = useState(initialQuery);
@@ -159,6 +162,12 @@ export default function AdminOwnersSection({ lang: rawLang, owners, documentRows
           ))}
         </div>
       </div>
+
+      {notice ? (
+        <p className="ownerNotice" role="status">
+          {notice}
+        </p>
+      ) : null}
 
       {!visible.length ? <p className="muted">{t.empty}</p> : null}
 
@@ -276,7 +285,10 @@ export default function AdminOwnersSection({ lang: rawLang, owners, documentRows
                 status={typeof owner.verification_status === "string" ? owner.verification_status : null}
                 statusText={ownerStatusText(owner.verification_status, lang)}
                 whatsappVerified={owner.whatsapp_verified === true ? true : owner.whatsapp_verified === false ? false : null}
-                onComplete={onRefresh}
+                onComplete={async (message) => {
+                  if (message) setNotice(`${ownerDisplayName(owner, lang)}: ${message}`);
+                  await onRefresh();
+                }}
               />
             </div>
           </article>
@@ -377,6 +389,13 @@ export default function AdminOwnersSection({ lang: rawLang, owners, documentRows
         }
         p {
           margin: 0 0 4px;
+        }
+        .ownerNotice {
+          margin: 0 0 12px;
+          padding: 10px 14px;
+          border: 1px solid rgba(74, 222, 128, 0.45);
+          border-radius: 10px;
+          background: rgba(74, 222, 128, 0.08);
         }
         .muted {
           color: rgba(246, 243, 237, 0.66);

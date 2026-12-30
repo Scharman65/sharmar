@@ -634,8 +634,8 @@ test("the draft rules still apply when an old published copy exists", async () =
   assert.ok((result.body.blockers as string[]).some((code) => code.startsWith("route_max_guests_required")));
 });
 
-test("archiving a route takes down every locale that is really published", async () => {
-  const { cms, calls } = fakeCms({ staleRoutePublishedRow: true, routeLatestStatus: "approved" });
+test("archiving a rejected route takes down every locale that is really published", async () => {
+  const { cms, calls } = fakeCms({ staleRoutePublishedRow: true, routeLatestStatus: "rejected" });
   const result = await createAdminModerationService(cms as never).moderate({
     entityType: "experience",
     documentId: "petrovac-route",
@@ -644,6 +644,23 @@ test("archiving a route takes down every locale that is really published", async
     comment: "test listing",
   });
   assert.equal(result.ok, true, JSON.stringify(result.body));
+  const unpublished = calls
+    .filter((call) => call.name === "api::experience.experience.documents.unpublish")
+    .map((call) => (call.payload as { locale: string }).locale);
+  assert.deepEqual(unpublished, ["en"]);
+});
+
+test("a route whose only published copy lost its boat link can be rejected; the orphan copy is taken down", async () => {
+  const { cms, calls } = fakeCms({ staleRoutePublishedRow: true, routeLatestStatus: "submitted" });
+  const result = await createAdminModerationService(cms as never).moderate({
+    entityType: "experience",
+    documentId: "petrovac-route",
+    action: "reject",
+    actor: "runtime-admin",
+    comment: "test listing",
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.body));
+  assert.equal(result.body.moderationStatus, "rejected");
   const unpublished = calls
     .filter((call) => call.name === "api::experience.experience.documents.unpublish")
     .map((call) => (call.payload as { locale: string }).locale);

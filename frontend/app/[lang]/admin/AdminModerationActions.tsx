@@ -17,7 +17,8 @@ type Props = {
   whatsappVerified?: boolean | null;
   /** Plain-words status for the "Current status" line; the code is shown only if absent. */
   statusText?: string;
-  onComplete?: () => void | Promise<void>;
+  /** Called after a successful action with the message shown under the buttons (the card may disappear). */
+  onComplete?: (message?: string) => void | Promise<void>;
   /** Show only these actions (the boat card already has publish / request changes); nothing if none apply. */
   onlyActions?: string[];
 };
@@ -512,19 +513,18 @@ export default function AdminModerationActions({
       }
 
       setComment("");
-      setMessage(
-        [
-          `${ui.saved}: ${statusWords(
-            lang,
-            json.moderationStatus || json.verificationStatus || "updated"
-          )}.`,
-          ownerNotificationText(json.ownerNotification, lang),
-        ]
-          .filter(Boolean)
-          .join(" ")
-      );
+      const doneMessage = [
+        `${ui.saved}: ${statusWords(
+          lang,
+          json.moderationStatus || json.verificationStatus || "updated"
+        )}.`,
+        ownerNotificationText(json.ownerNotification, lang),
+      ]
+        .filter(Boolean)
+        .join(" ");
+      setMessage(doneMessage);
 
-      await onComplete?.();
+      await onComplete?.(doneMessage);
     } catch {
       setError(ui.reachError);
     } finally {
